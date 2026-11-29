@@ -30,7 +30,7 @@ class ProvisionalIdentityTests(unittest.TestCase):
             item.pop("potential_id")
         member["targets"][3]["target_level"] = 2
         member["targets"][5]["target_level"] = 0
-        state = ObservationTracker(base.root, dict(name="holding-correction", party=base.preset_data["party"]),
+        state = ObservationTracker(dict(name="holding-correction", party=base.preset_data["party"]),
                                    Mock(), base.model)
         state.observe_route("CORE", 480)
         state.state = replace(state.state, phase="ADVANCE")

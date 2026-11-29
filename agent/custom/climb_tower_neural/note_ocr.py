@@ -4,7 +4,6 @@ Inputs are client-area images, normalized to the pipeline's 1280 x 720 space.
 Only the complete inventory bar is read; other page content is excluded.
 """
 from collections import defaultdict
-from functools import lru_cache
 import json
 import re
 from statistics import median
@@ -28,12 +27,7 @@ TEXT_RULE_NODES = {
 }
 
 
-@lru_cache(maxsize=1)
-def load_ocr_rules():
-    return json.loads(data_path("note_ocr_rules.json").read_text(encoding="utf-8"))
-
-
-OCR_RULES = load_ocr_rules()
+OCR_RULES = json.loads(data_path("note_ocr_rules.json").read_text(encoding="utf-8"))
 
 
 def text_rules(context, kind):
@@ -64,14 +58,8 @@ INVENTORY_RULES = OCR_RULES["inventory"]
 INVENTORY_REGIONS = {key: tuple(value) for key, value in INVENTORY_RULES["regions"].items()}
 
 
-def normalize_image(image, client_rect=None, reference_size=None):
-    """Crop an explicitly supplied client rectangle, then use Maa coordinates."""
-    if client_rect is not None:
-        x, y, width, height = client_rect
-        if reference_size:
-            sx, sy = image.shape[1] / reference_size[0], image.shape[0] / reference_size[1]
-            x, y, width, height = round(x * sx), round(y * sy), round(width * sx), round(height * sy)
-        image = image[y:y + height, x:x + width]
+def normalize_image(image):
+    """Resize a Maa client-area image to the pipeline coordinates."""
     return resize_cubic(image, (1280, 720))
 
 
@@ -286,11 +274,12 @@ def _read_count(context, image, icon, layout):
     return (next(iter(values)) if len(values) == 1 else None), records
 
 
-def locate_inventory_bar(context, image, layout, visible_melodies=(), *, tower=None):
+def locate_inventory_bar(context, image, layout, *, tower=None):
     """Locate a clear note inventory row without reading its count digits."""
+    visible_melodies = ()
     if tower is not None:
         visible_melodies = visible_melodies_for_tower(tower)
-    elif not visible_melodies:
+    else:
         node = context.get_node_data("星塔_属性塔选择_agent") or {}
         elements = tuple(node.get("attach", {}).get("active_melodies", ()))
         if elements:
@@ -313,13 +302,13 @@ def locate_inventory_bar(context, image, layout, visible_melodies=(), *, tower=N
                 bar_present=bar_present, bar_reason=bar_reason, bar_evidence=bar_evidence)
 
 
-def read_inventory(context, image, layout, visible_melodies=(), *, tower=None):
+def read_inventory(context, image, layout, *, tower=None):
     """Return counts, independent readings, and explicit missing/conflict states.
 
-    ``visible_melodies`` is tower/UI metadata, never a source of count values.
+    Tower/UI metadata selects visible identities, never count values.
     Unshown types remain unknown; no missing value is converted to zero.
     """
-    bar = locate_inventory_bar(context, image, layout, visible_melodies, tower=tower)
+    bar = locate_inventory_bar(context, image, layout, tower=tower)
     visible_melodies, icons = bar["visible_melodies"], bar["icons"]
     readings = []
     for icon in icons:

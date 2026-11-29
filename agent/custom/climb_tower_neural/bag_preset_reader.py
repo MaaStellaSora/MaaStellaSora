@@ -91,10 +91,6 @@ def _knob(image, box):
                 box=[x + knob.left, y + knob.top, knob.width, knob.height])
 
 
-def _knob_right(image, box):
-    return _knob(image, box)["right"]
-
-
 def _selected_card(image, box):
     """Read the four green selection corners in a normalized card box."""
     x, y, width, height = box
@@ -237,8 +233,8 @@ class _Card:
 
 
 class _Reader:
-    def __init__(self, context, language, capture):
-        self.context, self.capture = context, capture
+    def __init__(self, context, language):
+        self.context = context
         self.language = language
         self.frame = 0
         self.offset = 0
@@ -275,8 +271,6 @@ class _Reader:
         if image.shape[:2] != (720, 1280):
             image = resize_cubic(image, (1280, 720))
         self.frame += 1
-        if self.capture is not None:
-            self.capture("preset_screenshot", image, frame=self.frame, source_page="bag_potential_collection")
         return image
 
     def _read_until(self, observe, image=None):
@@ -857,10 +851,10 @@ class _Reader:
         return party
 
 
-def read_bag_party(context, language, capture=None):
+def read_bag_party(context, language):
     """Read every member's complete 16-card bag; leave its collection tab open."""
     park_bag_cursor(context)
-    reader = _Reader(context, language, capture)
+    reader = _Reader(context, language)
     image = reader.prepare()
     for _ in range(18):
         image = reader.read_page(image)

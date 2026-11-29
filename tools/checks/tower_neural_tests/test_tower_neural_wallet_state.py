@@ -35,7 +35,7 @@ def tracker_at_quiz(*, collector=None):
     model = SimpleNamespace(preset=ValueModel.preset, initial=ValueModel.initial, model_id="state-test")
     session = RunSession()
     session.begin_run()
-    tracker = ObservationTracker(ROOT, dict(name="wallet-state", party=party), Mock(), model,
+    tracker = ObservationTracker(dict(name="wallet-state", party=party), Mock(), model,
                                  collector, session=session)
     tracker.observe_route("CORE", 480)
     tracker.state = replace(tracker.state, phase="ADVANCE")

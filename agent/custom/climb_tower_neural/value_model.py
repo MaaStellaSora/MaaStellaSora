@@ -39,7 +39,7 @@ class ValueModel:
         if not checkpoint.is_absolute():
             checkpoint = self.root / checkpoint
         model_id = selection.get("model_id", checkpoint.stem)
-        actor = QPolicy.load(checkpoint, model_id)
+        actor = QPolicy.load(checkpoint)
         checkpoint_rules = actor.model.metadata.get("rules_version")
         if checkpoint_rules and checkpoint_rules != sim.MODEL_VERSION:
             raise ValueError(f"模型规则 {checkpoint_rules} 与模块规则 {sim.MODEL_VERSION} 不一致。")
@@ -91,17 +91,14 @@ class ValueModel:
         return prepare_actions(state, candidates, decision_context)
 
     @staticmethod
-    def prepare_core(state, candidates, decision_context):
+    def prepare_core(candidates, decision_context):
         from .potential_adapter import prepare_core
-        return prepare_core(state, candidates, decision_context)
+        return prepare_core(candidates, decision_context)
 
     def values(self, state, actions=None, preset=None):
         state = self.state(state)
         actions = legal_actions(state) if actions is None else tuple(actions)
         return self.actor.values(state, actions, self.preset(preset))
-
-    def choose(self, state, actions=None, preset=None):
-        return self.actor.choose(self.state(state), actions, self.preset(preset))
 
     @staticmethod
     def objective_current_value(state):

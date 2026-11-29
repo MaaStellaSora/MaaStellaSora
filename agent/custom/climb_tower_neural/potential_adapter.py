@@ -22,7 +22,7 @@ def consume_drink_stock(state, *, price, trekker_specified):
     return replace(state, stock=tuple(map(tuple, stock)))
 
 
-def prepare_core(state, candidates, decision_context):
+def prepare_core(candidates, decision_context):
     cards = {row["ui_index"]: row for row in decision_context["visible_cards"]}
     return max(candidates, key=lambda action: cards[action.index]["target_level"] > 0)
 

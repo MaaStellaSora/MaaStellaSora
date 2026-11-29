@@ -54,7 +54,7 @@ class EventPolicy:
     """Keep the observed menu; restrict only executable resource boundaries."""
     event_policy_id = EVENT_POLICY_ID
 
-    def menu(self, question, choices, lang):
+    def menu(self, choices):
         def field(choice, key, default=None):
             return choice.get(key, default) if isinstance(choice, dict) else getattr(choice, key, default)
 
@@ -64,14 +64,14 @@ class EventPolicy:
                         predicted_value=None, available=field(choice, "available"),
                         observations=field(choice, "observations", {}))
                    for index, choice in enumerate(choices)]
-        matched = match_event(question, choices, lang)
+        matched = match_event(choices)
         if matched is None:
             return EventMenu(None, {}, options, full_visible_menu=bool(complete))
         eid, indices = matched
         for row in options:
             oid = indices[row["ui_index"]]
             row.update(model_option_id=oid, reason="model_value_not_recorded",
-                       note_effect=note_descriptor(eid, oid))
+                       note_effect=note_descriptor(oid))
         return EventMenu(eid, indices, options, full_visible_menu=bool(complete))
 
     def prepare(self, menu, state, coins):

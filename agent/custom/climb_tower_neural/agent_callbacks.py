@@ -85,7 +85,6 @@ class Potential(RuntimeCallback, ChoosePotentialRecognition):
             return NativeRecognition().analyze(context, argv)
         context = self.runtime.collector.context(context)
         self.runtime.confirm_start(context, argv.node_name)
-        self.runtime.collector.ensure_run("potential_page_recognized")
         frame = [argv.image]
         if not self.runtime.ensure_tracker(context, "potential", returned_frame=frame):
             return CustomRecognition.AnalyzeResult(box=None, detail={})
@@ -102,13 +101,12 @@ class Potential(RuntimeCallback, ChoosePotentialRecognition):
             frame[0] = Interactor.capture(context)
         argv = replace(argv, image=frame[0])
         context.override_pipeline({argv.node_name: {"next": ["星塔_节点_选择潜能_拿走_agent"]}})
-        with self.runtime.ui_logs.scope(self.runtime.active(context)), \
+        with self.runtime.ui_logs.scope(self.runtime.requested(context)), \
                 self.runtime.collector.capture("potential_callback"):
             return self._analyze_page(context, argv)
 
     def _analyze_page(self, context, argv):
         """Read one offer; Pipeline owns every return after a refresh."""
-        handler = None
         try:
             tracker = self.runtime.require_tracker()
             refresh = getattr(self.runtime, "pending_potential_refresh", None)
@@ -189,7 +187,7 @@ class PotentialTake(RuntimeCallback, CustomAction):
             return False
         screen = PotentialInteractor(context, on_wallet=self.runtime.observe_wallet)
         with self.runtime.collector.capture("potential_take"):
-            result = finish_potential_take(screen, self.runtime.pending_take, self.runtime.logger, runtime=self.runtime)
+            result = finish_potential_take(screen, self.runtime.pending_take, self.runtime.logger)
         if result:
             if commit_potential_take(self.runtime):
                 self.runtime.collector.selection_confirmed("potential_page_transition")
@@ -217,7 +215,6 @@ class Shop(RuntimeCallback, ShopAction):
             return ShopAction().run(context, argv)
         context = self.runtime.collector.context(context)
         self.runtime.confirm_start(context, argv.node_name)
-        self.runtime.collector.ensure_run("shop_page_recognized")
         self.runtime.notes.enter_shop()
         self.runtime.collector.emit("lifecycle_observed", lifecycle_type="shop_entry",
                                    node_name=argv.node_name)
@@ -255,7 +252,7 @@ class Event(RuntimeCallback, EventRecognition):
         event_reference = self.runtime.collector.event_choice(result, attach)
         if result and result.box is not None:
             consequence = attach.get("last_consequence", "")
-            self.runtime.notes.before_event(context, reading.image,
+            self.runtime.notes.before_event(context,
                 **event_reference, choice=attach.get("last_choice", ""),
                 consequence=consequence, note_effect=detail.get("note_effect"),
                 model_event_id=detail.get("event"), option_id=detail.get("option"),
@@ -272,10 +269,6 @@ def _click_box(context, box):
     return bool(result and result.success)
 
 
-def _note_click(context, argv):
-    return _click_box(context, argv.box)
-
-
 class NoteStart(RuntimeCallback, CustomAction):
     def run(self, context, argv):
         if context.tasker.stopping:
@@ -288,7 +281,7 @@ class NoteStart(RuntimeCallback, CustomAction):
                 return False
             sent = _click_box(context, box)
         else:
-            sent = _note_click(context, argv)
+            sent = _click_box(context, argv.box)
         if not sent:
             return False
         self.runtime.start_clicked(argv.node_name, image, setup=setup)
@@ -385,7 +378,7 @@ class NoteEventClick(RuntimeCallback, CustomAction):
             if box != cached[2].get("selected_box"):
                 return False
             evidence = dict(actual_box=box, selected_ui_index=cached[1], selection_basis="decision_recognition")
-            sent = _note_click(context, argv)
+            sent = _click_box(context, argv.box)
         if not sent:
             return False
 

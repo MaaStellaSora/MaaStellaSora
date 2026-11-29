@@ -414,7 +414,7 @@ class NoteRuntime:
             return
         self.capture(context, image, "event")
 
-    def before_event(self, context, image, *, event_id=None, event_choice_record_id=None, choice="", consequence="",
+    def before_event(self, context, *, event_id=None, event_choice_record_id=None, choice="", consequence="",
                      note_effect=None, allow_text_effect=True, model_event_id=None, option_id=None):
         if not self.observing or self.ledger is None:
             return
@@ -593,13 +593,14 @@ class NoteRuntime:
         if self.ledger is not None:
             self._emit(self.ledger.finish_pending(reason=reason))
 
-    def settlement(self, context, image, inventory=None):
+    def settlement(self, context, image):
         if not self.observing or self.ledger is None:
             return None
         image = self._image(image)
         # A missed tab switch leaves the potential list at these same ROIs.
         # Without the skill-page inventory, those words/digits are not results.
         order = self.setup.get("concertos") if self.setup else None
+        inventory = None
         actual = None
         first = True
 
@@ -610,7 +611,7 @@ class NoteRuntime:
                 if not ready or not ready.hit:
                     return None
             image = self._image(frame)
-            current = inventory if first and inventory is not None else read_inventory(context, image, "settlement")
+            current = read_inventory(context, image, "settlement")
             first = False
             inventory = _retain_conflicts(inventory, current)
             actual = (read_settlement(context, image, order) if inventory.get("bar_present") else

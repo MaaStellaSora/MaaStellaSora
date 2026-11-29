@@ -14,7 +14,6 @@ PublicState = sim.PublicState
 Action = sim.Action
 ModelGap = sim.ModelGap
 score = sim.score
-action_key = sim.action_key
 
 
 @lru_cache(maxsize=2048)

@@ -7,8 +7,6 @@ import json
 from typing import Iterable
 
 POOL_LENGTHS = (3, 9, 3, 9, 3, 9)
-BUCKETS = ((72, 95), (96, 119), (120, 144))
-BUCKET_NAMES = ("72–95", "96–119", "120–144")
 ROLE_TARGET_RANGE = (18, 54)
 
 
@@ -58,10 +56,6 @@ class Preset:
         return sum(map(sum, self.pools))
 
     @property
-    def cap(self) -> int:
-        return self.total
-
-    @property
     def role_totals(self) -> tuple[int, int, int]:
         return tuple(sum(self.pools[2*r]) + sum(self.pools[2*r+1]) for r in range(3))
 
@@ -70,17 +64,8 @@ class Preset:
         return tuple(v for row in self.pools for v in row)
 
     @property
-    def bucket(self) -> int:
-        return next(i for i, (lo, hi) in enumerate(BUCKETS) if lo <= self.total <= hi)
-
-    @property
     def fingerprint(self) -> str:
         return hashlib.sha256(json.dumps(self.pools, separators=(",", ":")).encode()).hexdigest()
-
-    def to_dict(self) -> dict:
-        return {"name": self.name, "pools": [list(p) for p in self.pools],
-                "group": self.group, "total": self.total,
-                "role_totals": list(self.role_totals), "fingerprint": self.fingerprint}
 
     @classmethod
     def from_dict(cls, value: dict) -> "Preset":

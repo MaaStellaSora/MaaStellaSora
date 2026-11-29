@@ -74,8 +74,3 @@ def read_floor_observation(context, image, expected_floors=()):
             "method": "floor_hud_ocr_consensus", "source": "floor_hud",
             "box": list(FLOOR_REGION), "coordinate_space": "maa_client_1280x720",
             "raw": raw, "conflicts": floors if len(floors) > 1 else []}
-
-
-def read_floor(context, image, expected_floors=()):
-    """Compatibility API: return the confirmed floor, otherwise None."""
-    return read_floor_observation(context, image, expected_floors=expected_floors)["floor"]

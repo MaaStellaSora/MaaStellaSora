@@ -10,7 +10,7 @@ from .purchase_evidence import purchase_wallet_evidence
 
 
 def run_observed_operation(collector, event, handler, function, *args, before=False, offer_id=None, operation_id=None):
-    recording = collector.ensure_run(event)
+    recording = collector.ensure_run()
     data = handler.data
     common = dict(operation_id=operation_id or uuid.uuid4().hex, offer_id=offer_id,
                   reward_chain_id=collector.reward["reward_chain_id"] if collector.reward and not collector.reward["closed"] else None,
@@ -112,9 +112,6 @@ class ObservedPotentialHandler:
         self.offer_id = self.collector.observe_offer(self.handler.data, self.page_read)
         return result
 
-    def choose_potential(self):
-        return self.handler.choose_potential()
-
     def pick(self, potential):
         self.selection_id = uuid.uuid4().hex
         return run_observed_operation(
@@ -146,7 +143,7 @@ class ObservedShopHandler(ShopHandler):
         self.pending_refresh = None
 
     def read_goods_page_info(self, *, enter_shopping=True, refresh_exhausted=False):
-        if not self.collector.ensure_run("shop_page"):
+        if not self.collector.ensure_run():
             return super().read_goods_page_info(enter_shopping=enter_shopping, refresh_exhausted=refresh_exhausted)
         self.collector.stock_scan_id = uuid.uuid4().hex
         with self.collector.capture("shop_stock", stock_scan_id=self.collector.stock_scan_id,
@@ -157,7 +154,7 @@ class ObservedShopHandler(ShopHandler):
         return result
 
     def refresh(self):
-        if not self.collector.ensure_run("shop_refresh_result"):
+        if not self.collector.ensure_run():
             return run_observed_operation(self.collector, "shop_refresh_result", self, super().refresh, before=True)
         stock_read = None
 
@@ -190,7 +187,7 @@ class ObservedShopHandler(ShopHandler):
         return run_observed_operation(self.collector, "enhancement_result", self, super()._enhance, before=True)
 
     def _record_stock(self, read):
-        if not self.collector.ensure_run("shop_page"):
+        if not self.collector.ensure_run():
             return
         data = self.data
         remaining = data.refresh_remaining

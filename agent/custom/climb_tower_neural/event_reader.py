@@ -116,12 +116,3 @@ class EventRecognition(OfficialEventRecognition):
                 "full_visible_menu": all(choice_complete(choice) for choice in choices)})
         return CustomRecognition.AnalyzeResult(box=None, detail={
             "rule_matched": False, "selection_basis": "official_answer_unmatched"})
-
-    def select_from_menu(self, context, argv, question, choices):
-        result = self.match_from_menu(context, argv, question, choices)
-        if result.box is not None:
-            selected = choices[result.detail["selected_ui_index"]]
-            context.override_pipeline({argv.node_name: {"attach": {
-                "last_question": question, "last_choice": selected.text,
-                "last_consequence": selected.consequence}}})
-        return result

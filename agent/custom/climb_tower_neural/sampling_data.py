@@ -9,7 +9,6 @@ from pathlib import Path
 import hashlib
 import json
 import os
-import re
 import sqlite3
 import threading
 import time
@@ -99,13 +98,11 @@ def process_alive(pid):
 
 class SamplingContext:
     """A view passed only to our callbacks; the actual Maa Context is untouched."""
-    __slots__ = ("_context", "_collector", "_language")
+    __slots__ = ("_context", "_collector")
 
     def __init__(self, context, collector):
         self._context = context
         self._collector = collector
-        node = context.get_node_data("星塔_节点_商店_商店主流程_agent") or {}
-        self._language = node.get("attach", {}).get("lang", "unknown")
 
     def __getattr__(self, name):
         return getattr(self._context, name)
@@ -113,11 +110,8 @@ class SamplingContext:
     def run_recognition(self, entry, *args, **kwargs):
         result = self._context.run_recognition(entry, *args, **kwargs)
         if isinstance(entry, str) and "星塔" in entry:
-            self._collector.record_recognition(entry, args, kwargs, result, self._language)
+            self._collector.record_recognition(entry, args, kwargs, result)
         return result
-
-    def run_task(self, entry, *args, **kwargs):
-        return self._context.run_task(entry, *args, **kwargs)
 
 
 class SamplingCollector:
@@ -143,8 +137,6 @@ class SamplingCollector:
         self.inventory = ObservedInventory()
         self.offer_index = 0
         self.last_wallet = None
-        self.last_note_state_record_id = None
-        self.last_observed_floor_context = None
         self._pending_potential_floor = None
         self._potential_floor_reads = {}
         self._last_pool_observation = None
@@ -154,7 +146,6 @@ class SamplingCollector:
         self.preset = None
         self.preset_id = None
         self.target_vector = None
-        self.policy_mode = "awaiting_preset"
         self.names = defaultdict(list)
         self.local_names = defaultdict(list)
         self.language = "unknown"
@@ -182,14 +173,11 @@ class SamplingCollector:
         if not self.enabled:
             return
         try:
-            self._load_collector()
+            self.recover_interrupted()
+            self.logger.debug("Tower game recording enabled")
         except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as error:
             self.enabled = False
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_initialize_failed", {"error": str(error)})
-
-    def _load_collector(self):
-        self.recover_interrupted()
-        self.logger.debug("Tower game recording enabled")
 
     def _safe(self, value):
         if isinstance(value, str):
@@ -291,8 +279,6 @@ class SamplingCollector:
                 self._pending_journal_gap = None
                 if signature is not None:
                     self._observations[key] = dict(signature=signature, record_id=row["record_id"], timestamp=row["timestamp"])
-                if event_type in ("note_run_started", "note_inventory_observed"):
-                    self.last_note_state_record_id = row["record_id"]
                 if event_type == "note_floor_observed":
                     self._remember_floor(payload, row["record_id"], row["timestamp"])
                 try:
@@ -309,8 +295,6 @@ class SamplingCollector:
                       source="floor_hud", timestamp=observed_at)
                  if payload.get("complete") and payload.get("source") == "floor_hud"
                  and payload.get("floor") is not None else None)
-        if floor:
-            self.last_observed_floor_context = floor
         if payload.get("page") == "potential":
             self._pending_potential_floor = floor
 
@@ -340,7 +324,7 @@ class SamplingCollector:
             if read.kind == "potential_callback":
                 self._potential_floor_reads.pop(read.read_id, None)
 
-    def record_recognition(self, entry, args, kwargs, result, language):
+    def record_recognition(self, entry, args, kwargs, result):
         if not self.enabled or not self.run_confirmed:
             return
         read = self._read.get()
@@ -391,12 +375,9 @@ class SamplingCollector:
         self.task_id = uuid.uuid4().hex
         self.language = language
         self.tracker = self.preset = self.preset_id = self.target_vector = None
-        self.policy_mode = "awaiting_preset"
-        self.last_note_state_record_id = None
         self.names.clear()
         self.local_names.clear()
         self.start_pending = False
-        self.last_observed_floor_context = None
         self._pending_potential_floor = None
         self._potential_floor_reads.clear()
         self._last_pool_observation = None
@@ -411,7 +392,6 @@ class SamplingCollector:
         if self.run:
             tracker.run_id = self.run["run_id"]
         self.preset, self.tracker = compact_preset(snapshot(preset)), tracker
-        self.policy_mode = "model"
         self.target_vector = [level for pool in preset["pools"] for level in pool]
         self._initial_pool_order_evidence = [{key: row[key] for key in (
             "role", "character_id", "quality", "region", "status", "basis") if key in row}
@@ -442,7 +422,7 @@ class SamplingCollector:
 
     def initialize_bag_inventory(self, preset):
         """Import the complete visible stock without requiring unnamed non-target IDs."""
-        if not self.ensure_run("bag_inventory_observed"):
+        if not self.ensure_run():
             return
         self.inventory.initialize_bag_inventory(preset["initial_inventory"])
         self.emit("bag_inventory_observed", original_bag_party=[
@@ -483,7 +463,7 @@ class SamplingCollector:
                 self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed", {"error": str(error)})
             return True
 
-    def ensure_run(self, evidence):
+    def ensure_run(self):
         """Only an explicit new-game click creates a run; callbacks cannot attach."""
         return self.run["run_id"] if self.enabled and self.run_confirmed and self.run else None
 
@@ -501,8 +481,6 @@ class SamplingCollector:
         self.inventory = ObservedInventory()
         self.offer_index = 0
         self.last_wallet = None
-        self.last_note_state_record_id = None
-        self.last_observed_floor_context = None
         self._pending_potential_floor = None
         self._potential_floor_reads.clear()
         self._last_pool_observation = None
@@ -664,9 +642,7 @@ class SamplingCollector:
             self.run_confirmed = False
             self._pending_journal_gap = None
             self.start_pending = False
-            self.last_note_state_record_id = None
             self.reward = self.pending_selection = self.event = None
-            self.last_observed_floor_context = None
             self._pending_potential_floor = None
             self._potential_floor_reads.clear()
         if ready and self.upload:
@@ -808,7 +784,7 @@ class SamplingCollector:
         return manifest["session_id"]
 
     def reward_chain(self, source):
-        if not self.ensure_run("potential_page"):
+        if not self.ensure_run():
             return
         if not self.reward or self.reward["closed"]:
             read = self._read.get()
@@ -866,7 +842,7 @@ class SamplingCollector:
         return page
 
     def observe_offer(self, data, read=None):
-        if not self.ensure_run("potential_page"):
+        if not self.ensure_run():
             return
         chain = self.reward_chain(data.params.potential_source)
         page = self.prepare_offer(data)
@@ -976,14 +952,6 @@ class SamplingCollector:
             reward_chain_id=self.reward["reward_chain_id"], selected=selected,
             source_type=self.reward["source"], source_raw=self.reward["source"],
             **self.reward["source_fields"])
-        self.emit("selection_cache", **self.pending_selection,
-                  operation_confirmed=False, cache_timing="before_final_take_button_confirmation")
-
-    @staticmethod
-    def _reuse_identity_evidence(selected, observed):
-        if (selected.get("name"), identity_key(selected), selected.get("role")) == (
-                observed.get("name"), identity_key(observed), observed.get("role")):
-            selected.update({key: value for key, value in observed.items() if key.startswith("identity_")})
 
     def selection_confirmed(self, evidence):
         if not self.enabled or not self.run_confirmed:
@@ -1016,7 +984,7 @@ class SamplingCollector:
 
     def model_decision(self, record):
         observation = record.get("pool_identity_observation")
-        if not self.ensure_run("pool_observed") or observation is None:
+        if not self.ensure_run() or observation is None:
             return
         observation = dict(pool_identity_observation=observation, **self.inventory.owned_history_fields())
         if observation == self._last_pool_observation:
@@ -1031,7 +999,7 @@ class SamplingCollector:
                   **({"initial_order_evidence": self._initial_pool_order_evidence} if first else {}))
 
     def event_menu(self, question, choices):
-        if not self.ensure_run("event_menu"):
+        if not self.ensure_run():
             return
         menu = dict(question=question, choices=snapshot(choices))
         observed_choices = [dict(ui_index=index, text=choice.get("text"),

@@ -14,7 +14,7 @@ import numpy as np
 from .environment import Action, PublicState, heuristic_action, score, sim, original_role_totals
 from .presets import POOL_LENGTHS, Preset, validate_role_totals
 
-FEATURE_VERSION = "public_state_action_compact_v1"
+FEATURE_VERSION = "public_r4_cuda_transport_958_v1"
 TARGET_SCALE = 20.0
 PHASES = ("ADVANCE", "CORE", "DRAW", "EVENT_DRAW", "SHOP_UNSEEN", "PAGE",
           "ENHANCE_PAGE", "EVENT", "SHOP", "END")
@@ -44,7 +44,7 @@ _block("inventory", (6, 7, 6), "counts/9: role-quality, target, actual level")
 _block("ordered_pools", (36, 2), "target/6, present; zero targets retain present=1")
 _block("original_histogram", (6, 7), "H plus retained pools, counts/9")
 _block("event_posterior", (6, 4), "public exact posterior converted to float")
-_block("coin_posterior", (6, 4, 2), "public posterior over gC/fC/effective G1; event callback folds G1 to zero")
+_block("coin_posterior", (6, 4, 2), "r4 posterior over gC/fC in even slots; reserved odd slots zero")
 _block("phase", (len(PHASES),), "one-hot")
 _block("position", (5,), "node/46, floor/20, shopOrdinal/4, nodes left/46, floors left/20")
 _block("return_phase", (3,), "one-hot")
@@ -55,7 +55,7 @@ _block("source", (15,), "source existence, rarity, role mode, bound role, return
 _block("seen_events", (len(EVENTS),), "public event membership")
 _block("event_id", (len(EVENTS) + 1,), "one-hot including no event")
 _block("event_options", (len(OPTIONS),), "visible option membership")
-_block("event_history", (2,), "k/4,A")
+_block("event_history", (2,), "k/4, zero reserved teacher transport slot")
 _block("objective", (3,), "ordinary cap/144, score/144, remaining/144")
 _block("inventory_summary", (6, 8), "counts, level sum, effective sum, deficit, improvable, pool sum/count, mean target")
 _block("affordability", (len(THRESHOLDS), 2), "wallet threshold indicator and signed distance/500")
@@ -243,18 +243,12 @@ def encode_state(state: PublicState, preset: Preset | None = None) -> np.ndarray
                for i in range(6)):
             raise ValueError("Public state differs from its original preset")
     out[_slices["event_posterior"]] = _belief_features(state.eBel, (6, 4))
-    coin = _belief_features(state.cBel, (6, 4, 2))
-    if state.npc3EventReward:
-        coin = coin.reshape(6, 4, 2).copy()
-        coin[:, :, 0] += coin[:, :, 1]
-        coin[:, :, 1] = 0
-        coin = coin.reshape(-1)
-    out[_slices["coin_posterior"]] = coin
+    out[_slices["coin_posterior"]][::2] = _belief_features(state.cBel, (6, 4))
     _hot(out, "phase", state.phase, PHASES)
     out[_slices["position"]] = (state.node / 46, state.floor / 20, state.shopOrdinal / 4,
                                 (46 - state.node) / 46, (20 - state.floor) / 20)
     _hot(out, "return_phase", state.shopReturnPhase, RETURNS)
-    out[_slices["wallet"]] = (state.coins / 2000, math.log1p(state.coins) / 10,
+    out[_slices["wallet"]] = (state.coins / 2000, math.copysign(math.log1p(abs(state.coins)), state.coins) / 10,
                               state.freeEnhance, state.paidIndex / 6,
                               *(n / 8 for row in state.stock for n in row),
                               state.restocks / 2, state.firstInitial,
@@ -279,7 +273,7 @@ def encode_state(state: PublicState, preset: Preset | None = None) -> np.ndarray
     _hot(out, "event_id", state.eventId, (0, *EVENTS))
     for option in state.eventOptions:
         out[_slices["event_options"].start + OPTIONS.index(option)] = 1
-    out[_slices["event_history"]] = state.k / 4, state.A
+    out[_slices["event_history"]] = state.k / 4, 0
     current_score = score(state)
     out[_slices["objective"]] = state.cap / 144, current_score / 144, (state.cap-current_score) / 144
     affordability = out[_slices["affordability"]].reshape(-1, 2)

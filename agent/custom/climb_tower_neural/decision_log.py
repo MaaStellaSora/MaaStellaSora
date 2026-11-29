@@ -46,10 +46,14 @@ def forecast_rows(decision, actions, ordinary_score, previous_total, labels=None
     return rows
 
 
-def log_forecast(logger, selected_total, rows):
+def log_forecast(logger, selected_total, rows, values=None):
     options = []
-    for row in rows:
-        change = row["change"] if abs(row["change"]) >= .005 else 0.0
+    for index, row in enumerate(rows):
+        change = row["change"]
+        if values is not None and "policy_score" in values[index]:
+            item = values[index]
+            change += item["policy_score"] - item["predicted_value"]
+        change = change if abs(change) >= .005 else 0.0
         label = " ".join(row["label"].split())
         # MFA's Markdown color span keeps the same arrow advance while hiding
         # it; whitespace alone is trimmed and has a different glyph width.

@@ -1,19 +1,33 @@
 {
-    "checkpoint": "models/M213.npz",
-    "model_id": "M213",
-    "file_sha256": "3da6d695284d4af22a023cef1eac3b3bc6a4feeb08d2bd3b488ec874b540d87f",
-    "source_checkpoint_sha256": "416832dd369df42300fd1e9d4fd1e1cad937c9e3150ee3ef00b62cd5bf317a27",
-    "parameter_sha256": "b942adfcfae03fea820a2fc720b435aed79a34aa76fcf277156580af4a790d5e",
-    "source_checkpoint_id": "M000213_E003",
+    "checkpoint": "models/v2.npz",
+    "model_id": "v2",
+    "file_sha256": "fddfdad9b82757e1c4f7bff367d2597517e0b4bfbe5b72332465719c9904d4dd",
+    "source_checkpoint_sha256": "083f54d5408fe4d13d67e3d7c225ffa8db6a2555b88486e2d7f73c4855f64de4",
+    "parameter_sha256": "98b28c751af6c564588ebc51c0e2481b36e6634c1043281a30cae55b3c392c1e",
+    "source_checkpoint_url": "https://api.github.com/repos/dango636/StellaSora-Tower-Research/releases/assets/775986462",
     "critic_source": {
         "repository": "https://github.com/dango636/StellaSora-Tower-Research",
-        "commit": "46372929b35212875a493b3a4d7dfa19820aaeed",
-        "directory": "NeuralNetwork/trainer/stella",
-        "adapted": ["network.py", "features.py", "policy.py", "presets.py", "environment.py"],
-        "unmodified": ["vendor/stella_sim.py"]
+        "commit": "1d1946b3375849b318bed79cc43c0f3d69470802",
+        "archive": "https://api.github.com/repos/dango636/StellaSora-Tower-Research/releases/assets/775987176",
+        "archive_sha256": "391ec9878e39713b6ccf0d155aff7015264e0687bc5b4671c5acc2267785e906",
+        "directory": "NeuralNetwork/trainer",
+        "adapted": [
+            "integrated_r3/stella/structured_network.py",
+            "integrated_r3/stella/value_architecture_features.py",
+            "integrated_r3/stella/value_architecture_absolute.py",
+            "integrated_r3/stella/features.py",
+            "integrated_r3/stella/policy.py",
+            "integrated_r3/stella/presets.py",
+            "integrated_r3/stella/environment.py",
+            "stella/value_training/model_medium.py",
+            "stella/value_training/model_tail.py"
+        ],
+        "unmodified": [
+            "integrated_r3/stella/vendor/stella_sim.py"
+        ]
     },
     "license": {
-        "applies_to": ["models/M213.npz", "critic/"],
+        "applies_to": ["models/v2.npz", "critic/"],
         "copyright": "Copyright (c) 2026 dango636",
         "spdx": "MIT",
         "text": "LICENSE at the project or installation root"

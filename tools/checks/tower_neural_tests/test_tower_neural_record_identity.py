@@ -42,7 +42,7 @@ class TowerNeuralRecordIdentityTests(unittest.TestCase):
                     complete=False, source="floor_hud", reason="floor_hud_obscured"))
                 # A tracker beyond the remaining route must fall back to the real HUD.
                 tracker.state = replace(tracker.state, node=len(sim.ROUTE) + 1, floor=20, phase="ADVANCE")
-                tracker.route_candidates = ((tracker.state.node, tracker.state.k, tracker.state.A,
+                tracker.route_candidates = ((tracker.state.node, tracker.state.k,
                                              tracker.state.cBel, sim.ONE),)
                 tracker.observe_route("DRAW", None, observed_floor=repeated if direct_observation else None)
                 self.assertEqual(tracker.state.floor, 3)

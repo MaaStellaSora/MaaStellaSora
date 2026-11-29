@@ -29,10 +29,8 @@ def original_role_totals(inventory, pools):
 def legal_actions(state: PublicState) -> tuple[Action, ...]:
     """Modeled legal actions; no value threshold or baseline-action lock.
 
-    The reference simulator deliberately leaves negative-wallet event outcomes
-    undefined. These are the sole additional exclusions: all positive-mass
-    outcomes must retain a nonnegative wallet. This is a rule-domain check,
-    not an action-value heuristic or teacher protection mechanism.
+    The live wallet reader accepts nonnegative balances. Retain that same
+    set of executable events when evaluating the next decision.
     """
     actions = sim.legal_actions(state)
     if state.phase == "EVENT":

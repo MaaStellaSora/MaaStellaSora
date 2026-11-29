@@ -59,7 +59,7 @@ def prepare_actions(state, candidates, decision_context):
                 slots[sim.action_key(action)] = row["slot"]
         cost = decision_context["enhancement_cost"]
         state = replace(state, phase="SHOP", stock=tuple(map(tuple, stock)), firstInitial=False,
-                        paidIndex=sim.PRICES.index(cost) if cost else state.paidIndex)
+                        freeEnhance=cost == 0, paidIndex=sim.PRICES.index(cost) if cost else 0)
         actions = tuple(action for action in sim.legal_actions(state) if action in available)
         return PreparedActions(state, actions, slots)
     available = {(action.kind, action.index, action.price) for action in candidates}

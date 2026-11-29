@@ -24,6 +24,8 @@ def run_observed_operation(collector, event, handler, function, *args, before=Fa
         if not recording:
             return function(*args)
         initial = snapshot(data)
+        if event == "enhancement_result" and initial.get("estimated_enhancement_cost") is not None:
+            common["estimated_enhancement_cost"] = initial["estimated_enhancement_cost"]
         if before:
             collector.emit(event + "_attempt", phase="before", coin_before=initial.get("current_coin"),
                       refresh_price=initial.get("refresh_cost"), **common)
@@ -50,7 +52,7 @@ def run_observed_operation(collector, event, handler, function, *args, before=Fa
             wallets["wallets"], before_wallet=wallets["before_wallet"],
             pipeline_wallet=collector.session.current_wallet_observation))
         coin_after = outcome["pipeline_coins_after"]
-        if initial["current_enhancement_cost"] == 0:
+        if initial["current_enhancement_cost"] <= 0:
             outcome["debit_confirmed"] = None
         origin, take_id = collector.last_enhancement_take
         confirmation_id = take_id if origin == common["operation_id"] else None

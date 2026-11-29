@@ -95,7 +95,7 @@ _ACTION_FIELDS = set("""operation_id offer_id next_offer_id reward_chain_id stoc
     source_inferred source_basis phase selected selected_slot selected_ui_index planned_name
     selection_confirmed selection_basis selection_observation_complete selected_candidate_index operation_confirmed
     confirmation_basis confirmation_status debit_confirmed success pipeline_succeeded reward_committed result coin_before coin_after
-    coins coins_before coins_after observed_coins purchase_debit pipeline_coins_after
+    coins coins_before coins_after observed_coins purchase_debit pipeline_coins_after estimated_enhancement_cost
     pipeline_wallet_observation_id wallet_before_observation_id wallet_observation_id
     wallet_observation_complete refresh_price refresh_remaining_before refresh_remaining_after
     refresh_remaining_decreased shelf_changed stock_read_complete owned_complete owned_basis owned_issues

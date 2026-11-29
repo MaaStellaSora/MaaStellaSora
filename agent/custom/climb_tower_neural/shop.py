@@ -101,12 +101,8 @@ def run_model_shop(action_handler, context, argv, runtime):
         return stop_for_missing(missing,
                                 reason="shop_action_unconfirmed", observed_shop_page=page)
 
-    handler.read_main_page_info(valid_costs=(0, *sim.PRICES))
-    main_missing = (["current_enhancement_cost"] if data.current_enhancement_cost not in (0, *sim.PRICES) else [])
-    if not data.shop_type:
-        main_missing.append("shop_type")
-    if main_missing or context.tasker.stopping:
-        return stop_for_missing(main_missing)
+    if not handler.read_main_page_info():
+        return stop_for_missing(["shop_type"])
 
     def read_goods():
         controls = {"refresh_exhausted": True} if tracker.state.restocks == 0 else {}
@@ -130,13 +126,25 @@ def run_model_shop(action_handler, context, argv, runtime):
         if not runtime.model_ready(context):
             return stop_for_missing(["model_state"])
         state = tracker.state
-        cost = data.current_enhancement_cost
         missing = ((["current_coin"] if data.current_coin < 0 else []) + data.goods_missing
-                   + (["current_enhancement_cost"] if cost not in (0, *sim.PRICES) else [])
                    + (["refresh_remaining"] if not 0 <= data.refresh_remaining <= MAX_SHOP_RESTOCKS else [])
                    + (["refresh_cost"] if data.refresh_remaining > 0 and data.refresh_cost <= 0 else []))
         if missing:
             return stop_for_missing(missing)
+        if not tracker.decision_route_ready:
+            return stop_for_missing(["confirmed_route_position"], reason="shop_model_inputs_unconfirmed")
+        if not tracker.identity_pools.available:
+            return stop_for_missing(["complete_pool_catalogue"], reason="shop_model_inputs_unconfirmed")
+        cost = data.current_enhancement_cost
+        if cost < 0:
+            if data.estimated_enhancement_cost is None:
+                data.estimated_enhancement_cost = 0 if state.freeEnhance else sim.PRICES[state.paidIndex]
+                runtime.collector.emit("runtime_recovery", reason="enhancement_cost_unreadable",
+                    recognition_status="estimated", continuation_basis="shop_enhancement_history",
+                    estimated_enhancement_cost=data.estimated_enhancement_cost,
+                    shop_visit_id=handler.shop_visit_id, stock_scan_id=runtime.collector.stock_scan_id,
+                    continued=True)
+            cost = data.estimated_enhancement_cost
         goods, candidates, slots = {}, [], []
         for slot, item in enumerate(data.items, 1):
             slot = getattr(item, "grid_num", slot)
@@ -152,7 +160,7 @@ def run_model_shop(action_handler, context, argv, runtime):
         candidates.append(Action("LEAVE"))
         restocks = data.refresh_remaining
         tracker.state = replace(state, coins=data.current_coin,
-                                freeEnhance=cost == 0, restocks=restocks,
+                                restocks=restocks,
                                 source=None, offer=())
         decision_context = runtime.decision_context("shop", {
             "candidates": sim.to_jsonable(candidates), "visible_items": slots,
@@ -162,10 +170,6 @@ def run_model_shop(action_handler, context, argv, runtime):
             "effective_global_restocks": restocks,
             "refresh_remaining_basis": getattr(data, "refresh_remaining_basis", "ocr"),
         })
-        if not tracker.decision_route_ready:
-            return stop_for_missing(["confirmed_route_position"], reason="shop_model_inputs_unconfirmed")
-        if not tracker.identity_pools.available:
-            return stop_for_missing(["complete_pool_catalogue"], reason="shop_model_inputs_unconfirmed")
         prepared = runtime.model.prepare_actions(tracker.state, candidates, decision_context)
         tracker.state = prepared.state
         paid_index = tracker.state.paidIndex

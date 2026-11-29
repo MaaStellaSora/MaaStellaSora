@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural.observation import ObservationTracker, PotentialObservationIncomplete
 from custom.climb_tower_neural.note_runtime import NoteRuntime
 from custom.climb_tower_neural.pages import BY_NAME
+from custom.climb_tower_neural import potential
+from custom.climb_tower_neural.interactor import Interactor
 from custom.climb_tower_neural.potential import PendingPotentialTake, commit_potential_take
 from custom.climb_tower_neural import sampling_data
 from custom.climb_tower_neural.session import RunSession
@@ -66,6 +68,27 @@ def finish_quiz_reward(tracker):
 
 
 class TowerNeuralWalletStateTests(unittest.TestCase):
+    def test_next_reward_cards_appear_before_take_button(self):
+        screen = Mock()
+        screen.context.tasker.stopping = False
+        screen.get_select_button.side_effect = lambda: [[10, 10]] if screen.image == "button" else []
+        screen.get_potentials_rarity.side_effect = lambda core: screen.image == "cards"
+        pending = Mock(evidence={})
+        next_page = potential.PotentialTakePage(selected_index=0)
+
+        def replay(context, observe, *, timeout):
+            for frame in ("empty", "empty", "cards", "button", "button", "button", "button"):
+                result = observe(frame)
+                if result is not None:
+                    return result
+
+        with patch.object(potential, "outside_potential_page", return_value=None), \
+             patch.object(potential, "read_potential_take_page", return_value=next_page), \
+             patch.object(Interactor, "wait_for", side_effect=replay):
+            self.assertTrue(potential._confirm_potential_take(
+                screen, pending, Mock(), timeout=15, max_clicks=1, take_sent=True))
+        self.assertEqual(pending.evidence["take_confirmation"], "potential_page_reappeared")
+
     def test_event_reward_confirms_wallet_after_transaction_commit(self):
         tracker = tracker_at_quiz()
         before = tracker._event_snapshot()

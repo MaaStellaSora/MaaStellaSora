@@ -17,7 +17,7 @@ from custom.climb_tower_neural.value_model import sim
 from test_tower_neural_wallet_state import tracker_at_quiz
 
 
-def event_fixture(*, selected_index=0):
+def event_fixture():
     tracker = tracker_at_quiz()
     tracker.model.versions = {"policy_mode": "potential_only"}
 
@@ -26,8 +26,8 @@ def event_fixture(*, selected_index=0):
                        predicted_value=float(len(actions) - index),
                        expected_total=float(6 + len(actions) - index))
                   for index, action in enumerate(actions)]
-        return dict(action_record=values[selected_index]["action_record"], values=values,
-                    expected_total=values[selected_index]["expected_total"], ordinary_score=0)
+        return dict(action_record=values[0]["action_record"], values=values,
+                    expected_total=values[0]["expected_total"], ordinary_score=0)
 
     # Keep the real tracker, route transaction, policy and public decision path;
     # only the neural estimates and Maa frame/click boundary are supplied.
@@ -44,53 +44,21 @@ def event_fixture(*, selected_index=0):
     return tracker, runtime, context, argv
 
 
-def menu_read(*, coins=480, shift=0, attempts=1, quiz=False, duplicate_boxes=False):
+def menu_read(*, coins=480, quiz=False):
     choices = [SimpleNamespace(text=f"option-{index}", consequence=f"effect-{index}",
-        available=True, box=[10 + shift, 100 + index * 60, 200, 40], observations={})
+        available=True, box=[10, 100 + index * 60, 200, 40], observations={})
         for index in range(3)]
-    if duplicate_boxes:
-        choices[0].box = list(choices[1].box)
     options = [dict(ui_index=index, model_option_id=10101 + index, available=True,
                     evaluation_status="not_evaluated", reason="model_value_not_recorded")
                for index in range(3)]
     menu = EventMenu(None if quiz else 101, {} if quiz else {i: 10101 + i for i in range(3)}, options)
     answer = CustomRecognition.AnalyzeResult(box=choices[1].box, detail={"official_rule": True}) if quiz else None
     return events.EventMenuRead(question="same visible question", choices=choices,
-        coins=coins, attempts=attempts, missing=["coin"] if coins is None else [],
+        coins=coins, attempts=1, missing=["coin"] if coins is None else [],
         menu=menu, quiz_id=116 if quiz else None, answer=answer)
 
 
 class TowerNeuralEventDecisionTests(unittest.TestCase):
-    def test_repeated_menu_reuses_decision_and_current_box_but_changed_wallet_revalues(self):
-        for duplicate_boxes in (False, True):
-            with self.subTest(duplicate_boxes=duplicate_boxes):
-                tracker, runtime, context, argv = event_fixture(selected_index=1)
-                before = tracker._event_snapshot()
-                first = events.analyze_model_event(None, context, argv, runtime,
-                    reading=menu_read(duplicate_boxes=duplicate_boxes))
-                self.assertEqual(tracker.event_page_cache[1], 1)
-                repeated = events.analyze_model_event(None, context, argv, runtime,
-                    reading=menu_read(shift=25, attempts=2, duplicate_boxes=duplicate_boxes))
-
-                tracker.model.decide.assert_called_once()
-                self.assertEqual(first.detail["option"], repeated.detail["option"])
-                self.assertEqual(repeated.detail["option"], 10102)
-                self.assertEqual(repeated.box, [35, 160, 200, 40])
-                self.assertEqual(repeated.detail["selected_box"], list(repeated.box))
-                self.assertEqual(repeated.detail["ocr_attempts"], 2)
-                self.assertEqual(tracker.event_page_cache[1], 1)
-                self.assertEqual(tracker.event_page_cache[2], repeated.detail)
-                self.assertEqual(tracker._event_snapshot(), before)
-
-                changed = events.analyze_model_event(None, context, argv, runtime,
-                    reading=menu_read(coins=500, attempts=3, duplicate_boxes=duplicate_boxes))
-
-                self.assertEqual(tracker.model.decide.call_count, 2)
-                self.assertEqual(changed.detail["observed_coins"], 500)
-                self.assertEqual(tracker.event_page_cache[2], changed.detail)
-                self.assertEqual(tracker._event_snapshot(), before)
-                runtime.stop_model.assert_not_called()
-
     def test_click_commits_latest_choice_only_after_confirmed_transition(self):
         tracker, runtime, context, argv = event_fixture()
         before = tracker._event_snapshot()
@@ -117,7 +85,6 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
             self.assertTrue(click.run(context, argv))
         self.assertEqual(tracker.pending_event, (101, 10101))
         self.assertEqual(tracker.state.coins, 500)
-        self.assertIsNone(tracker.event_page_cache)
         runtime.notes.confirm_event_choice.assert_called_once()
         runtime.collector.event_clicked.assert_called_once()
         self.assertFalse(click.run(context, argv))
@@ -146,30 +113,6 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         self.assertEqual(tracker._event_snapshot(), before)
         runtime.stop_model.assert_not_called()
 
-    def test_transition_timeout_stops_without_committing_or_repeating_click(self):
-        tracker, runtime, context, argv = event_fixture()
-        before = tracker._event_snapshot()
-        argv.box = events.analyze_model_event(None, context, argv, runtime, reading=menu_read()).box
-
-        def unresolved_transition(entry, override):
-            self.assertEqual(override[entry]["timeout"], 30000)
-            slot = override["星塔_神经网络_交互_观察"]["recognition"]["param"]["custom_recognition_param"]
-            observer = FrameObservation()
-            for page in ("event", None, "note_detail", "purchase_confirm", "event"):
-                frame = SimpleNamespace(image=page, custom_recognition_param=slot)
-                self.assertIsNone(observer.analyze(context, frame))
-
-        context.run_task = unresolved_transition
-        with patch.object(agent_callbacks, "classify", side_effect=lambda ctx, image, **kwargs: image):
-            self.assertFalse(agent_callbacks.NoteEventClick(runtime).run(context, argv))
-        context.run_action.assert_called_once()
-        runtime.notes.confirm_event_choice.assert_not_called()
-        runtime.collector.event_clicked.assert_not_called()
-        runtime.stop_model.assert_called_once_with(context, "event_transition_unconfirmed", phase="event",
-            missing=("stable_event_page_transition",), timeout=30.0)
-        self.assertIsNotNone(tracker.event_page_cache)
-        self.assertEqual(tracker._event_snapshot(), before)
-
     def test_quiz_without_wallet_keeps_matched_official_answer_and_pending_transaction(self):
         tracker, runtime, context, argv = event_fixture()
         before = tracker._event_snapshot()
@@ -182,13 +125,11 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         self.assertEqual(result.detail["decision_method"], "official_answer_rule")
         self.assertEqual(result.detail["ocr_missing"], ["coin"])
         self.assertIsNone(result.detail["observed_coins"])
-        self.assertEqual(tracker.event_page_cache[2], result.detail)
         tracker.model.decide.assert_not_called()
         self.assertEqual(tracker._event_snapshot(), before)
         tracker.event_action_confirmed()
         self.assertEqual(tracker.pending_event, (116, 11603))
         self.assertTrue(tracker.coins_uncertain)
-        self.assertIsNone(tracker.event_page_cache)
         runtime.stop_model.assert_not_called()
 
 

@@ -21,34 +21,29 @@ class ShopHandler:
     def __init__(self, interactor: ShopInteractor, data: ShopContext):
         self.interactor = interactor
         self.data = data
-        self.valid_enhancement_costs = None
         self.refresh_attempted = False
 
-    def read_main_page_info(self, *, read_coin=False, valid_costs=None):
-        """在同一主页面补齐强化费；强化后同时确认新的钱包。"""
-        if valid_costs is not None:
-            self.valid_enhancement_costs = valid_costs
-        valid_costs = self.valid_enhancement_costs
-        cost_read, coin_read = False, not read_coin
+    def read_main_page_info(self, *, read_coin=False):
+        """确认商店主页，顺带读取强化费；交易后还需读到新的钱包。"""
+        coin_read = not read_coin
         self.data.current_enhancement_cost = -1
+        self.data.estimated_enhancement_cost = None
         if read_coin:
             self.data.current_coin = -1
 
         def observe(image):
-            nonlocal cost_read, coin_read
+            nonlocal coin_read
             self.interactor.image = image
             if not self.interactor.is_main_page():
                 return None
             if not self.data.shop_type:
                 self._update_shop_type()
-            if not cost_read:
+            if self.data.current_enhancement_cost < 0:
                 self._update_enhancement_cost()
-                cost = self.data.current_enhancement_cost
-                cost_read = cost in valid_costs if valid_costs is not None else cost >= 0
             if not coin_read:
                 self.update_coin()
                 coin_read = self.data.current_coin >= 0
-            return True if self.data.shop_type and cost_read and coin_read else None
+            return True if self.data.shop_type and coin_read else None
 
         return read_until(self.interactor.context, observe, initial_image=self.interactor.image) is not None
 

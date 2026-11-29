@@ -3,8 +3,8 @@ import unicodedata
 
 from custom.climb_tower.climb_tower_shop.interactor import ShopInteractor as NativeShopInteractor
 
+from ..critic.vendor.stella_sim import PRICES
 from ..interactor import Interactor
-from ..ocr_number import assess_amount, decimal_amount
 from .price import payable_amount
 from utils import logger as logger_module
 logger = logger_module.get_logger(__name__)
@@ -72,30 +72,20 @@ class ShopInteractor(Interactor):
         return coin
 
     def get_enhancement_cost(self) -> int:
-        """识别当前强化所需金币数量。"""
-        node = ENHANCEMENT_NODE
-        result = self.context.run_recognition(node, self.image)
-        cost = None
-        if result and result.hit and self._valid_ocr(node, result.all_results):
-            params = (self.context.get_node_data(node) or {}).get("recognition", {}).get("param", {})
-            threshold = params.get("threshold", .3)
-            free_pattern = (self.context.get_node_data(node) or {}).get("attach", {}).get("free_pattern", "")
-            amounts, observed = [], []
-            for row in result.all_results:
-                text = unicodedata.normalize("NFKC", row.text).strip()
-                match = re.fullmatch(r".*\(([^()]*)\)\s*", text)
-                token = match[1].strip() if match else text
-                token = "0" if free_pattern and re.fullmatch(free_pattern, token, re.I) else token
-                value = decimal_amount(token)
-                amount = str(value) if value is not None else text
-                if value is not None and row.score >= threshold:
-                    amounts.append(amount)
-                observed.append((amount, row.score))
-            cost, _, _ = assess_amount(amounts, observed)
-        cost = -1 if cost is None else cost
-        if cost < 0:
-            logger.debug("当前商店画面的强化费未读完整")
-        return cost
+        """强化按钮的金币图标可能打断括号，费用按完整数字或本区服的免费字样读取。"""
+        rows = self._recognize(ENHANCEMENT_NODE)
+        if not rows or not self._valid_ocr(ENHANCEMENT_NODE, rows):
+            return -1
+        node = self.context.get_node_data(ENHANCEMENT_NODE)
+        free_pattern = node["attach"]["free_pattern"]
+        amounts = set()
+        for row in rows:
+            text = unicodedata.normalize("NFKC", row.text)
+            tokens = re.findall(r"[0-9]+", text)
+            amounts.update(price for price in PRICES if str(price) in tokens)
+            if tokens == ["0"] or re.search(free_pattern, text, re.I):
+                amounts.add(0)
+        return amounts.pop() if len(amounts) == 1 else -1
 
     def get_refresh_remaining(self) -> int:
         """识别商店当前剩余刷新次数。"""

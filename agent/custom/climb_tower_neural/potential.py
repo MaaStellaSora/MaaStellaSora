@@ -472,8 +472,9 @@ def _confirm_potential_take(screen, pending, logger, *, timeout, max_clicks, tak
             # A missed Take button alone does not mean the cards left the screen.
             cards_visible = screen.get_potentials_rarity(pending.potential.core)
             absent_frames = 0 if cards_visible else absent_frames + 1
+            # The next cards can appear before their Take button.
+            page_left = page_left or absent_frames >= 2
             return None
-        page_left = page_left or absent_frames >= 2
         absent_frames = 0
         page = read_potential_take_page(screen, pending, buttons=buttons)
         if page.visible_offer == "changed":

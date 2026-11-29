@@ -17,11 +17,53 @@ from custom.climb_tower_neural.maa_hook import ValueModelRuntime
 from custom.climb_tower_neural.potential_adapter import prepare_actions
 from custom.climb_tower_neural.sampling_data import SamplingCollector, snapshot
 from custom.climb_tower_neural.session import RunSession
+from custom.climb_tower_neural.shop import run_model_shop
 from custom.climb_tower_neural.shop_ui.context import Item, ShopContext
 from custom.climb_tower_neural.tower_sampling_collector import ObservedShopHandler
 
 
 class TowerNeuralShopObservationTests(unittest.TestCase):
+    def test_missing_fee_uses_shop_history_and_later_ocr_corrects_the_tier(self):
+        handler, collector, _ = self.make_handler()
+        ui = handler.interactor
+        ui.coins["before"] = 2000
+        ui.is_main_page = Mock(return_value=True)
+        ui.check_shop_type = Mock(return_value="regular")
+        ui.get_enhancement_cost = Mock(side_effect=[-1, -1, 260, -1, -1])
+        ui.back_to_main_page = ui.update_image = Mock()
+        debits = iter((0, 60, 260))
+
+        def enhance():
+            ui.last_enhance_pipeline_succeeded = True
+            collector.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
+            ui.coins["before"] -= next(debits)
+            return True
+
+        ui.enhance = enhance
+        runtime = Mock(collector=collector)
+        runtime.decision_context.side_effect = lambda kind, payload: dict(payload, kind=kind)
+        runtime.model.prepare_actions.side_effect = prepare_actions
+        tracker = runtime.require_tracker.return_value
+        tracker.state = replace(sim.initial_843(), H=((1, 1, 6, 1, 1),))
+        prices = []
+
+        def choose(actions, **kwargs):
+            enhance = next(action for action in actions if action.kind == "ENHANCE")
+            prices.append(enhance.price)
+            return enhance if len(prices) <= 3 else sim.Action("LEAVE")
+
+        tracker.choose.side_effect = choose
+        entry = Mock()
+        entry._init_data.return_value = handler.data
+        with patch("custom.climb_tower_neural.shop.ModelShopInteractor", return_value=ui), \
+             patch("custom.climb_tower_neural.shop.ObservedShopHandler", return_value=handler):
+            for _ in range(2):
+                self.assertTrue(run_model_shop(entry, ui.context, Mock(), runtime))
+        self.assertEqual(prices, [0, 60, 260, 340, 60])
+        results = [call.kwargs for call in collector.emit.call_args_list if call.args == ("enhancement_result",)]
+        self.assertEqual([(r.get("estimated_enhancement_cost"), r["purchase_debit"], r["debit_confirmed"])
+                          for r in results], [(0, 0, None), (60, 60, None), (None, 260, True)])
+
     def make_handler(self, *, recording=True, final_wallet_linked=True):
         directory = TowerTempDirectory()
         self.addCleanup(directory.cleanup)

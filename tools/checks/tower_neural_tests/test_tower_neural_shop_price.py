@@ -25,6 +25,20 @@ def row(text, box=(40, 20, 50, 24)):
 
 
 class ShopPriceTests(unittest.TestCase):
+    def test_enhancement_fee_matches_whole_amount_or_local_free_label(self):
+        reader = ShopInteractor.__new__(ShopInteractor)
+        reader.context = Mock()
+        reader.context.get_node_data.return_value = {"attach": {"free_pattern": "免费"}}
+        for texts, expected in ((["日 强化（６０"], 60), (["8 强化（60）"], 60), (["强化", "120", "）"], 120),
+                                (["强化", "免费"], 0), (["强化（160）"], -1),
+                                (["60", "120"], -1), (["强化"], -1)):
+            with self.subTest(texts=texts):
+                reader._recognize = Mock(return_value=[row(text) for text in texts])
+                self.assertEqual(reader.get_enhancement_cost(), expected)
+        reader.context.get_node_data.return_value = {"attach": {"free_pattern": "無料"}}
+        reader._recognize = Mock(return_value=[row("強化（無料")])
+        self.assertEqual(reader.get_enhancement_cost(), 0)
+
     def test_located_number_may_have_outer_symbols_but_no_internal_repairs(self):
         for text, standard, expected in [('90"', 90, 90), ('400"', 400, 400),
                                          ('♡200', 200, 200), ('160', 200, 160), ('45', 90, 45)]:

@@ -21,6 +21,7 @@ class ShopContext:
     refresh_remaining_basis: str = "unconfirmed"
     refresh_cost: int = -1
     current_enhancement_cost: int = -1
+    estimated_enhancement_cost: int | None = None
     items: list[Item] = field(default_factory=list)
     _item_reverse_maps: dict[str, str] = field(init=False, repr=False)
 

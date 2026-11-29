@@ -15,7 +15,7 @@ from time import perf_counter
 import numpy as np
 
 from .critic.environment import PublicState, Action, legal_actions, sim
-from .critic.features import FEATURE_VERSION, encode_actions
+from .critic.features import FEATURE_VERSION
 from .critic.network import MODEL_VERSION
 from .critic.policy import QPolicy
 from .critic.presets import Preset, canonical_seed
@@ -23,9 +23,9 @@ from .deployment_preset import DeploymentPreset
 from .event_policy import EVENT_POLICY_ID, EVENT_VALUE_SAMPLES, select_last_best
 
 
-EVENT_VALUE_METHOD = "exact_outcomes_next_decision_max_q_v1"
+EVENT_VALUE_METHOD = "exact_outcomes_next_policy_value_v1"
 # Keep identical future draws across checkpoint upgrades for the same public menu.
-EVENT_SEED_DOMAIN = "m144_exact_outcomes_next_decision_max_q_v1"
+EVENT_SEED_DOMAIN = "tower_event_public_outcomes_v1"
 
 
 class ValueModel:
@@ -51,7 +51,7 @@ class ValueModel:
             "event_policy_id": EVENT_POLICY_ID,
             "event_evaluation_method": EVENT_VALUE_METHOD,
             "state_schema_version": sim.MODEL_VERSION,
-            "observation_adapter_version": "identity_ordered_pools_v1",
+            "observation_adapter_version": "identity_ordered_pools_r4_v1",
             "action_schema_version": "potential_actions_v1",
             "objective": {"id": "terminal_ordinary_potential_score_v1",
                           "direction": "maximize", "aggregation": "weighted_sum",
@@ -146,8 +146,7 @@ class ValueModel:
                     else:
                         roles = (2, 3) if scope == "support_random" else (0,)
                         branches = tuple((replace(base, phase="DRAW",
-                            source=sim.Source(rarity, "bound" if role else "main" if scope == "main" else "any", role),
-                            npc3EventReward=base.npc3EventReward or 3 <= route.node <= 6),
+                            source=sim.Source(rarity, "bound" if role else "main" if scope == "main" else "any", role)),
                             probability / len(roles)) for role in roles)
                     for after, mass in branches:
                         distribution[after] = distribution.get(after, Fraction()) + mass
@@ -165,15 +164,12 @@ class ValueModel:
                     observations.append((next_state, sim.score(next_state) - sim.score(state)))
 
         root_values = {}
-        if roots:
-            matrix = np.concatenate([encode_actions(root, root_actions, self.preset(preset))
-                                     for root, root_actions in roots.items()])
-            predictions = self.actor.model.predict(matrix)
-            offset = 0
-            for root, root_actions in roots.items():
-                count = len(root_actions)
-                root_values[root] = float(np.max(predictions[offset:offset + count]))
-                offset += count
+        preset = self.preset(preset)
+        for root, root_actions in roots.items():
+            # Forecast the action the actor would take at this root. The
+            # final-shop preference adjustment is not an extra level of reward.
+            forecasts, preferences = self.actor.scores(root, root_actions, preset)
+            root_values[root] = float(forecasts[np.argmax(preferences)])
         continuation = {after: sum(reward + (root_values[root] if root is not None else 0.0)
                                     for root, reward in observations) / samples
                         for after, observations in afterstates.items()}
@@ -195,35 +191,39 @@ class ValueModel:
                     "objective_current_value": self.objective_current_value(state),
                     "expected_total": self.objective_current_value(state), "values": []}
         event = decision_context is not None and decision_context.get("kind") == "event"
+        preset = self.preset(preset)
         if event:
-            q, evaluation = self.event_values(state, actions, preset, decision_context=decision_context, routes=routes)
+            forecasts, evaluation = self.event_values(state, actions, preset, decision_context=decision_context, routes=routes)
+            preferences = forecasts
         elif routes:
-            q = np.average([self.values(route, actions, preset) for route, _ in routes],
-                           axis=0, weights=[float(p) for _, p in routes])
+            forecasts, preferences = np.average([self.actor.scores(route, actions, preset) for route, _ in routes],
+                                                axis=0, weights=[float(p) for _, p in routes])
             evaluation = dict(evaluation_route_count=len(routes))
         else:
-            q, evaluation = self.values(state, actions, preset), {}
-        index = select_last_best(q) if event else int(np.argmax(q))
+            forecasts, preferences = self.actor.scores(state, actions, preset)
+            evaluation = {}
+        index = select_last_best(preferences) if event else int(np.argmax(preferences))
         selected = actions[index]
         current_value = self.objective_current_value(state)
         return {
             "action": sim.action_key(selected),
             "action_record": sim.to_jsonable(selected),
-            "q": float(q[index]),
+            "q": float(forecasts[index]),
+            "policy_score": float(preferences[index]),
             "model_id": self.model_id,
             "checkpoint": self.checkpoint.name,
             "ordinary_score": sim.score(state),
             "objective_current_value": current_value,
-            "expected_total": current_value + float(q[index]),
+            "expected_total": current_value + float(forecasts[index]),
             "terminal": False,
             "decision_context": decision_context,
             "tie_break": "last_ui_index" if event else "first_action_index",
             **evaluation,
             "values": [
                 {"action": sim.action_key(action), "action_record": sim.to_jsonable(action),
-                 "predicted_value": float(value), "expected_total": current_value + float(value),
+                 "predicted_value": float(value), "policy_score": float(preference), "expected_total": current_value + float(value),
                  "expected_remaining_ordinary_return": float(value)}
-                for action, value in zip(actions, q)
+                for action, value, preference in zip(actions, forecasts, preferences)
             ],
         }
 

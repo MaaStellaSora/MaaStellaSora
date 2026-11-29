@@ -1,14 +1,12 @@
-"""Fast generative sampler of the StellaSora game kernel.
+"""Current v6/r4 public-belief game kernel for fresh training.
 
-The current rule revision applies E6 shelves, level .49 and NPC event callbacks. Random
-choices use integer randrange draws.  Public beliefs use small exact
-Fractions; the hidden counters in Latent must never be given to a policy.
-This sampler reports ModelGap rather than clamping, deleting or renormalizing
-undefined branches.  It is a simulation kernel, not an optimality certificate.
+Derived by rule migration from the previously supplied sampler source; no legacy
+state, replay, label or checkpoint schema is accepted. Hidden Latent values stay
+inside simulation and never enter a policy. All random kernels use integer draws
+and public posteriors are Fractions. Missing specified game rules raise ModelGap.
 """
 from __future__ import annotations
 
-from ast import literal_eval
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from fractions import Fraction
@@ -21,7 +19,7 @@ from typing import Any, Iterable
 F = Fraction
 ONE = F(1)
 ZERO = F(0)
-MODEL_VERSION = "state_space_e6_l49_npc_event_v3"
+MODEL_VERSION = "state_space_v6_20261115_r4"
 MODEL_ALIASES = frozenset((MODEL_VERSION,))
 INITIAL_POOL_LENGTHS = (3, 9, 3, 9, 3, 9)
 PRICES = (60, 120, 180, 260, 340, 540, 740)
@@ -84,7 +82,7 @@ class PublicState:
     Q: bool = False
     h: int = 0
     eBel: tuple = ((0, 0, ONE),)
-    cBel: tuple = ((0, 0, 0, ONE),)
+    cBel: tuple = ((0, 0, ONE),)
     coins: int = 400
     freeEnhance: bool = True
     paidIndex: int = 0
@@ -95,8 +93,6 @@ class PublicState:
     shopOrdinal: int = 0
     offer: tuple = ()                     # new,role,q,target,old,new,index(1)
     source: Source | None = None
-    npc3EventReward: bool = False
-    A: bool = False
     k: int = 0
     seen: tuple = ()
     eventId: int = 0
@@ -109,7 +105,6 @@ class Latent:
     fE: int = 0
     gC: int = 0
     fC: int = 0
-    G1: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,28 +132,28 @@ ROUTE = (
     ("BATTLE",20,700),("DRAW",20,0),("DRAW",20,0),("SHOP",20,4),
 )
 
-# EVENT_DATA is embedded below from the frozen R12 option configuration.
+# Section 10.2 of state_space_v6_20261115_r4; integer exact outcome kernels.
 # id -> (ordinary weight, predictive IDs, {option:(cost,outcomes)})
 # outcome = (numerator,denominator,net_coin_delta,rarity,role_scope)
-EVENT_DATA: dict = {101: (5,
+EVENT_DATA: dict = {101: (10,
        (10101, 10102, 10103, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10101: (100, ((1, 1, -100, 'common', 'party'),)),
         10102: (120, ((1, 1, -120, 'regular', 'party'),)),
         10103: (0, ((1, 1, 30, 'none', 'none'),))}),
- 102: (3,
+ 102: (6,
        (10201, 10202, 10203, 10204, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10201: (120, ((1, 1, -120, 'regular', 'support_random'),)),
         10202: (160, ((1, 1, -160, 'regular', 'main'),)),
         10203: (200, ((1, 1, -200, 'rare', 'party'),)),
         10204: (0, ((1, 1, 30, 'none', 'none'),))}),
- 103: (30,
+ 103: (60,
        (10301, 10302, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10301: (0, ((1, 1, 150, 'none', 'none'),)),
         10302: (0, ((1, 1, 30, 'none', 'none'),))}),
- 104: (2,
+ 104: (4,
        (10401, 10402, 10403, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10401: (0, ((1, 1, 0, 'rare', 'party'),)),
@@ -168,15 +163,15 @@ EVENT_DATA: dict = {101: (5,
        (10501, 10502, 10503, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10501: (0, ((1, 2, 200, 'none', 'none'), (1, 2, -100, 'none', 'none'))),
-        10502: (0, ((50, 99, 650, 'none', 'none'), (49, 99, -200, 'none', 'none'))),
+        10502: (0, ((200, 389, 650, 'none', 'none'), (189, 389, -200, 'none', 'none'))),
         10503: (0, ((1, 1, 30, 'none', 'none'),))}),
- 106: (2,
+ 106: (4,
        (10601, 10602, 10603, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10601: (0, ((1, 2, 0, 'rare', 'party'), (1, 2, 0, 'none', 'none'))),
         10602: (0, ((1, 1, 0, 'common', 'party'),)),
         10603: (0, ((1, 1, 30, 'none', 'none'),))}),
- 107: (20,
+ 107: (40,
        (0,),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10701: (0, ((1, 1, 0, 'none', 'none'),)),
@@ -187,7 +182,7 @@ EVENT_DATA: dict = {101: (5,
         10706: (0, ((1, 1, 0, 'none', 'none'),)),
         10707: (0, ((1, 1, 0, 'none', 'none'),)),
         10708: (0, ((1, 1, 0, 'none', 'none'),))}),
- 108: (10,
+ 108: (20,
        (10809, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10801: (140, ((1, 1, -140, 'none', 'none'),)),
@@ -199,33 +194,33 @@ EVENT_DATA: dict = {101: (5,
         10807: (140, ((1, 1, -140, 'none', 'none'),)),
         10808: (90, ((1, 1, -90, 'none', 'none'),)),
         10809: (0, ((1, 1, 30, 'none', 'none'),))}),
- 109: (4,
+ 109: (8,
        (10901, 10902, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         10901: (0, ((1, 2, 100, 'none', 'none'), (1, 2, 0, 'common', 'party'))),
         10902: (120, ((1, 1, -120, 'regular', 'party'),))}),
- 110: (2,
+ 110: (4,
        (11001, 11002, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11001: (0, ((1, 2, 120, 'none', 'none'), (1, 2, 0, 'rare', 'party'))),
         11002: (160, ((1, 1, -160, 'rare', 'party'),))}),
- 111: (4,
+ 111: (8,
        (11101, 11102, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11101: (0, ((1, 1, 0, 'none', 'none'),)),
         11102: (0, ((1, 1, 0, 'common', 'party'),))}),
- 112: (4,
+ 112: (8,
        (11201, 11202, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11201: (0, ((1, 1, 0, 'none', 'none'),)),
         11202: (0, ((1, 1, 0, 'regular', 'party'),))}),
- 113: (1,
+ 113: (3,
        (11301, 11302, 11303, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11301: (0, ((1, 1, 0, 'none', 'none'),)),
         11302: (0, ((1, 1, 0, 'regular', 'party'),)),
         11303: (0, ((1, 1, 0, 'rare', 'party'),))}),
- 114: (10,
+ 114: (20,
        (11403, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11401: (0, ((1, 1, 0, 'none', 'none'),)),
@@ -233,7 +228,7 @@ EVENT_DATA: dict = {101: (5,
         11403: (0, ((1, 1, 0, 'none', 'none'),)),
         11404: (0, ((1, 1, 0, 'none', 'none'),)),
         11405: (0, ((1, 1, 0, 'none', 'none'),))}),
- 115: (5,
+ 115: (10,
        (11503, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11501: (0, ((1, 1, 0, 'none', 'none'),)),
@@ -241,7 +236,7 @@ EVENT_DATA: dict = {101: (5,
         11503: (0, ((1, 1, 0, 'regular', 'party'),)),
         11504: (0, ((1, 1, 0, 'none', 'none'),)),
         11505: (0, ((1, 1, 0, 'none', 'none'),))}),
- 116: (1,
+ 116: (3,
        (11603, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11601: (0, ((1, 1, 0, 'none', 'none'),)),
@@ -249,12 +244,12 @@ EVENT_DATA: dict = {101: (5,
         11603: (0, ((1, 1, 0, 'rare', 'party'),)),
         11604: (0, ((1, 1, 0, 'none', 'none'),)),
         11605: (0, ((1, 1, 0, 'none', 'none'),))}),
- 117: (30,
+ 117: (60,
        (11701, 11702, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11701: (0, ((1, 4, 100, 'none', 'none'), (1, 4, -100, 'none', 'none'), (1, 2, 0, 'none', 'none'))),
         11702: (0, ((1, 1, 30, 'none', 'none'),))}),
- 118: (4,
+ 118: (8,
        (11801, 11802, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11801: (0,
@@ -263,58 +258,59 @@ EVENT_DATA: dict = {101: (5,
                  (1, 6, 0, 'none', 'none'),
                  (1, 6, 0, 'regular', 'party'))),
         11802: (0, ((1, 1, 30, 'none', 'none'),))}),
- 119: (1,
+ 119: (3,
        (11901, 11902, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         11901: (0, ((1, 3, 120, 'none', 'none'), (1, 3, -120, 'none', 'none'), (1, 3, 0, 'rare', 'party'))),
         11902: (0, ((1, 1, 30, 'none', 'none'),))}),
- 120: (10,
+ 120: (20,
        (12001, 12002, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12001: (50, ((1, 1, -50, 'none', 'none'),)),
         12002: (0, ((1, 1, 0, 'none', 'none'),))}),
- 121: (4,
+ 121: (8,
        (12101, 12102, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12101: (100, ((1, 1, -100, 'regular', 'party'),)),
         12102: (0, ((1, 2, 0, 'none', 'none'), (1, 2, 0, 'regular', 'party')))}),
- 122: (1,
+ 122: (3,
        (12201, 12202, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12201: (180, ((1, 1, -180, 'rare', 'party'),)),
         12202: (0, ((1, 2, 0, 'none', 'none'), (1, 2, 0, 'rare', 'party')))}),
- 123: (4,
+ 123: (8,
        (12301, 12302, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12301: (50, ((1, 1, -50, 'none', 'none'),)),
         12302: (0, ((1, 1, 0, 'regular', 'party'),))}),
- 124: (4,
+ 124: (8,
        (12401, 12402, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12401: (0, ((1, 3, 0, 'regular', 'party'), (2, 3, 0, 'none', 'none'))),
         12402: (0, ((1, 1, 30, 'none', 'none'),))}),
- 125: (2,
+ 125: (4,
        (12501, 12502, 12503, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12501: (0, ((1, 3, 0, 'common', 'party'), (2, 3, 0, 'none', 'none'))),
         12502: (0, ((1, 3, 0, 'rare', 'party'), (2, 3, 0, 'none', 'none'))),
         12503: (0, ((1, 1, 30, 'none', 'none'),))}),
- 126: (4,
+ 126: (8,
        (12601, 12602, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12601: (0, ((1, 1, 0, 'common', 'support_random'),)),
         12602: (0, ((1, 1, 0, 'none', 'none'),))}),
- 127: (20,
+ 127: (40,
        (12701, 12702, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12701: (0, ((1, 1, 0, 'regular', 'support_random'),)),
         12702: (0, ((1, 1, 0, 'none', 'none'),))}),
- 128: (2,
+ 128: (4,
        (12801, 12802, 0),
        {0: (0, ((1, 1, 0, 'none', 'none'),)),
         12801: (0, ((1, 1, 0, 'rare', 'support_random'),)),
         12802: (0, ((1, 1, 30, 'none', 'none'),))})}
 
+# Safe action reductions retained from the original optimized solver.
 DOMINANCE = {
  101:((10103,0),),102:((10204,0),),103:((10301,0),(10301,10302)),
  104:((10403,0),(10401,10402)),105:((10503,0),),106:((10603,0),),
@@ -326,7 +322,7 @@ DOMINANCE = {
 
 
 def initial_843() -> PublicState:
-    """Explicit historical fixture; never the implicit user preset."""
+    """The explicit ordered 8+4+3 preset given in specification section 1.3."""
     return initial_from_pools(((6,0,6),(6,6,0,0,6,6,6,0,6),
                                (6,0,6),(6,6,0,0,0,0,0,0,0),
                                (6,0,0),(0,6,6,0,0,0,0,0,0)))
@@ -423,7 +419,7 @@ def legal_actions(s: PublicState) -> tuple[Action, ...]:
                 out.append(Action("BUY", j+1, DRINK_PRICES[j], t+1))
         if any(row[3] < 6 for row in s.H):
             cost = 0 if s.freeEnhance else PRICES[min(s.paidIndex, 6)]
-            if s.coins >= cost:
+            if cost == 0 or s.coins >= cost:
                 out.append(Action("ENHANCE", price=cost))
         if s.restocks > 0 and s.coins >= 100:
             out.append(Action("RESTOCK", price=100))
@@ -436,7 +432,7 @@ def legal_actions(s: PublicState) -> tuple[Action, ...]:
             if oid not in s.eventOptions:
                 continue
             cost, _ = opts[oid]
-            if s.coins >= cost:
+            if cost == 0 or s.coins >= cost:
                 out.append(Action("SKIP_EVENT", type=s.eventId) if oid == 0
                            else Action("EVENT_OPTION", oid, cost, s.eventId))
         ids = {a.index for a in out}
@@ -487,8 +483,8 @@ def _weighted_fraction(rng: Random, probabilities: tuple[Fraction, ...]) -> int:
 
 def sample_latent(s: PublicState, rng: Random) -> Latent:
     e = s.eBel[_weighted_fraction(rng, tuple(row[2] for row in s.eBel))]
-    c = s.cBel[_weighted_fraction(rng, tuple(row[3] for row in s.cBel))]
-    return Latent(e[0], e[1], c[0], c[1], c[2])
+    c = s.cBel[_weighted_fraction(rng, tuple(row[2] for row in s.cBel))]
+    return Latent(e[0], e[1], c[0], c[1])
 
 
 def _hist_change(H: tuple, cat: tuple, delta: int) -> tuple:
@@ -535,6 +531,12 @@ def _quality_count(k: int, nr: int, nc: int, rarity: str, rng: Random) -> int:
     return min(min(k, nr), max(max(0, k-nc), raw))
 
 
+def ordinary_old_probability(count: int, role: int) -> Fraction:
+    """Section 5.2. Count includes target-zero and already-full IDs."""
+    tau = 6 if role == 1 else 5
+    return ZERO if count <= 1 else F(1,2) if count <= 3 else F(3,4) if count < tau else ONE
+
+
 def _regular_page(s: PublicState, rng: Random) -> PublicState:
     src = s.source
     if src is None:
@@ -556,9 +558,10 @@ def _regular_page(s: PublicState, rng: Random) -> PublicState:
     owned = tuple(row for row in s.H if row[0] == role)
     eligible = tuple(row for row in owned if row[3] < 6)
     c, u = sum(r[4] for r in owned), sum(r[4] for r in eligible)
-    tau = 6 if role == 1 else 5
-    qn, qd = ((0, 1) if c <= 1 else (51, 100) if c <= 3
-              else (3, 4) if c < tau else (1, 1))
+    if c-u >= 10:
+        raise ModelGap("NEW_POOL_EXHAUSTED", {"role":role,"actual_full_count":c-u})
+    q = ordinary_old_probability(c, role)
+    qn, qd = q.numerator, q.denominator
     old_n = min(u, sum(_bern(rng, qn, qd) for _ in range(3)))
     new_n = 3-old_n
     nr, nc = s.pools[2*role-2], s.pools[2*role-1]
@@ -672,84 +675,74 @@ def _shelf(s: PublicState, rng: Random, first: bool, *, initial: bool = False) -
     return replace(s, stock=tuple(map(tuple, stock)), phase="SHOP", firstInitial=False, offer=(), source=None)
 
 
-# A coin path descriptor records only what is observable at the next boundary.
-# node,floor,k,A,phase,coin_delta,shop_ordinal(0 unless entering a shop)
+# Exact observation grouping at each automatic route boundary.
+# Descriptor: next node, last floor, battles since extra NPC, phase, coin delta, shop.
 @lru_cache(maxsize=30000)
-def _coin_paths(node: int, k: int, A: bool, g: int, f: int, g1: int, npc3_event_reward: bool = False) -> tuple:
-    paths = [(ONE, node, k, A, g, f, g1, 0)]
+def _coin_paths(node: int, k: int, g: int, f: int) -> tuple:
+    paths = [(ONE, node, k, g, f, 0)]
     result = defaultdict(F)
     while paths:
-        p, pos, kk, aa, gg, ff, first, money = paths.pop()
+        p,pos,kk,gg,ff,money = paths.pop()
         if pos > len(ROUTE):
-            # At this boundary the last real floor remains 20.
-            desc = (pos, 20, kk, aa, "END", money, 0)
-            result[(desc, gg, ff, first)] += p
+            result[((pos,20,kk,"END",money,0),gg,ff)] += p
             continue
-        kind, floor, arg = ROUTE[pos-1]; pos += 1
+        kind,floor,arg = ROUTE[pos-1]; pos += 1
         if kind == "BATTLE":
-            kk = min(4, kk+1)
-            pb = ZERO if gg >= 5 else F(min(30*(ff+1), 100), 101)
+            kk = min(4,kk+1)
+            pb = ZERO if gg >= 5 else F(min(30*(ff+1),100),101)
             if pb:
-                paths.append((p*pb,pos,kk,aa,gg+1,0,1 if floor==1 else first,money+arg+50))
+                paths.append((p*pb,pos,kk,gg+1,0,money+arg+50))
             if pb < ONE:
-                nf = 0 if gg >= 5 else min(3,ff+1)
-                paths.append((p*(ONE-pb),pos,kk,aa,gg,nf,0 if floor==1 else first,money+arg))
+                nf=0 if gg>=5 else min(3,ff+1)
+                paths.append((p*(ONE-pb),pos,kk,gg,nf,money+arg))
         elif kind == "EXTRA":
-            pn = 50-30*int(aa)+30*first*(1-int(npc3_event_reward)) if floor==3 else min(30*kk,100)
-            pe = F(pn,101)
+            pe = F(min(30*kk,100),101)
             if pe:
-                na = True if floor==1 else False if floor==3 else aa
-                nfirst = 0 if floor==3 else first
-                desc = (pos,floor,0,na,"EVENT_DRAW",money,0)
-                result[(desc,gg,ff,nfirst)] += p*pe
+                result[((pos,floor,0,"EVENT_DRAW",money,0),gg,ff)] += p*pe
             if pe < ONE:
-                na = False if floor in (1,3) else aa
-                nfirst = 0 if floor==3 else first
-                paths.append((p*(ONE-pe),pos,kk,na,gg,ff,nfirst,money))
+                paths.append((p*(ONE-pe),pos,kk,gg,ff,money))
         else:
-            phase = {"CORE":"CORE","DRAW":"DRAW","EVENT":"EVENT_DRAW","SHOP":"SHOP_UNSEEN"}[kind]
-            desc = (pos,floor,kk,aa,phase,money,arg if kind=="SHOP" else 0)
-            result[(desc,gg,ff,first)] += p
-    return tuple((p, desc, (gg,ff,first)) for (desc,gg,ff,first),p in sorted(result.items()))
+            phase={"CORE":"CORE","DRAW":"DRAW","EVENT":"EVENT_DRAW","SHOP":"SHOP_UNSEEN"}[kind]
+            result[((pos,floor,kk,phase,money,arg if kind=="SHOP" else 0),gg,ff)] += p
+    return tuple((p,desc,(gg,ff)) for (desc,gg,ff),p in sorted(result.items()))
 
 
 @lru_cache(maxsize=40000)
-def _coin_belief_outputs(node: int, k: int, A: bool, belief: tuple, npc3_event_reward: bool = False) -> dict:
-    groups = defaultdict(lambda: defaultdict(F))
-    for g, f, g1, prior in belief:
-        for p, desc, nxt in _coin_paths(node,k,A,g,f,g1,npc3_event_reward):
+def _coin_belief_outputs(node: int, k: int, belief: tuple) -> dict:
+    groups=defaultdict(lambda: defaultdict(F))
+    for g,f,prior in belief:
+        for p,desc,nxt in _coin_paths(node,k,g,f):
             groups[desc][nxt] += prior*p
-    out = {}
-    for desc, masses in groups.items():
-        total = sum(masses.values(),ZERO)
-        out[desc] = tuple((*latent, p/total) for latent,p in sorted(masses.items()))
+    out={}
+    for desc,masses in groups.items():
+        total=sum(masses.values(),ZERO)
+        out[desc]=tuple((*latent,p/total) for latent,p in sorted(masses.items()))
     return out
 
 
-def _advance(s: PublicState, rng: Random, latent: Latent) -> tuple[PublicState, Latent]:
-    paths = _coin_paths(s.node,s.k,s.A,latent.gC,latent.fC,latent.G1,s.npc3EventReward)
-    p, desc, nxt = paths[_weighted_fraction(rng, tuple(row[0] for row in paths))]
-    belief = _coin_belief_outputs(s.node,s.k,s.A,s.cBel,s.npc3EventReward).get(desc)
+def _advance(s: PublicState, rng: Random, latent: Latent) -> tuple[PublicState,Latent]:
+    paths=_coin_paths(s.node,s.k,latent.gC,latent.fC)
+    _,desc,nxt=paths[_weighted_fraction(rng,tuple(row[0] for row in paths))]
+    belief=_coin_belief_outputs(s.node,s.k,s.cBel).get(desc)
     if belief is None:
         raise InvalidState("latent coin particle inconsistent with public belief")
-    node,floor,k,A,phase,delta,shop = desc
-    kw = dict(npc3EventReward=s.npc3EventReward and node <= 7, node=node,floor=floor,k=k,A=A,phase=phase,coins=s.coins+delta,cBel=belief)
-    if phase == "DRAW":
-        kw["source"] = Source()
-    elif phase == "SHOP_UNSEEN":
+    node,floor,k,phase,delta,shop=desc
+    kw=dict(node=node,floor=floor,k=k,phase=phase,coins=s.coins+delta,cBel=belief)
+    if phase=="DRAW":kw["source"]=Source()
+    elif phase=="SHOP_UNSEEN":
         kw.update(shopOrdinal=shop,firstInitial=shop==1,paidIndex=0,stock=EMPTY_STOCK,shopReturnPhase="ADVANCE")
-    return replace(s,**kw), replace(latent,gC=nxt[0],fC=nxt[1],G1=nxt[2])
+    return replace(s,**kw),replace(latent,gC=nxt[0],fC=nxt[1])
 
 
 def _event_draw(s: PublicState, rng: Random) -> PublicState:
-    eligible = [(eid,row[0]) for eid,row in sorted(EVENT_DATA.items()) if row[0]>0 and eid not in s.seen]
+    eligible = [(eid,row[0]) for eid,row in sorted(EVENT_DATA.items()) if row[0]>0 and (eid not in s.seen or eid==121)]
     if not eligible:
-        raise ModelGap("EVENT_POOL_EXHAUSTED")
-    if s.floor < 5 and 105 not in s.seen and _bern(rng,7,10):
+        raise ModelGap("EVENT_POOL_EMPTY")
+    if s.floor < 5 and 105 not in s.seen and _bern(rng,2,3):
         eid = 105
     else:
         eid = eligible[_weighted_int(rng,tuple(w for _,w in eligible))][0]
-    return replace(s,phase="EVENT",eventId=eid,eventOptions=EVENT_DATA[eid][1],seen=tuple(sorted((*s.seen,eid))))
+    return replace(s,phase="EVENT",eventId=eid,eventOptions=EVENT_DATA[eid][1],seen=s.seen if eid==121 else tuple(sorted(set(s.seen)|{eid})))
 
 
 def visible_event(s: PublicState, event_id: int, visible_ids: Iterable[int], disabled_ids: Iterable[int]=()) -> PublicState:
@@ -760,20 +753,30 @@ def visible_event(s: PublicState, event_id: int, visible_ids: Iterable[int], dis
     if not v.issubset(opts):
         raise ModelGap("UNKNOWN_EVENT_OPTION",tuple(v-set(opts)))
     ids = (v.intersection(pred)-set(disabled_ids)) | {0}
-    return replace(s,phase="EVENT",eventId=event_id,eventOptions=tuple(sorted(ids)),seen=tuple(sorted(set(s.seen)|{event_id})))
+    return replace(s,phase="EVENT",eventId=event_id,eventOptions=tuple(sorted(ids)),seen=s.seen if event_id==121 else tuple(sorted(set(s.seen)|{event_id})))
+
+
+def visible_event_menu(s: PublicState, event_id: int, ordered_option_ids: Iterable[int],
+                       failed_indexes: Iterable[int]=()) -> PublicState:
+    """Translate the UI's zero-based FailedIdxes using the actual displayed order.
+
+    Static option IDs never mean button positions. The free close action remains
+    available independently of the server's non-close option list.
+    """
+    ids=tuple(ordered_option_ids)
+    disabled=tuple(failed_indexes)
+    if any(type(i) is not int or not 0<=i<len(ids) for i in disabled):
+        raise InvalidState("INVALID_FAILED_OPTION_INDEX")
+    return visible_event(s,event_id,ids,tuple(ids[i] for i in disabled))
 
 
 def _event_option(s: PublicState, a: Action, rng: Random) -> PublicState:
-    if s.eventId not in s.seen:
+    if s.eventId!=121 and s.eventId not in s.seen:
         raise InvalidState("displayed event must already count as seen")
     t = replace(s,phase="ADVANCE",eventId=0,eventOptions=())
     if a.kind == "SKIP_EVENT":
         return t
     cost,outcomes = EVENT_DATA[s.eventId][2][a.index]
-    # The exact R12 action is undefined if ANY positive-probability branch
-    # reaches this boundary. Never let favorable sampling hide that gap.
-    if any(n and s.coins+delta<0 for n,d,delta,kind,scope in outcomes):
-        raise ModelGap("INSUFFICIENT_RANDOM_LOSS",{"event":s.eventId,"option":a.index,"coins":s.coins})
     probabilities = tuple(F(row[0],row[1]) for row in outcomes)
     n,d,delta,kind,scope = outcomes[_weighted_fraction(rng,probabilities)]
     t = replace(t,coins=t.coins+delta)
@@ -783,8 +786,7 @@ def _event_option(s: PublicState, a: Action, rng: Random) -> PublicState:
         src = Source(kind,"bound",2+rng.randrange(2))
     else:
         src = Source(kind,"main" if scope=="main" else "any")
-    return replace(t,phase="DRAW",source=src,
-                   npc3EventReward=t.npc3EventReward or 3 <= s.node <= 6)
+    return replace(t,phase="DRAW",source=src)
 
 
 def _single_step(s: PublicState, a: Action, rng: Random, latent: Latent) -> tuple[PublicState, Latent]:
@@ -832,7 +834,7 @@ def advance_to_decision(s: PublicState, rng: Random, latent: Latent | None=None)
 
     CORE balances remain observation boundaries even though no choice is
     made there. Battles 7/8 and (when no NPC) 14/15 are observed jointly, as
-    in R12. EVENT/PAGE/ENHANCE_PAGE/SHOP are never automatically decided.
+    specified in section 9.2. EVENT/PAGE/ENHANCE_PAGE/SHOP are never automatically decided.
     """
     latent = sample_latent(s,rng) if latent is None else latent
     s,latent = _drain_forced(s,rng,latent)
@@ -843,7 +845,7 @@ def advance_to_decision(s: PublicState, rng: Random, latent: Latent | None=None)
 
 def step(s: PublicState, a: Action, rng: Random, latent: Latent | None=None,
          collapse_forced: bool=True, validate_action: bool=True) -> Transition:
-    """Apply a public action and sample its frozen outcomes.
+    """Apply a public action and sample its current-rule outcomes.
 
     validate_action=False is ONLY for trusted planning loops that obtained
     `a` from legal_actions(the SAME immutable state). External/software calls
@@ -854,28 +856,11 @@ def step(s: PublicState, a: Action, rng: Random, latent: Latent | None=None,
     before = score(s)
     latent = sample_latent(s,rng) if latent is None else latent
     t,latent = _single_step(s,a,rng,latent)
-    if t.coins < 0 or t.restocks < 0 or any(x<0 for row in t.stock for x in row):
-        raise InvalidState("negative balance, refresh count or inventory")
+    if t.restocks < 0 or any(x<0 for row in t.stock for x in row):
+        raise InvalidState("negative refresh count or inventory")
     if collapse_forced:
         t,latent = _drain_forced(t,rng,latent)
     return Transition(t,t,latent,score(t)-before,is_terminal(t))
-
-
-def late_state(coins: int=188) -> PublicState:
-    if coins not in (188,308):
-        raise InvalidState("recorded late fixture supports only 188 or 308 coins")
-    H = [(1,2,6,3,1),(1,2,6,4,1),(1,2,6,6,4),
-         (2,1,6,4,1),(2,1,6,6,1),(2,2,0,3,1),(2,2,6,6,1),
-         (3,1,6,6,1),(3,2,0,2,1)]
-    if coins == 188:
-        H.append((3,2,6,5,2)); belief=((5,0,ONE),); paid=2
-    else:
-        H.extend(((3,2,6,3,1),(3,2,6,5,1))); belief=((4,1,ONE),); paid=1
-    return replace(initial_843(),phase="SHOP",node=46,floor=20,shopOrdinal=4,shopReturnPhase="END",
-                   coins=coins,freeEnhance=False,restocks=0,firstInitial=False,
-                   stock=((0,0,1),(0,0,0)),P=False,Q=False,h=10,
-                   pools=((6,0,6),(0,0,0),(0,),(6,0,0,0,0,0,0),(0,0),(0,0,0,0,0,0)),
-                   H=tuple(sorted(H)),eBel=belief,paidIndex=paid)
 
 
 def to_jsonable(obj: Any) -> Any:
@@ -907,7 +892,7 @@ def state_from_dict(data: dict) -> PublicState:
         return int(x)
     for key in ("node","floor","cap","h","coins","paidIndex","restocks","shopOrdinal","k","eventId"):
         d[key]=integer(d[key])
-    for key in ("P","Q","freeEnhance","firstInitial","A","npc3EventReward"):
+    for key in ("P","Q","freeEnhance","firstInitial"):
         if d[key] not in (False,True,0,1):raise InvalidState("NONBOOLEAN_STATE_FIELD",key)
         d[key]=bool(d[key])
     for key in ("H","pools","stock","offer"):
@@ -946,27 +931,13 @@ def validate_state(s: PublicState) -> None:
         raise InvalidState("INVALID_PUBLIC_STATE_TYPE")
     if not isinstance(s.model,str):
         raise InvalidState("UNSUPPORTED_MODEL_VERSION")
-    if s.model not in MODEL_ALIASES:
-        # R14 encoded its general-preset vector in the version string. It is
-        # an explicitly known same-rule alias, not a wildcard future model.
-        prefix="R12_frozen_general_v1|"
-        if not s.model.startswith(prefix) or len(s.model)>4096:
-            raise InvalidState("UNSUPPORTED_MODEL_VERSION",s.model)
-        try:
-            old_pools=literal_eval(s.model[len(prefix):])
-            valid=(isinstance(old_pools,tuple)
-                   and all(isinstance(row,tuple) for row in old_pools)
-                   and tuple(map(len,old_pools))==INITIAL_POOL_LENGTHS
-                   and all(type(x) is int and 0<=x<=6 for row in old_pools for x in row))
-        except (TypeError,ValueError,SyntaxError,RecursionError):
-            valid=False
-        if not valid:
-            raise InvalidState("UNSUPPORTED_MODEL_VERSION",s.model)
+    if s.model != MODEL_VERSION:
+        raise InvalidState("MODEL_VERSION_MISMATCH",s.model)
     integer_fields=("node","floor","cap","h","coins","paidIndex","restocks","shopOrdinal","k","eventId")
     for name in integer_fields:
         if type(getattr(s,name)) is not int:
             raise InvalidState("DIRECT_STATE_REQUIRES_INTEGER",name)
-    for name in ("P","Q","freeEnhance","firstInitial","A","npc3EventReward"):
+    for name in ("P","Q","freeEnhance","firstInitial"):
         if type(getattr(s,name)) is not bool:
             raise InvalidState("DIRECT_STATE_REQUIRES_BOOLEAN",name)
     for name in ("H","pools","stock","offer"):
@@ -992,7 +963,7 @@ def validate_state(s: PublicState) -> None:
         raise InvalidState("ROUTE_POSITION_OUT_OF_RANGE")
     if s.floor!=(0 if s.node==1 else ROUTE[s.node-2][1]):
         raise InvalidState("FLOOR_NODE_MISMATCH")
-    if s.coins<0 or s.cap<0 or not 0<=s.h<=10 or not 0<=s.k<=4:
+    if s.cap<0 or not 0<=s.h<=10 or not 0<=s.k<=4:
         raise InvalidState("NEGATIVE_OR_OUT_OF_RANGE_RESOURCE")
     if not 0<=s.paidIndex<=6 or not 0<=s.restocks<=2 or not 0<=s.shopOrdinal<=4:
         raise InvalidState("SHOP_COUNTER_OUT_OF_RANGE")
@@ -1017,14 +988,13 @@ def validate_state(s: PublicState) -> None:
             total=sum(row[4] for row in s.H if row[0]==role and row[1]==quality)+len(s.pools[2*(role-1)+quality-1])
             if total!=expected:
                 raise InvalidState("ROLE_QUALITY_CATALOGUE_MISMATCH",(role,quality,total,expected))
-    for name,width in (("eBel",3),("cBel",4)):
+    for name,width in (("eBel",3),("cBel",3)):
         bel=getattr(s,name)
         if not bel or any(len(row)!=width for row in bel):raise InvalidState("INVALID_BELIEF_SHAPE",name)
         if any(not isinstance(row[-1],F) or row[-1]<=0 for row in bel) or sum((row[-1] for row in bel),ZERO)!=ONE:
             raise InvalidState("INVALID_BELIEF_MASS",name)
         if any(not 0<=row[0]<=5 or not 0<=row[1]<=3 or (row[0]==5 and row[1]!=0) for row in bel):
             raise InvalidState("INVALID_BELIEF_COUNTER",name)
-        if name=="cBel" and any(row[2] not in (0,1) for row in bel):raise InvalidState("INVALID_FIRST_BATTLE_BELIEF")
         if len({row[:-1] for row in bel})!=len(bel):raise InvalidState("DUPLICATE_BELIEF_ROWS",name)
     if s.source is not None:
         src=s.source
@@ -1056,8 +1026,11 @@ def validate_state(s: PublicState) -> None:
         if any(n>counts.get(cat,0) for cat,n in old_counts.items()):raise InvalidState("VISIBLE_OLD_H_MISMATCH")
     elif s.offer:
         raise InvalidState("OFFER_OUTSIDE_SELECTION_PHASE")
-    if len(set(s.seen))!=len(s.seen) or any(e not in EVENT_DATA for e in s.seen):raise InvalidState("INVALID_EVENT_SEEN_SET")
+    if 121 in s.seen or len(set(s.seen))!=len(s.seen) or any(e not in EVENT_DATA for e in s.seen):raise InvalidState("INVALID_EVENT_SEEN_SET")
     if s.phase=="EVENT":
-        if s.eventId not in s.seen or s.eventId not in EVENT_DATA:raise InvalidState("EVENT_MUST_ALREADY_BE_SEEN")
+        if (s.eventId!=121 and s.eventId not in s.seen) or s.eventId not in EVENT_DATA:raise InvalidState("EVENT_MUST_ALREADY_BE_SEEN")
         if any(e not in EVENT_DATA[s.eventId][2] for e in s.eventOptions) or 0 not in s.eventOptions:
             raise InvalidState("INVALID_CURRENT_EVENT_OPTIONS")
+
+
+state_to_dict = to_jsonable

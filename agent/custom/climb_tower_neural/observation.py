@@ -98,8 +98,7 @@ class ObservationTracker:
         self.pending_source_observation = None
         self.coins_uncertain = False
         self.route_estimated = False
-        self.route_candidates = ((self.state.node, self.state.k, self.state.A,
-                                  self.state.cBel, Fraction(1)),)
+        self.route_candidates = ((self.state.node, self.state.k, self.state.cBel, Fraction(1)),)
         self.close_potential_page()
         self.event_page_cache = None
         self._event_transaction = None
@@ -113,7 +112,7 @@ class ObservationTracker:
     @property
     def decision_route_ready(self):
         """Whether the current observations identify one route position."""
-        positions = {(node, k, a) for node, k, a, _belief, _probability in self.route_candidates}
+        positions = {(node, k) for node, k, _belief, _probability in self.route_candidates}
         observed = self.session.last_confirmed_floor
         anchored = isinstance(observed, dict) and observed.get("floor") == self.state.floor
         return len(positions) == 1 and (not self.route_estimated or anchored)
@@ -194,9 +193,9 @@ class ObservationTracker:
         floor_minimum = observed.get("floor") if isinstance(observed, dict) else None
         floor_exact = observed_floor.get("floor") if observed_floor else None
         frontier = defaultdict(Fraction)
-        for node, k, a, c_belief, route_probability in self.route_candidates:
-            for g, f, first, prior in c_belief:
-                frontier[node, k, a, g, f, first] += route_probability * prior
+        for node, k, c_belief, route_probability in self.route_candidates:
+            for g, f, prior in c_belief:
+                frontier[node, k, g, f] += route_probability * prior
         skipped = 0
         cold_event = phase == "EVENT_DRAW" and self.state.floor == 0 and self.coins_uncertain
         event_nodes = None
@@ -216,9 +215,8 @@ class ObservationTracker:
             exact = defaultdict(lambda: defaultdict(Fraction))
             matching = defaultdict(lambda: defaultdict(Fraction))
             following = defaultdict(Fraction)
-            for (node, k, a, g, f, first), prior in frontier.items():
-                for probability, desc, latent in sim._coin_paths(
-                        node, k, a, g, f, first, self.state.npc3EventReward and node <= 7):
+            for (node, k, g, f), prior in frontier.items():
+                for probability, desc, latent in sim._coin_paths(node, k, g, f):
                     mass = prior * probability
                     # The zero-weight 650 gamble can only be generated before
                     # floor 5. Its observed menu rules out all later events.
@@ -226,18 +224,18 @@ class ObservationTracker:
                         continue
                     wrong_floor = (desc[1] != floor_exact if floor_exact is not None else
                                    floor_minimum is not None and desc[1] < floor_minimum)
-                    wrong_floor |= event_nodes is not None and desc[4] == phase and desc[0] not in event_nodes
-                    if desc[4] != phase or wrong_floor:
-                        if desc[4] != "END":
-                            following[(desc[0], desc[2], desc[3], *latent)] += mass
+                    wrong_floor |= event_nodes is not None and desc[3] == phase and desc[0] not in event_nodes
+                    if desc[3] != phase or wrong_floor:
+                        if desc[3] != "END":
+                            following[(desc[0], desc[2], *latent)] += mass
                         continue
                     matching[desc][latent] += mass
                     if cold_event:
                         cold_positions[desc][latent] += mass
-                        following[(desc[0], desc[2], desc[3], *latent)] += mass
+                        following[(desc[0], desc[2], *latent)] += mass
                     if skipped == 0 and not self.coins_uncertain:
                         for delta, event_probability in self._event_coin_deltas():
-                            if self.state.coins + delta + desc[5] == coins:
+                            if self.state.coins + delta + desc[4] == coins:
                                 exact[desc][latent] += mass * event_probability
             if exact:
                 return exact, None, 0
@@ -268,12 +266,11 @@ class ObservationTracker:
                      and i + 2 <= self.state.node]
         if not positions:
             return {}, None
-        masses = {(g, f, first): prior for g, f, first, prior in self.state.cBel}
+        masses = {(g, f): prior for g, f, prior in self.state.cBel}
         result = {}
         for node, kind, floor, arg in positions:
             k = 0 if kind == "EXTRA" else self.state.k
-            a = (floor == 1) if kind == "EXTRA" and floor in (1, 3) else self.state.A
-            desc = (node, floor, k, a, phase, 0, arg if kind == "SHOP" else 0)
+            desc = (node, floor, k, phase, 0, arg if kind == "SHOP" else 0)
             result[desc] = masses
         return result, observed
 
@@ -306,19 +303,18 @@ class ObservationTracker:
         # wallets. Preserve both positions until later screens distinguish them.
         total_probability = sum(sum(row.values()) for row in candidates.values())
         self.route_candidates = tuple(
-            (position[0], position[2], position[3],
+            (position[0], position[2],
              tuple((*latent, p/sum(rows.values())) for latent, p in sorted(rows.items())),
              sum(rows.values())/total_probability)
             for position, rows in sorted(candidates.items())
         )
-        positions = {(row[0], row[1], row[2]) for row in self.route_candidates}
+        positions = {(row[0], row[1]) for row in self.route_candidates}
         self.route_estimated = recovery_reason is not None or len(positions) != 1
         total = sum(masses.values())
         belief = tuple((*key, p/total) for key, p in sorted(masses.items()))
-        node, floor, k, a, _phase, _delta, shop = desc
-        kw = dict(node=node, floor=floor, k=k, A=a, phase=phase,
+        node, floor, k, _phase, _delta, shop = desc
+        kw = dict(node=node, floor=floor, k=k, phase=phase,
                   coins=current.coins if coins is None else int(coins), cBel=belief,
-                  npc3EventReward=current.npc3EventReward and node <= 7,
                   source=sim.Source() if phase == "DRAW" else None, offer=())
         if phase == "SHOP_UNSEEN":
             kw.update(shopOrdinal=shop, firstInitial=shop == 1, paidIndex=0, shopReturnPhase="ADVANCE")
@@ -365,18 +361,17 @@ class ObservationTracker:
                 and before.get("coin") == self.state.coins and after.get("coin") == coins):
             return None
         paths = set()
-        for node, k, a, belief, _route_probability in self.route_candidates:
-            for g, f, first, _prior in belief:
-                for _probability, desc, _latent in sim._coin_paths(
-                        node, k, a, g, f, first, self.state.npc3EventReward and node <= 7):
+        for node, k, belief, _route_probability in self.route_candidates:
+            for g, f, _prior in belief:
+                for _probability, desc, _latent in sim._coin_paths(node, k, g, f):
                     if desc not in candidates:
                         continue
                     battles = tuple((floor, base) for kind, floor, base in sim.ROUTE[node-1:desc[0]-1]
                                     if kind == "BATTLE")
                     for delta, _event_probability in self._event_coin_deltas():
-                        if battles and self.state.coins + delta + desc[5] == coins:
+                        if battles and self.state.coins + delta + desc[4] == coins:
                             base = sum(amount for _floor, amount in battles)
-                            paths.add((delta, battles, base, desc[5] - base))
+                            paths.add((delta, battles, base, desc[4] - base))
         if not paths:
             return None
         return self.collector.emit("wallet_interval_observed", source_type="combined_interval",
@@ -499,9 +494,6 @@ class ObservationTracker:
             if source_observation is None:
                 source_observation = dict(status="estimated", complete=False, basis="reward_source_unconfirmed")
             phase = "PAGE"
-        # Only an observed reward page confirms a probabilistic event reward.
-        npc3_event_reward = self.state.npc3EventReward or (
-            event_page and not shop_page and 3 <= self.state.node <= 6)
         cards, indices = [], Counter()
         for potential, item in zip(data.potentials, normalized):
             role, quality, target = item["role"], item["quality"], item["target_level"]
@@ -543,7 +535,7 @@ class ObservationTracker:
             source_observation["purchase_operation_id"] = purchase["operation_id"]
         self.state = replace(self.state, phase=phase, source=source, offer=tuple(cards),
                              pools=pools.projection(), P=p, Q=q, eBel=belief,
-                             eventId=0, eventOptions=(), npc3EventReward=npc3_event_reward)
+                             eventId=0, eventOptions=())
         self._current_cards = normalized
         self.identity_pools = pools
         self.identity_levels = levels
@@ -585,23 +577,16 @@ class ObservationTracker:
         actions = tuple(actions)
         inputs = {"decision_context": decision_context} if decision_context is not None else {}
         if event_related and len(self.route_candidates) > 1:
-            # For a reward hand the early-NPC flag belongs to the actual route,
-            # not the representative node used to store the other card fields.
-            reward_flag = self._event_transaction["base"]["state"].npc3EventReward if event else state.npc3EventReward
-            inputs["routes"] = tuple((replace(state, floor=sim.ROUTE[node - 2][1], node=node, k=k, A=a,
-                cBel=belief, npc3EventReward=node <= 7 and (reward_flag or (not event and 3 <= node <= 6))),
-                probability) for node, k, a, belief, probability in self.route_candidates)
+            inputs["routes"] = tuple((replace(state, floor=sim.ROUTE[node - 2][1], node=node, k=k,
+                cBel=belief), probability) for node, k, belief, probability in self.route_candidates)
         decision = self.model.decide(state, actions, self.preset, **inputs)
         action = Action(**decision["action_record"])
         self.logger.debug("[神经网络状态] phase=%s floor=%d coins=%d score=%d H=%s", state.phase, state.floor, state.coins, decision["ordinary_score"], state.H)
-        for candidate in decision["values"]:
-            self.logger.debug("[神经网络候选] %s | Q=%.6f", candidate["action"],
-                              candidate.get("predicted_value", candidate.get("expected_remaining_ordinary_return")))
         previous_total = self.expected_total
         selected_total = decision["expected_total"]
         rows = forecast_rows(decision, actions, decision["ordinary_score"],
                              selected_total if previous_total is None else previous_total, labels)
-        log_forecast(self.logger, selected_total, rows)
+        log_forecast(self.logger, selected_total, rows, decision["values"])
         self.expected_total = selected_total
         record = dict(decision, time=datetime.now().astimezone().isoformat(), preset=self.preset.name,
                       phase=self.state.phase, floor=self.state.floor, node=self.state.node,
@@ -734,7 +719,8 @@ class ObservationTracker:
             self.pending_source_observation = dict(status="pending", complete=False,
                 basis="recognized_event_option", event_id=eid, option_id=oid, action_confirmed=False)
         self.state = replace(self.state, phase="ADVANCE", eventId=0, eventOptions=(),
-                             seen=tuple(sorted({*self.state.seen, eid})), source=None, offer=())
+                             seen=self.state.seen if eid == 121 else tuple(sorted({*self.state.seen, eid})),
+                             source=None, offer=())
         self.source_observation = None
 
     def event_action_confirmed(self):

@@ -12,9 +12,11 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural.critic.environment import heuristic_action, legal_actions, sim
 from custom.climb_tower_neural.critic.rules import MAX_POTENTIAL_LEVEL, MAX_SHOP_RESTOCKS
+from custom.climb_tower_neural.decision_log import forecast_rows, log_forecast
 from custom.climb_tower_neural.observation import ObservationTracker
 from custom.climb_tower_neural.potential_adapter import prepare_actions
 from custom.climb_tower_neural.session import RunSession
+from custom.climb_tower_neural.value_model import ValueModel
 
 
 def replay_shop(seed, ordinal):
@@ -37,7 +39,7 @@ def tracker_from(state):
     tracker.session = RunSession()
     tracker.coins_uncertain, tracker.route_estimated = False, False
     tracker.pending_event = None
-    tracker.route_candidates = ((state.node, state.k, state.A, state.cBel, sim.ONE),)
+    tracker.route_candidates = ((state.node, state.k, state.cBel, sim.ONE),)
     return tracker
 
 
@@ -75,6 +77,31 @@ class TowerNeuralShopStateTests(unittest.TestCase):
 
     def test_final_shop_matches_simulator_route_and_shelf(self):
         self.assert_observed_shop(16, 4)
+
+    def test_final_shop_actor_changes_choice_but_keeps_value_forecast(self):
+        model = ValueModel()
+        shelf = replay_shop(7, 4)[2]
+        decision = model.decide(replace(shelf, coins=100))
+        self.assertEqual(decision["action_record"]["kind"], "ENHANCE")
+        # Reference FP32 forecasts for this shelf favour the 100-coin drink.
+        best_forecast = max(decision["values"], key=lambda row: row["predicted_value"])
+        self.assertEqual(best_forecast["action_record"]["kind"], "BUY")
+        self.assertAlmostEqual(decision["q"], 0.779244, places=4)
+        self.assertAlmostEqual(decision["policy_score"], 0.746583, places=4)
+        self.assertEqual(decision["expected_total"], decision["objective_current_value"] + decision["q"])
+        actions = legal_actions(replace(shelf, coins=100))
+        rows = forecast_rows(decision, actions, decision["ordinary_score"], decision["objective_current_value"],
+                             {action: action.kind for action in actions})
+        logger = Mock()
+        log_forecast(logger, decision["expected_total"], rows, decision["values"])
+        message = logger.info.call_args.args[1]
+        self.assertIn("→ +0.75 ENHANCE", message["options"])
+        self.assertEqual(message["expected_total"], decision["expected_total"])
+        for coins, active in ((280, True), (281, False)):
+            rows = model.decide(replace(shelf, coins=coins))["values"]
+            self.assertEqual(any(row["predicted_value"] != row["policy_score"] for row in rows), active)
+            leave = next(row for row in rows if row["action_record"]["kind"] == "LEAVE")
+            self.assertEqual((leave["predicted_value"], leave["policy_score"]), (0, 0))
 
     def test_duplicate_drinks_keep_first_available_slot_without_changing_observations(self):
         state = replace(sim.initial_843(), phase="SHOP_UNSEEN", coins=500, restocks=0)

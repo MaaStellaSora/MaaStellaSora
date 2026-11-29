@@ -16,18 +16,20 @@ class QPolicy:
     def load(cls, path, model_id="model"):
         return cls(QNetwork.load(path), model_id)
 
-    def values(self, state, actions=None, preset=None):
+    def scores(self, state, actions=None, preset=None):
+        """Return the value forecast and the policy preference for one menu."""
         if not isinstance(state, PublicState):
             raise TypeError("Only public states may enter a policy")
         actions = legal_actions(state) if actions is None else tuple(actions)
-        q = self.model.predict(encode_actions(state, actions, preset))
-        if not np.isfinite(q).all():
-            raise FloatingPointError("Network produced nonfinite action values")
-        return q
+        return self.model.predict_menu(encode_actions(state, actions, preset))
+
+    def values(self, state, actions=None, preset=None):
+        forecasts, _ = self.scores(state, actions, preset)
+        return forecasts
 
     def choose(self, state, actions=None, preset=None):
         actions = legal_actions(state) if actions is None else tuple(actions)
         if len(actions) == 1:
             return actions[0]
-        # No min-gain, incumbent lock, confidence test, or hard output clipping.
-        return actions[int(np.argmax(self.values(state, actions, preset)))]
+        _, preferences = self.scores(state, actions, preset)
+        return actions[int(np.argmax(preferences))]

@@ -97,7 +97,7 @@ class InstallMxuTests(unittest.TestCase):
             / "custom"
             / "climb_tower_neural"
             / "models"
-            / "M213.npz"
+            / "fixture.npz"
         )
         self._write(self.root / "agent" / "__pycache__" / "main.pyc")
 
@@ -195,7 +195,7 @@ class InstallMxuTests(unittest.TestCase):
             (output / "agent/custom/climb_tower_neural/__init__.py").is_file()
         )
         self.assertTrue(
-            (output / "agent/custom/climb_tower_neural/models/M213.npz").is_file()
+            (output / "agent/custom/climb_tower_neural/models/fixture.npz").is_file()
         )
         self.assertTrue((output / "agent/custom/invite.py").is_file())
         self.assertTrue(

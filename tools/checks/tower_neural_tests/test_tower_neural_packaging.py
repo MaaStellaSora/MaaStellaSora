@@ -27,7 +27,7 @@ class TowerNeuralPackagingTests(unittest.TestCase):
             '{"checkpoint":"models/replacement.npz"}',
         )
         self._write("custom/climb_tower_neural/models/replacement.npz", "large model")
-        self._write("custom/climb_tower_neural/models/M213.npz", "old model")
+        self._write("custom/climb_tower_neural/models/other.npz", "unrelated fixture")
         self._write("custom/climb_tower_neural/models/metadata.json")
         self._write("custom/climb_tower_neural/data/potential_name_catalog.json")
 
@@ -39,7 +39,7 @@ class TowerNeuralPackagingTests(unittest.TestCase):
         )
         model_dir = self.package / "agent/custom/climb_tower_neural/models"
         self.assertFalse((model_dir / "replacement.npz").exists())
-        self.assertTrue((model_dir / "M213.npz").is_file())
+        self.assertTrue((model_dir / "other.npz").is_file())
         self.assertTrue(
             (model_dir / "metadata.json").is_file()
         )

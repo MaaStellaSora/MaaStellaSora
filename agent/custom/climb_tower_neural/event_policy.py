@@ -78,7 +78,7 @@ class EventPolicy:
         state = replace(state, phase="EVENT", eventId=menu.event_id,
                         coins=int(coins),
                         eventOptions=tuple(sorted({0, *menu.option_indices.values()})),
-                        seen=tuple(sorted({*state.seen, menu.event_id})))
+                        seen=state.seen if menu.event_id == 121 else tuple(sorted({*state.seen, menu.event_id})))
         definitions = sim.EVENT_DATA[menu.event_id][2]
         legal = []
         for row in menu.visible_options:

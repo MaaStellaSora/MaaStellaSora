@@ -11,6 +11,7 @@ from tower_temp_directory import TowerTempDirectory
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural.observation import ObservationTracker, PotentialObservationIncomplete
+from custom.climb_tower_neural.event_policy import EventMenu, EventPolicy
 from custom.climb_tower_neural.note_runtime import NoteRuntime
 from custom.climb_tower_neural.pages import BY_NAME
 from custom.climb_tower_neural.potential import PendingPotentialTake, commit_potential_take
@@ -78,6 +79,37 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         self.assertTrue(tracker.event_reward_page)
         self.assertTrue(tracker.route_estimated)
         self.assertEqual({row[0] for row in tracker.route_candidates}, {4, 5})
+        self.assertEqual({(node, k): probability for node, k, _belief, probability in tracker.route_candidates},
+                         {(4, 0): sim.F(30, 101), (5, 1): sim.F(71, 101)})
+
+    def test_repeated_event_121_keeps_seen_clean_and_reward_updates_counters(self):
+        tracker = tracker_at_quiz()
+        tracker.state = replace(tracker.state, seen=(105,), h=9, Q=True)
+        policy = EventPolicy()
+        for oid in (0, 12102):
+            with tracker.event_evaluation(480, event_id=121):
+                menu = EventMenu(121, {0: oid}, [dict(model_option_id=oid, available=True)])
+                tracker.state = policy.prepare(menu, tracker.state, 480).state
+                self.assertEqual(tracker.state.seen, (105,))
+                sim.validate_state(tracker.state)
+                tracker.event_selected(121, oid)
+                tracker.stage_event_result()
+            tracker.event_action_confirmed()
+            self.assertEqual(tracker.state.seen, (105,))
+
+        reward = page(480, "rare")
+        reward.potentials[0].new_level = 3
+        tracker.open_page(reward)
+        self.assertTrue(tracker.event_reward_page)
+        self.assertEqual((tracker.state.P, tracker.state.Q, tracker.state.h), (False, False, 9))
+        tracker.selected(reward.potentials[0])
+        self.assertEqual(tracker.state.h, 10)
+
+        natural = page(560, "common")
+        natural.potentials[0].new_level = 2
+        tracker.open_page(natural)
+        self.assertEqual((tracker.state.node, tracker.state.k, tracker.state.seen), (7, 1, (105,)))
+        self.assertEqual((tracker.state.P, tracker.state.Q, tracker.state.h), (False, False, 10))
 
     def test_next_draw_uses_reward_wallet_with_or_without_floor_hud(self):
         for hud in (False, True):
@@ -89,7 +121,7 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
                     tracker.session.observe_floor("result", floor)
                 tracker.open_page(page(560, "common"), observed_floor=floor)
                 self.assertEqual((tracker.state.floor, tracker.state.node, tracker.state.coins), (3, 7, 560))
-                self.assertEqual(tracker.state.cBel, ((0, 2, 0, sim.ONE),))
+                self.assertEqual(tracker.state.cBel, ((0, 2, sim.ONE),))
                 self.assertFalse(tracker.route_estimated)
                 self.assertTrue(tracker.decision_route_ready)
                 self.assertEqual(len(tracker.route_candidates), 1)

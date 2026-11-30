@@ -13,7 +13,6 @@ from .value_model import Action, sim
 from .ui_flow import read_until, wait_for
 from .pages import BAG_RETURN_PAGES, BY_NAME, classify
 from .provisional_cards import CardReading, matches_target
-from .potential_reading import NeuralPotentialContext as PotentialContext
 from utils import logger as logger_module
 
 
@@ -522,7 +521,7 @@ def _confirm_potential_take(screen, pending, logger, *, timeout, max_clicks, tak
     return False
 
 
-def finish_potential_take(screen, pending, logger, *, timeout=15., max_clicks=2, runtime=None):
+def finish_potential_take(screen, pending, logger, *, timeout=15., max_clicks=2):
     """Read the original target, send Take, then commit only its observed exit."""
     def ready(image):
         screen.image = image
@@ -747,7 +746,7 @@ class ModelPotentialHandler(NeuralRecommendationHandler):
                                        target_level=self.data.resolved_items[i-1]["target_level"])
                                   for i, p in enumerate(self.data.potentials, 1)],
             })
-            action = self.runtime.model.prepare_core(tracker.state, candidates, decision_context)
+            action = self.runtime.model.prepare_core(candidates, decision_context)
             self.decision_method = "core_target_rule"
             chosen = self.data.potentials[action.index - 1]
             if tracker.pool_order_ready and tracker.expected_total is not None:

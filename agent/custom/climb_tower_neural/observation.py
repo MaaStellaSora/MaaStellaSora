@@ -3,7 +3,6 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime
 from fractions import Fraction
-from pathlib import Path
 
 from .critic.rules import MAX_POTENTIAL_LEVEL, shared_enhancement_bonus
 from .decision_log import forecast_rows, log_forecast
@@ -32,12 +31,12 @@ def potential_levels_valid(old, new, source):
 
 
 class ObservationTracker:
-    def __init__(self, root, preset_data, logger, model, collector=None, *, session=None):
+    def __init__(self, preset_data, logger, model, collector=None, *, session=None):
         if "pool_order_evidence" not in preset_data:
             pools, identities, evidence = pool_contract(preset_data["party"], preset_data.get("language", "jp"))
             if tuple(map(len, pools)) == (3, 9, 3, 9, 3, 9):
                 preset_data = dict(preset_data, pools=pools, pool_identity_order=identities, pool_order_evidence=evidence)
-        self.root, self.logger = Path(root), logger
+        self.logger = logger
         self.collector = collector
         self.session = session if session is not None else RunSession()
         self.model = model

@@ -440,10 +440,6 @@ class NoteLedger:
         if self._pending is not None:
             self._pending["metadata"].update(metadata)
 
-    def require_pending_scope(self, melodies):
-        if self._pending is not None:
-            self._pending["required_scope"] = list(melodies)
-
     def refresh_pending_baseline(self):
         """Replace the event baseline after a detail read, before its click."""
         if (self._pending is None or self._pending.get("spend_baseline_locked")
@@ -517,7 +513,7 @@ class NoteLedger:
             self._gap_sources = []
         return row
 
-    def finish_pending(self, *, reason="boundary", mixed=False):
+    def finish_pending(self, *, reason="boundary"):
         """Compare the shared page scope; never sum unshown types as zero."""
         pending = self._pending
         if pending is None:
@@ -525,7 +521,7 @@ class NoteLedger:
         before = pending["before"]
         has_after = self.revision > pending["start_revision"]
         after = self._current_snapshot if has_after else self._unknown_snapshot()
-        is_mixed = bool(mixed or pending["mixed"])
+        is_mixed = bool(pending["mixed"])
         delta = _difference(before["counts"], after["counts"])
         scope = pending.get("required_scope") or [melody for melody in before["scope_melodies"]
                  if not has_after or melody in after["scope_melodies"]]

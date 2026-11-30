@@ -28,47 +28,45 @@ KINDS = ("SELECT", "REROLL", "ENHANCE", "BUY", "RESTOCK", "LEAVE",
          "GENERATE_PAGE", "GENERATE_EVENT", "OPEN_SHOP")
 THRESHOLDS = np.array((40, 60, 100, 120, 160, 180, 200, 260, 340, 540, 740,
                        360, 620, 960, 1500, 2240), dtype=np.float32)
-_blocks: list[dict] = []
+_slices = {}
 _position = 0
 
 
-def _block(name, shape, meaning):
+def _block(name, shape):
     global _position
     size = math.prod(shape)
-    _blocks.append({"name": name, "shape": list(shape), "start": _position,
-                    "stop": _position + size, "meaning": meaning})
+    _slices[name] = slice(_position, _position + size)
     _position += size
 
 
-_block("inventory", (6, 7, 6), "counts/9: role-quality, target, actual level")
-_block("ordered_pools", (36, 2), "target/6, present; zero targets retain present=1")
-_block("original_histogram", (6, 7), "H plus retained pools, counts/9")
-_block("event_posterior", (6, 4), "public exact posterior converted to float")
-_block("coin_posterior", (6, 4, 2), "r4 posterior over gC/fC in even slots; reserved odd slots zero")
-_block("phase", (len(PHASES),), "one-hot")
-_block("position", (5,), "node/46, floor/20, shopOrdinal/4, nodes left/46, floors left/20")
-_block("return_phase", (3,), "one-hot")
-_block("wallet", (13,), "coins/2000, log wallet/10, enhancement/stock/restock state")
-_block("new_history", (3,), "P,Q,h/10")
-_block("offers", (3, 31), "ordered visible cards, fixed one-hot/numeric fields")
-_block("source", (15,), "source existence, rarity, role mode, bound role, return phase, reroll")
-_block("seen_events", (len(EVENTS),), "public event membership")
-_block("event_id", (len(EVENTS) + 1,), "one-hot including no event")
-_block("event_options", (len(OPTIONS),), "visible option membership")
-_block("event_history", (2,), "k/4, zero reserved teacher transport slot")
-_block("objective", (3,), "ordinary cap/144, score/144, remaining/144")
-_block("inventory_summary", (6, 8), "counts, level sum, effective sum, deficit, improvable, pool sum/count, mean target")
-_block("affordability", (len(THRESHOLDS), 2), "wallet threshold indicator and signed distance/500")
+_block("inventory", (6, 7, 6))  # counts/9: role-quality, target, actual level
+_block("ordered_pools", (36, 2))  # target/6, present; zero targets retain present=1
+_block("original_histogram", (6, 7))  # H plus retained pools, counts/9
+_block("event_posterior", (6, 4))  # public exact posterior converted to float
+_block("coin_posterior", (6, 4, 2))  # r4 posterior over gC/fC in even slots; reserved odd slots zero
+_block("phase", (len(PHASES),))  # one-hot
+_block("position", (5,))  # node/46, floor/20, shopOrdinal/4, nodes left/46, floors left/20
+_block("return_phase", (3,))  # one-hot
+_block("wallet", (13,))  # coins/2000, log wallet/10, enhancement/stock/restock state
+_block("new_history", (3,))  # P,Q,h/10
+_block("offers", (3, 31))  # ordered visible cards, fixed one-hot/numeric fields
+_block("source", (15,))  # source existence, rarity, role mode, bound role, return phase, reroll
+_block("seen_events", (len(EVENTS),))  # public event membership
+_block("event_id", (len(EVENTS) + 1,))  # one-hot including no event
+_block("event_options", (len(OPTIONS),))  # visible option membership
+_block("event_history", (2,))  # k/4, zero reserved teacher transport slot
+_block("objective", (3,))  # ordinary cap/144, score/144, remaining/144
+_block("inventory_summary", (6, 8))  # counts, level sum, effective sum, deficit, improvable, pool sum/count, mean target
+_block("affordability", (len(THRESHOLDS), 2))  # wallet threshold indicator and signed distance/500
 STATE_DIM = _position
-_block("action_kind", (len(KINDS),), "one-hot")
-_block("action_numbers", (6,), "price/740, wallet after/2000, slot/9, drink type/2, free, immediate gain/6")
-_block("selected_offer", (31,), "the exact publicly chosen card")
-_block("action_option", (len(OPTIONS),), "one-hot event option including skip")
-_block("event_expectation", (10,), "expected coin, absolute coin, variance, reward type/scope public probabilities")
-_block("heuristic_q_prior", (1,), "(common public remaining-value prior + .25 preferred-action marker)/20")
-FEATURE_DIM = DIMENSION = _position
+_block("action_kind", (len(KINDS),))  # one-hot
+_block("action_numbers", (6,))  # price/740, wallet after/2000, slot/9, drink type/2, free, immediate gain/6
+_block("selected_offer", (31,))  # the exact publicly chosen card
+_block("action_option", (len(OPTIONS),))  # one-hot event option including skip
+_block("event_expectation", (10,))  # expected coin, absolute coin, variance, reward type/scope public probabilities
+_block("heuristic_q_prior", (1,))  # (common public remaining-value prior + .25 preferred-action marker)/20
+FEATURE_DIM = _position
 HEURISTIC_Q_INDEX = FEATURE_DIM - 1
-_slices = {block["name"]: slice(block["start"], block["stop"]) for block in _blocks}
 _SUMMARY_H_SCALE = np.array((9, 54, 54, 54, 9))
 _SUMMARY_POOL_SCALE = np.array((54, 9, 6))
 _TARGET_VALUES = np.arange(7)
@@ -76,7 +74,6 @@ _TARGET_VALUES = np.arange(7)
 # only. Arrays are read-only, and encode_state always returns a fresh vector.
 _BELIEF_CACHE = OrderedDict()
 _BELIEF_CACHE_MAX = 256
-_BELIEF_CACHE_COUNTS = {"hits": 0, "misses": 0}
 
 
 def _readonly(array):
@@ -139,9 +136,7 @@ def _belief_features(rows, shape):
     hit = _BELIEF_CACHE.get(key)
     if hit is not None and hit[0] is rows:
         _BELIEF_CACHE.move_to_end(key)
-        _BELIEF_CACHE_COUNTS["hits"] += 1
         return hit[1]
-    _BELIEF_CACHE_COUNTS["misses"] += 1
     result = np.zeros(shape, dtype=np.float32)
     for row in rows:
         result[tuple(row[:-1])] = float(row[-1])
@@ -150,32 +145,6 @@ def _belief_features(rows, shape):
     if len(_BELIEF_CACHE) > _BELIEF_CACHE_MAX:
         _BELIEF_CACHE.popitem(last=False)
     return result
-
-
-def clear_feature_caches():
-    """Benchmark/debug helper; clearing changes speed only, never outputs."""
-    _inventory_features.cache_clear()
-    _pool_features.cache_clear()
-    _inventory_context.cache_clear()
-    _card.cache_clear()
-    _BELIEF_CACHE.clear()
-    _BELIEF_CACHE_COUNTS.update(hits=0, misses=0)
-
-
-def feature_cache_info():
-    return {"inventory": _inventory_features.cache_info()._asdict(),
-            "pools": _pool_features.cache_info()._asdict(),
-            "cards": _card.cache_info()._asdict(),
-            "beliefs": {**_BELIEF_CACHE_COUNTS, "currsize": len(_BELIEF_CACHE),
-                        "maxsize": _BELIEF_CACHE_MAX}}
-
-
-def schema() -> dict:
-    return {"feature_version": FEATURE_VERSION, "dimension": FEATURE_DIM,
-            "state_dimension": STATE_DIM, "target_scale": TARGET_SCALE,
-            "blocks": [dict(block) for block in _blocks],
-            "forbidden": ["latent", "environment_rng", "future_draw", "model_id", "rollout_return"],
-            "heuristic_prior_is_trainable_initialization_only": True}
 
 
 def _hot(out, name, value, values):
@@ -284,13 +253,13 @@ def encode_state(state: PublicState, preset: Preset | None = None) -> np.ndarray
     return out
 
 
-def encode_actions(state: PublicState, actions, preset: Preset | None = None, *, out=None) -> np.ndarray:
+def encode_actions(state: PublicState, actions, preset: Preset | None = None) -> np.ndarray:
     """Encode every supplied legal root action once, with shared public context."""
     actions = tuple(actions)
     if not actions:
         return np.empty((0, FEATURE_DIM), dtype=np.float32)
     base = encode_state(state, preset)
-    result = np.zeros((len(actions), FEATURE_DIM), dtype=np.float32) if out is None else out
+    result = np.zeros((len(actions), FEATURE_DIM), dtype=np.float32)
     result[:, :STATE_DIM] = base
     preferred = heuristic_action(state, actions)
     remaining = max(0, state.cap-score(state))
@@ -324,14 +293,3 @@ def encode_actions(state: PublicState, actions, preset: Preset | None = None, *,
                     desc[7 + ("party", "main", "support_random").index(scope)] += probability
         out[HEURISTIC_Q_INDEX] = (common_prior + .25 * (action == preferred)) / TARGET_SCALE
     return result
-
-
-def encode(state: PublicState, action: Action, preset: Preset | None = None) -> np.ndarray:
-    """Convenience entry point. Full action sets are preferred for inference."""
-    from .environment import legal_actions
-    actions = legal_actions(state)
-    try:
-        index = actions.index(action)
-    except ValueError as exc:
-        raise ValueError("Action does not belong to this public root") from exc
-    return encode_actions(state, actions, preset)[index]

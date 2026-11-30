@@ -18,12 +18,11 @@ def observation_signature(value):
     return value
 
 
-def planned_combined_interval(value, *, started=False):
+def planned_combined_interval(value):
     """The explicit stable-page policy excludes inseparable source statistics."""
     sources = value.get("mixed_sources")
     return (value.get("source_type") == "combined_interval"
-        and (value.get("reason") == "stable_page_combined_observation"
-             or started and value.get("status") == "combined" and "reason" not in value)
+        and value.get("reason") == "stable_page_combined_observation"
         and value.get("interval_basis") in {"event_then_battle_without_intermediate_capture",
                                             "consecutive_events_without_intermediate_capture"}
         and value.get("independently_observed") is False

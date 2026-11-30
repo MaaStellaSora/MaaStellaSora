@@ -92,11 +92,8 @@ class ValueModelRuntime:
         node = context.get_node_data("星塔_节点_选择潜能_agent") or {}
         return node.get("attach", {}).get("handler") == "value_model"
 
-    def active(self, context):
-        return self.requested(context)
-
     def model_ready(self, context):
-        return self.active(context) and self.tracker is not None and self.confirmed_preset is not None
+        return self.requested(context) and self.tracker is not None and self.confirmed_preset is not None
 
     @property
     def policy_mode(self):
@@ -237,7 +234,7 @@ class ValueModelRuntime:
         try:
             if self.model is None:
                 self.model = ValueModel(self.root)
-            tracker = ObservationTracker(self.root, preset, self.logger, self.model, self.collector,
+            tracker = ObservationTracker(preset, self.logger, self.model, self.collector,
                                          session=self.session)
             tracker.initialize_bag_inventory()
             self.tracker, self.confirmed_preset = tracker, preset

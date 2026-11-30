@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-    paths:
+    paths: &tower_neural_paths
       - ".github/workflows/check-tower-neural.yml"
       - "assets/interface.json"
       - "agent/custom/__init__.py"
@@ -17,18 +17,7 @@ on:
       - "tools/ci/package_common.py"
       - "tools/checks/tower_neural_tests/**"
   pull_request:
-    paths:
-      - ".github/workflows/check-tower-neural.yml"
-      - "assets/interface.json"
-      - "agent/custom/__init__.py"
-      - "agent/custom/climb_tower_neural/**"
-      - "agent/custom/climb_tower/**"
-      - "assets/interface/tasks/climb_tower_neural.json"
-      - "assets/requirements-win-x64.txt"
-      - "assets/resource/**/pipeline/climb_tower/climb_tower_neural*.json"
-      - "assets/resource/**/image/ClimbTower_neural/**"
-      - "tools/ci/package_common.py"
-      - "tools/checks/tower_neural_tests/**"
+    paths: *tower_neural_paths
   workflow_dispatch:
 
 permissions:

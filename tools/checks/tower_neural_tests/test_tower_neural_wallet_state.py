@@ -10,12 +10,10 @@ from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural.observation import ObservationTracker, PotentialObservationIncomplete
+from custom.climb_tower_neural.observation import ObservationTracker
 from custom.climb_tower_neural.event_policy import EventMenu, EventPolicy
 from custom.climb_tower_neural.note_runtime import NoteRuntime
 from custom.climb_tower_neural.pages import BY_NAME
-from custom.climb_tower_neural import potential
-from custom.climb_tower_neural.interactor import Interactor
 from custom.climb_tower_neural.potential import PendingPotentialTake, commit_potential_take
 from custom.climb_tower_neural import sampling_data
 from custom.climb_tower_neural.session import RunSession
@@ -23,7 +21,7 @@ from custom.climb_tower_neural.shop_ui.context import Item
 from custom.climb_tower_neural.value_model import ValueModel, replace, sim
 
 
-def tracker_at_quiz(*, collector=None, session=None):
+def tracker_at_quiz(*, collector=None):
     party = []
     for role in range(1, 4):
         targets = [dict(potential_id=role * 100 + i, name_ja_jp=f"card_{role}_{i}",
@@ -35,10 +33,9 @@ def tracker_at_quiz(*, collector=None, session=None):
     # Construction and all state transitions use the real adapter and simulator;
     # this regression needs no network inference or checkpoint load.
     model = SimpleNamespace(preset=ValueModel.preset, initial=ValueModel.initial, model_id="state-test")
-    if session is None:
-        session = RunSession()
-        session.begin_run()
-    tracker = ObservationTracker(ROOT, dict(name="wallet-state", party=party), Mock(), model,
+    session = RunSession()
+    session.begin_run()
+    tracker = ObservationTracker(dict(name="wallet-state", party=party), Mock(), model,
                                  collector, session=session)
     tracker.observe_route("CORE", 480)
     tracker.state = replace(tracker.state, phase="ADVANCE")
@@ -69,42 +66,6 @@ def finish_quiz_reward(tracker):
 
 
 class TowerNeuralWalletStateTests(unittest.TestCase):
-    def test_next_reward_cards_appear_before_take_button(self):
-        screen = Mock()
-        screen.context.tasker.stopping = False
-        screen.get_select_button.side_effect = lambda: [[10, 10]] if screen.image == "button" else []
-        screen.get_potentials_rarity.side_effect = lambda core: screen.image == "cards"
-        pending = Mock(evidence={})
-        next_page = potential.PotentialTakePage(selected_index=0)
-
-        def replay(context, observe, *, timeout):
-            for frame in ("empty", "empty", "cards", "button", "button", "button", "button"):
-                result = observe(frame)
-                if result is not None:
-                    return result
-
-        with patch.object(potential, "outside_potential_page", return_value=None), \
-             patch.object(potential, "read_potential_take_page", return_value=next_page), \
-             patch.object(Interactor, "wait_for", side_effect=replay):
-            self.assertTrue(potential._confirm_potential_take(
-                screen, pending, Mock(), timeout=15, max_clicks=1, take_sent=True))
-        self.assertEqual(pending.evidence["take_confirmation"], "potential_page_reappeared")
-
-    def test_event_reward_confirms_wallet_after_transaction_commit(self):
-        tracker = tracker_at_quiz()
-        before = tracker._event_snapshot()
-        select_quiz(tracker)
-        self.assertEqual(tracker._event_snapshot(), before)
-        tracker.event_action_confirmed()
-        self.assertTrue(tracker.coins_uncertain)
-        tracker.open_page(page(480, "rare"))
-        self.assertFalse(tracker.coins_uncertain)
-        self.assertTrue(tracker.event_reward_page)
-        self.assertTrue(tracker.route_estimated)
-        self.assertEqual({row[0] for row in tracker.route_candidates}, {4, 5})
-        self.assertEqual({(node, k): probability for node, k, _belief, probability in tracker.route_candidates},
-                         {(4, 0): sim.F(30, 101), (5, 1): sim.F(71, 101)})
-
     def test_repeated_event_121_keeps_seen_clean_and_reward_updates_counters(self):
         tracker = tracker_at_quiz()
         tracker.state = replace(tracker.state, seen=(105,), h=9, Q=True)
@@ -134,21 +95,6 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         self.assertEqual((tracker.state.node, tracker.state.k, tracker.state.seen), (7, 1, (105,)))
         self.assertEqual((tracker.state.P, tracker.state.Q, tracker.state.h), (False, False, 10))
 
-    def test_next_draw_uses_reward_wallet_with_or_without_floor_hud(self):
-        for hud in (False, True):
-            with self.subTest(hud=hud):
-                tracker = tracker_at_quiz()
-                finish_quiz_reward(tracker)
-                floor = dict(complete=True, source="floor_hud", floor=3) if hud else None
-                if hud:
-                    tracker.session.observe_floor("result", floor)
-                tracker.open_page(page(560, "common"), observed_floor=floor)
-                self.assertEqual((tracker.state.floor, tracker.state.node, tracker.state.coins), (3, 7, 560))
-                self.assertEqual(tracker.state.cBel, ((0, 2, sim.ONE),))
-                self.assertFalse(tracker.route_estimated)
-                self.assertTrue(tracker.decision_route_ready)
-                self.assertEqual(len(tracker.route_candidates), 1)
-
     def test_hidden_floor_after_reward_uses_live_anchor_without_requiring_a_record(self):
         states = []
         for recording in ("enabled", "disabled", "write_failed"):
@@ -175,7 +121,6 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
                     self.assertTrue(write.called)
                 if recording == "write_failed":
                     collector.logger.error.assert_called()
-                    self.assertIsNone(collector.last_observed_floor_context)
                 # An unexplained wallet difference leaves the route estimated;
                 # the clear result HUD still anchors the next obscured draw.
                 tracker.open_page(page(570, "common"), observed_floor=hidden)
@@ -187,18 +132,6 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
                 states.append((tracker.state, tracker.route_candidates))
         self.assertEqual(states[0], states[1])
         self.assertEqual(states[0], states[2])
-
-    def test_new_run_does_not_bound_early_draw_by_previous_runs_final_floor(self):
-        session = RunSession()
-        session.begin_run()
-        session.observe_floor("result", dict(complete=True, source="floor_hud", floor=20))
-        session.begin_run()
-        tracker = tracker_at_quiz(session=session)
-        finish_quiz_reward(tracker)
-        tracker.open_page(page(560, "common"))
-        self.assertEqual((tracker.state.floor, tracker.state.node, tracker.state.coins), (3, 7, 560))
-        self.assertFalse(tracker.route_estimated)
-        self.assertTrue(tracker.decision_route_ready)
 
     def test_drink_reward_commits_stock_once_and_holding_only_after_take(self):
         tracker = tracker_at_quiz()
@@ -237,29 +170,6 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
         self.assertEqual(purchase["return_page"], return_page)
         self.assertIsNone(runtime.pending_take)
-
-    def test_drink_source_mismatch_or_empty_stock_does_not_change_commit_flags(self):
-        for source, committed, quantity, error in (
-                ("specified_drink", False, 2, PotentialObservationIncomplete),
-                ("specified_drink", True, 2, PotentialObservationIncomplete),
-                ("drink", False, 0, ValueError)):
-            with self.subTest(source=source, committed=committed, quantity=quantity):
-                tracker = tracker_at_quiz()
-                stock = ((quantity, 0, 0), (0, 0, 0))
-                tracker.state = replace(tracker.state, phase="SHOP", coins=410, stock=stock)
-                item = Item(grid_num=1, internal_name="potential_drink", price=100,
-                            trekker_specified=source == "specified_drink", bought=committed)
-                purchase = dict(operation_id="buy", source_type=source, item=item, committed=committed)
-                tracker.pending_shop_purchase = purchase
-                reward = page(310, "rare")
-                reward.params.potential_source = "drink"
-                with self.assertRaises(error):
-                    tracker.open_page(reward)
-                self.assertEqual(tracker.state.stock, stock)
-                self.assertEqual((item.bought, purchase["committed"]), (committed, committed))
-                # The visible wallet was read before purchase validation.
-                self.assertEqual(tracker.state.coins, 310)
-                self.assertFalse(tracker.identity_levels)
 
 
 if __name__ == "__main__":

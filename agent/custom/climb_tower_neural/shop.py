@@ -66,7 +66,6 @@ def run_model_shop(action_handler, context, argv, runtime):
     data = action_handler._init_data(context, argv.node_name)
     interactor = ModelShopInteractor(context, on_wallet=runtime.observe_wallet)
     handler = ObservedShopHandler(interactor, data, runtime.collector)
-    shopping_page = False
     refresh_before = None
 
     def stop_for_missing(missing, *, reason="shop_observation_incomplete", **observed):

@@ -75,7 +75,7 @@ def _read_event_menu(recognizer, context, argv, runtime):
                                quiz_id=quiz_event_id(choices))
         if latest.required_missing:
             return None
-        latest.menu = runtime.event_policy.menu(question, choices, lang)
+        latest.menu = runtime.event_policy.menu(choices)
         if latest.quiz_id is not None:
             latest.answer = EventRecognition.match_from_menu(recognizer, context, argv, question, choices)
             if latest.answer.box is None:
@@ -162,13 +162,13 @@ def _select_quiz_answer(recognizer, context, argv, runtime, tracker, menu, quest
     menu.event_id = quiz_id
     menu.option_indices[index] = oid
     menu.visible_options[index].update(model_option_id=oid, reason="official_answer_rule",
-                                       note_effect=note_descriptor(quiz_id, oid))
+                                       note_effect=note_descriptor(oid))
     tracker.event_selected(quiz_id, oid)
     detail = dict(result.detail)
     detail.update(menu.mapping(tracker.model, runtime.event_policy.event_policy_id,
         decision_method="official_answer_rule", selected_ui_index=index))
     detail.update(model_decision_recorded=False, selection_basis="official_answer_rule",
-                  quiz_event_id=quiz_id, note_effect=note_descriptor(quiz_id, oid))
+                  quiz_event_id=quiz_id, note_effect=note_descriptor(oid))
     return CustomRecognition.AnalyzeResult(box=result.box, detail=detail)
 
 
@@ -200,5 +200,5 @@ def _evaluate_model_menu(recognizer, context, argv, runtime, tracker, menu, ques
     detail = menu.mapping(tracker.model, policy.event_policy_id,
         decision_method="model_argmax", selected_ui_index=by_option[oid], decision=tracker.last_decision)
     detail["value_model"] = tracker.model.model_id
-    detail["note_effect"] = note_descriptor(menu.event_id, oid)
+    detail["note_effect"] = note_descriptor(oid)
     return CustomRecognition.AnalyzeResult(box=choice.box, detail=detail)

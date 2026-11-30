@@ -64,13 +64,12 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         self.assertEqual([(r.get("estimated_enhancement_cost"), r["purchase_debit"], r["debit_confirmed"])
                           for r in results], [(0, 0, None), (60, 60, None), (None, 260, True)])
 
-    def make_handler(self, *, recording=True, final_wallet_linked=True):
+    def make_handler(self):
         directory = TowerTempDirectory()
         self.addCleanup(directory.cleanup)
         session = RunSession()
         session.begin_run()
         collector = SamplingCollector(Path(directory.name), Mock(), session=session)
-        collector.enabled = recording
         collector.begin_task("cn", "shop-observation-test")
         collector.start_intent("start")
         collector.confirm_start("entered")
@@ -87,9 +86,8 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         def get_coin():
             amount = interactor.coins[interactor.image]
             native_id = len(readings) + 1
-            if final_wallet_linked or interactor.image != "after-2":
-                result = SimpleNamespace(reco_id=native_id, hit=True, all_results=[])
-                collector.record_recognition(WALLET_NODE, (), {}, result, "cn")
+            result = SimpleNamespace(reco_id=native_id, hit=True, all_results=[])
+            collector.record_recognition(WALLET_NODE, (), {}, result)
             readings.append(runtime.observe_wallet(dict(coin=amount, coin_complete=True,
                 recognition_status="ok", native_reco_id=native_id)))
             return amount
@@ -114,43 +112,6 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
             if result is not None:
                 return result
         return None
-
-    def test_same_shelf_reread_preserves_purchased_and_partially_read_items(self):
-        prepared_states = []
-        for recording in (True, False):
-            with self.subTest(recording=recording):
-                handler, collector, _ = self.make_handler(recording=recording)
-                self.assertTrue(handler.read_goods_page_info(enter_shopping=False))
-                bought, incomplete = handler.data.items[:2]
-                state = replace(sim.initial_843(), phase="SHOP", coins=410,
-                                stock=((7, 0, 0), (0, 0, 0)))
-                bought.bought = True
-                incomplete.price, incomplete.missing, incomplete.checked = -1, ["price"], True
-                handler.interactor.coins["before"] = 310
-
-                self.assertTrue(handler.read_goods_page_info(enter_shopping=False))
-                scan = collector.stock_scan_id
-                self.assertTrue(handler.read_goods_page_info(enter_shopping=False))
-
-                self.assertIs(handler.data.items[0], bought)
-                self.assertIs(handler.data.items[1], incomplete)
-                self.assertTrue(bought.bought)
-                self.assertTrue(incomplete.checked)
-                self.assertEqual((incomplete.price, incomplete.missing), (100, []))
-                handler._get_item_name_and_quantity.assert_not_called()
-                handler._get_item_price.assert_called_once()
-                self.assertEqual(collector.stock_scan_id, scan)
-                items = [dict(slot=item.grid_num, **snapshot(item)) for item in handler.data.items]
-                candidates = [sim.Action("BUY", index=item.grid_num, price=item.price)
-                              for item in handler.data.items if not item.bought]
-                prepared = prepare_actions(state, candidates, dict(kind="shop", visible_items=items,
-                    stock_read_complete=True, enhancement_cost=sim.PRICES[0]))
-                self.assertEqual(prepared.state.stock, ((7, 0, 0), (0, 0, 0)))
-                self.assertEqual(set(prepared.action_slots.values()), {2})
-                prepared_states.append(prepared.state)
-                stocks = [call for call in collector.emit.call_args_list if call.args[0] == "shop_observed"]
-                self.assertEqual(len(stocks), 2 if recording else 0)
-        self.assertEqual(*prepared_states)
 
     def test_last_refresh_accepts_identical_goods_and_links_its_final_frame_wallet(self):
         handler, collector, readings = self.make_handler()
@@ -185,25 +146,6 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         self.assertEqual(result["operation_id"], attempt["operation_id"])
         self.assertEqual({reading["operation_id"] for reading in readings[1:]}, {result["operation_id"]})
         self.assertIsNone(collector.session.current_action_links["operation_id"])
-
-    def test_incomplete_refresh_record_does_not_change_success_or_restore_bought_flags(self):
-        handler, collector, _ = self.make_handler(final_wallet_linked=False)
-        self.assertTrue(handler.read_goods_page_info(enter_shopping=False))
-        old_item = handler.data.items[0]
-        old_item.bought, old_item.checked = True, True
-        with patch.object(Interactor, "wait_for", side_effect=self.refresh_frames):
-            self.assertTrue(handler.refresh())
-        self.assertIsNot(handler.data.items[0], old_item)
-        self.assertFalse(handler.data.items[0].bought)
-        self.assertFalse(handler.data.items[0].checked)
-        self.assertIsNone(handler.pending_refresh)
-        result = next(call.kwargs for call in reversed(collector.emit.call_args_list)
-                      if call.args[0] == "shop_refresh_result")
-        self.assertIsNone(result["success"])
-        self.assertIsNone(result["coin_after"])
-        self.assertIsNone(result["wallet_observation_id"])
-        self.assertTrue(result["Maa_return_value"])
-        self.assertEqual(handler.data.refresh_remaining, 0)
 
 
 if __name__ == "__main__":

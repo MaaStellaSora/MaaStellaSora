@@ -51,7 +51,7 @@ def _skill_counts_complete(bar, requirements, required):
                 or row.get("conflicting_values"))) for row in requirements)
 
 
-def _inventory_observation(pages, expected_melodies, requirements, bar_observation, skill_image_path):
+def _inventory_observation(pages, expected_melodies, requirements, bar_observation):
     repeated = [dict(row, source=f"bag_requirement:{index}")
                 for index, row in enumerate(requirements)]
     if bar_observation is not None:
@@ -70,12 +70,12 @@ def _inventory_observation(pages, expected_melodies, requirements, bar_observati
             observation.update(bar_present=bar_observation.get("bar_present", False),
                                bar_reason=bar_observation.get("bar_reason"))
     observation.update(requirement_readings=requirements, bar_observation=bar_observation,
-                       skill_image_path=skill_image_path)
+                       skill_image_path=None)
     return observation
 
 
 def read_full_inventory(context, expected_melodies, *, bag_open=False, close_bag=True,
-                        requirement_readings=None, bar_observation=None, capture_skill_page=None,
+                        requirement_readings=None, bar_observation=None,
                         reread_skill_page=True):
     """Read skills first, opening details only for missing/conflicting required counts.
 
@@ -87,13 +87,12 @@ def read_full_inventory(context, expected_melodies, *, bag_open=False, close_bag
     pages = []
     bag_closed = False
     requirements = list(requirement_readings or ())
-    skill_image_path = None
     opened, detail_attempted = bag_open, False
     image = observation = None
     try:
         opened = bag_open or _run(context, OPEN_BAG)
         if opened and not context.tasker.stopping:
-            if requirement_readings is None or bar_observation is None or capture_skill_page is not None:
+            if requirement_readings is None or bar_observation is None:
                 image = Interactor.capture(context)
                 if image is not None:
                     image = normalize_image(image) if image.shape[:2] != (720, 1280) else image
@@ -112,7 +111,7 @@ def read_full_inventory(context, expected_melodies, *, bag_open=False, close_bag
                     new_requirements = collect_cross_checks(context, image, "bag")
                     # Retain already observed independent disagreements.
                     conflicts = set((_inventory_observation([], expected_melodies, requirements,
-                        bar_observation, None) or {}).get("conflicts", ()))
+                        bar_observation) or {}).get("conflicts", ()))
                     for row in requirements:
                         if row.get("melody") in conflicts and row not in new_requirements:
                             new_requirements.append(row)
@@ -122,10 +121,8 @@ def read_full_inventory(context, expected_melodies, *, bag_open=False, close_bag
                         return True
 
                 read_until(context, reread)
-            if capture_skill_page is not None and image is not None:
-                skill_image_path = capture_skill_page(image)
             observation = _inventory_observation(pages, expected_melodies, requirements,
-                                                 bar_observation, skill_image_path)
+                                                 bar_observation)
         outer_conflicts = set(observation["conflicts"]) & required if observation is not None else set()
         needs_detail = observation is not None and (observation["missing"] or outer_conflicts)
         can_read_detail = (image is not None or (requirement_readings is not None and bar_observation is not None))
@@ -156,7 +153,7 @@ def read_full_inventory(context, expected_melodies, *, bag_open=False, close_bag
                 read_until(context, reread_detail)
             pages.append(page)
             observation = _inventory_observation(pages, expected_melodies, requirements,
-                                                 bar_observation, skill_image_path)
+                                                 bar_observation)
             detail_checked.update(row["melody"] for row in page["readings"]
                                   if row.get("melody") and row.get("current") is not None)
             unresolved = set(observation["missing"]) | (set(observation["conflicts"]) & required)

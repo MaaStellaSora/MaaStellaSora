@@ -99,10 +99,6 @@ def quiz_correct_option(event_id):
     return QUIZZES[event_id]["correct_option_id"]
 
 
-def quiz_potential_source(event_id):
-    return deepcopy(QUIZZES[event_id]["potential_source"])
-
-
 def _effect(text: str) -> Effect | None:
     text = _text(text)
     if not text or is_quiz_consequence(text):
@@ -152,12 +148,12 @@ def _match_note_menu(choices, effects):
     return None
 
 
-def note_descriptor(event_id, option_id):
+def note_descriptor(option_id):
     """Retain actual note effects even when the current objective ignores them."""
     return deepcopy(RULES["note_effects"].get(str(option_id)))
 
 
-def match_event(question: str, choices: list, lang: str = "jp"):
+def match_event(choices: list):
     """Return (event ID, zero-based visible choice -> option ID), or None."""
     if not all(choice_complete(choice) for choice in choices):
         return None

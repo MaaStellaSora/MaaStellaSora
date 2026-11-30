@@ -6,7 +6,6 @@ recognition geometry, policy predictions and reconstructed caches are omitted.
 from collections import defaultdict
 from contextlib import closing
 from copy import deepcopy
-import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -455,11 +454,10 @@ def _normalize_floor(value):
     return value
 
 
-def _session_rows(run_path, run, session_path, tail_damage):
+def _session_rows(run_path, run, tail_damage):
     """Read the shared session without changing an unfinished final record."""
     first = run[0]
-    if session_path is None:
-        session_path = Path(run_path).parent.parent / "sessions" / f"{first.get('session_id')}.jsonl"
+    session_path = Path(run_path).parent.parent / "sessions" / f"{first.get('session_id')}.jsonl"
     if not Path(session_path).exists():
         return []
     task = first.get("task_id")
@@ -603,7 +601,7 @@ class _Builder:
                 self.issue(rid, "source_type", "unknown_interval_source", "partial", "该音符增量的独立来源未确认。")
 
 
-def build_payload(run_path, session_path=None):
+def build_payload(run_path):
     """Build JSON-serializable rows for one explicitly selected run.
 
     A matching session is found by session_id and filtered by task_id. No other
@@ -618,7 +616,7 @@ def build_payload(run_path, session_path=None):
     run_id = next((row.get("run_id") for row in run if row.get("run_id")), run_path.stem)
     builder = _Builder(run_id)
     session_tail = {}
-    session = _session_rows(run_path, run, session_path, session_tail)
+    session = _session_rows(run_path, run, session_tail)
     session_ids = {row["record_id"]: f"session:{run_id}:{row['record_id']}" for row in session}
     session = _session_record_ids(session, session_ids)
     run = _session_record_ids(run, session_ids)
@@ -897,17 +895,3 @@ def export_payload(database_path, run_id):
         tables = {table: [dict(row) for row in connection.execute(queries[table], (run_id,))]
                   for table in TABLES}
     return dict(format=FORMAT, schema_version=SCHEMA_VERSION, tables=tables)
-
-
-def write_payload(path, payload):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    encoded = _json(payload).encode("utf-8")
-    path.write_bytes(gzip.compress(encoded, mtime=0) if path.suffix == ".gz" else encoded)
-    return path
-
-
-def read_payload(path):
-    path = Path(path)
-    encoded = path.read_bytes()
-    return json.loads(gzip.decompress(encoded) if path.suffix == ".gz" else encoded)

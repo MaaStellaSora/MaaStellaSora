@@ -81,7 +81,8 @@ DISCOUNT_TEXT = {
     "cn": ["优惠"],
     "tw": ["優惠"],
     "en": ["SALE"],
-    "jp": ["割引"]
+    "jp": ["割引"],
+    "kr": ["할인"]
 }
 
 
@@ -303,6 +304,8 @@ class ShopContext:
                 if lang not in self._item_reverse_maps:
                     self._item_reverse_maps[lang] = {}
                 for name in name_list:
+                    if lang == "kr":
+                        name = "".join(name.split())
                     self._item_reverse_maps[lang][name] = internal_name
 
         # 初始化Melodies
@@ -311,6 +314,8 @@ class ShopContext:
     def parse_item_name(self, text: str) -> str:
         """根据识别的商品名称匹配商品内部名。"""
         reverse_map = self._item_reverse_maps.get(self.params.lang, {})
+        if self.params.lang == "kr":
+            text = "".join(text.split())
 
         # 1. 优先精准匹配
         if text in reverse_map:

@@ -254,7 +254,11 @@ class ShopHandler:
             tuple[str, int]: (item_name, item_quantity)，
                 item_name 为内部通用名，item_quantity 为数量（0 表示未识别）。
         """
-        match = re.match(r"(.*?)\s*[x×]\s*(\d+)$", item_text, re.IGNORECASE)
+        pattern = r"(.*?)\s*[x×]\s*(\d+)$"
+        if self.data.params.lang == "kr":
+            # 한국어 OCR 은 "×" 를 "용", "켰", "초" 등으로 읽거나 빠뜨린다 (예: "체력의소리초15")
+            pattern = r"(.*?소리)\s*\D?\s*(\d+)$"
+        match = re.match(pattern, item_text, re.IGNORECASE)
         item_name = item_text.strip()
         item_quantity = 0
 

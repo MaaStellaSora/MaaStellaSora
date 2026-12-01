@@ -1,0 +1,63 @@
+{
+    "星塔_通用_识别刷新花费_agent": {
+        "recognition": {
+            "param": {
+                "threshold": 0.5
+            }
+        }
+    },
+    "星塔_节点_商店_点击商店购物_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "상점에서 ?구매하기"
+                ]
+            }
+        }
+    },
+    "星塔_节点_商店_购物_购买道具_确认购买_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "구 ?매"
+                ]
+            }
+        }
+    },
+    "星塔_节点_商店_点击强化_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "강 ?화"
+                ]
+            }
+        }
+    },
+    "星塔_节点_商店_回到商店层_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "상점에서 ?구매하기"
+                ]
+            }
+        }
+    },
+    "星塔_节点_商店_购买协奏音符_检查确认框_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "구 ?매"
+                ]
+            }
+        }
+    },
+    "星塔_节点_商店_购买协奏音符_核实协奏_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "관련 ?협주 ?스킬"
+                ]
+            }
+        }
+    }
+}

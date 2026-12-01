@@ -1,0 +1,144 @@
+{
+    "星塔_节点_进行对话选择_agent": {
+        "attach": {
+            "lang_type": "kr"
+        }
+    },
+    "星塔_节点_进入商店_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "상점에서 ?구매하기"
+                ]
+            }
+        }
+    },
+    "星塔_节点_商店_商店主流程_agent": {
+        "attach": {
+            "lang": "kr"
+        }
+    },
+    "星塔_节点_商店_离开商店_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "바로 ?올라갈게요"
+                ]
+            }
+        }
+    },
+    "星塔_节点_商店_离开星塔_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "별의 ?탑 ?떠나기"
+                ]
+            }
+        }
+    },
+    "星塔_保存记录_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "기록 ?저장"
+                ]
+            }
+        }
+    },
+    "星塔_默契提升_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "^호감도 ?\\S{1,2}$"
+                ],
+                "roi": [
+                    680,
+                    143,
+                    490,
+                    147
+                ]
+            }
+        }
+    },
+    "星塔_点击空白处关闭_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "빈 ?곳을 ?터치하여 ?계속하세요",
+                    "터치하여 ?닫으세요"
+                ]
+            }
+        }
+    },
+    "星塔_确认_agent": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "확 ?인"
+                ],
+                "roi": [
+                    500,
+                    425,
+                    352,
+                    143
+                ]
+            }
+        }
+    },
+    "星塔_爬塔流程_agent": {
+        "next": [
+            "星塔_节点_进入商店_agent",
+            "[JumpBack]星塔_节点_进入潜能选择_agent",
+            "[JumpBack]星塔_节点_进入对话_agent",
+            "[JumpBack]星塔_点击空白处关闭_agent",
+            "[JumpBack]星塔_韩服_开启自动前进_agent"
+        ]
+    },
+    "星塔_韩服_开启自动前进_agent": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    {
+                        "recognition": {
+                            "type": "TemplateMatch",
+                            "param": {
+                                "template": [
+                                    "ClimbTower_agent/kr_enable_auto_progress.png"
+                                ],
+                                "roi": [
+                                    1135,
+                                    550,
+                                    130,
+                                    122
+                                ],
+                                "threshold": 0.94
+                            }
+                        }
+                    },
+                    {
+                        "recognition": {
+                            "type": "OCR",
+                            "param": {
+                                "expected": [
+                                    "^자동[\\s']*진행$"
+                                ],
+                                "roi": [
+                                    1110,
+                                    648,
+                                    170,
+                                    72
+                                ]
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 1500
+    }
+}

@@ -1,3 +1,5 @@
+import re
+
 import numpy
 from maa.context import Context
 
@@ -68,8 +70,88 @@ class PotentialInteractor(Interactor):
 
     def get_potential_level(self, roi: list[int]) -> tuple[int, int]:
         ocr_results = self._recognize("星塔_节点_选择潜能_识别潜能等级_agent", roi=roi)
-        levels = self._parse_level_text([r.text for r in ocr_results])
+        texts = [r.text for r in ocr_results]
+        if any(re.search(r"[가-힣]", t) for t in texts):
+            # 韩服的 pipeline 保留「레벨」文字，使用单独的解析方法
+            width = max(r.box[0] + r.box[2] for r in ocr_results) - min(r.box[0] for r in ocr_results)
+            return self._parse_korean_level_text("".join(texts), width)
+        levels = self._parse_level_text(texts)
         return levels
+
+    @staticmethod
+    def _parse_korean_level_text(text: str, width: int) -> tuple[int, int]:
+        """解析韩服的潜能等级文字。
+
+        新潜能为「레벨3」，有加成时为「레벨3+1」（「+」有时识别成「4」，变成「레벨341」）。
+        强化为「레벨3→4」，有加成时为「레벨1+1→2+1」，箭头常被漏掉或识别成其他字（如「0」），
+        「+」也常被漏掉或识别成「4」，会得到「레벨34'스」「레벨305'스」「레벨2131'스」「레벨1t121스」等结果。
+
+        - 识别到箭头时，箭头前后的第一个数字分别为旧等级和新等级
+        - 只有一个数字时为新潜能
+        - 没有箭头时，只看文字无法区分「레벨143」（新潜能 1+3）和强化，因此按文字宽度区分
+          （1280x720 下新潜能 ≤71px，强化 ≥112px）。强化时按「旧[加成][箭头]新[加成]」
+          列出所有可能的拆分，两侧加成相同且 1 ≤ 旧 < 新 ≤ 等级上限的新等级只有一个时才采用
+
+        Args:
+            text: OCR 结果拼接后的文字
+            width: OCR 结果整体的宽度
+
+        Returns:
+            tuple[int, int]: (old_level, new_level)，解析失败或有多种可能时返回 (-1, -1)
+        """
+        from .context import MAX_POTENTIAL_LEVEL
+
+        def digits_of(s: str) -> list[int]:
+            return [int(d) for d in re.sub(r"\D", "", s)]
+
+        def is_upgrade(old: int, new: int) -> bool:
+            return 1 <= old < new <= MAX_POTENTIAL_LEVEL
+
+        def bonus_of(part: list[int]) -> int | None | bool:
+            """加成部分：空为 None，「b」或被识别成「4b」的「+b」为 b，其他为 False"""
+            if not part:
+                return None
+            if len(part) == 1 and part[0] >= 1:
+                return part[0]
+            if len(part) == 2 and part[0] == 4 and part[1] >= 1:
+                return part[1]
+            return False
+
+        body = re.sub(r"^\D*", "", text)
+        result = (-1, -1)
+        arrow = re.search(r"→|->", body)
+        digits = digits_of(body)
+        if arrow:
+            left, right = digits_of(body[:arrow.start()]), digits_of(body[arrow.end():])
+            if left and right and is_upgrade(left[0], right[0]):
+                result = (left[0], right[0])
+        elif len(digits) == 1 or (digits and width < 90):
+            if 1 <= digits[0] <= MAX_POTENTIAL_LEVEL:
+                result = (0, digits[0])
+        elif digits:
+            old, rest = digits[0], digits[1:]
+            candidates = set()
+            for i, new in enumerate(rest):
+                if not is_upgrade(old, new):
+                    continue
+                head, tail_bonus = rest[:i], bonus_of(rest[i + 1:])
+                if tail_bonus is False:
+                    continue
+                # 箭头被识别成「0」时，去掉新等级前的「0」
+                for head_part in (head, head[:-1] if head and head[-1] == 0 else None):
+                    if head_part is not None and bonus_of(head_part) == tail_bonus:
+                        candidates.add(new)
+            if len(candidates) == 1:
+                result = (old, candidates.pop())
+
+        if result == (-1, -1):
+            logger.warning(
+                "$agent.custom.reco.climb_tower_potential.interactor._parse_level_text.potential_level_parse_failed",
+                {
+                    "texts": [text],
+                },
+            )
+        return result
 
     @staticmethod
     def _parse_level_text(texts: list[str]) -> tuple[int, int]:

@@ -105,7 +105,7 @@
                             "type": "TemplateMatch",
                             "param": {
                                 "template": [
-                                    "ClimbTower_agent/kr_enable_auto_progress.png"
+                                    "ClimbTower_neural/自动前进已关闭控件.png"
                                 ],
                                 "roi": [
                                     1135,

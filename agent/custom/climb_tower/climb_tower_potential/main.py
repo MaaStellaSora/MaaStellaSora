@@ -4,6 +4,7 @@ from maa.context import Context
 
 from .context import PotentialContext, Parameters
 from .interactor import PotentialInteractor
+from .korean_level import KoreanPotentialInteractor
 from .handler_default import ChoosePotentialHandler
 from .handler_preset import RecommendationHandler
 from .handler_json import AssistantPriorityHandler
@@ -37,7 +38,7 @@ class ChoosePotentialRecognition(CustomRecognition):
         # 1. 预加载与初始化数据
         params = self._get_params(context, argv.node_name)
         data = PotentialContext(params=params)
-        interactor = PotentialInteractor(context)
+        interactor = KoreanPotentialInteractor(context) if params.lang == "kr" else PotentialInteractor(context)
 
         self._preload_data(interactor, data)
         handler = self._load_handler(interactor, data)

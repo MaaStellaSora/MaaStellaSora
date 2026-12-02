@@ -256,8 +256,8 @@ class ShopHandler:
         """
         pattern = r"(.*?)\s*[x×]\s*(\d+)$"
         if self.data.params.lang == "kr":
-            # 한국어 OCR 은 "×" 를 "용", "켰", "초" 등으로 읽거나 빠뜨린다 (예: "체력의소리초15")
-            pattern = r"(.*?소리)\s*\D?\s*(\d+)$"
+            # 韩服音符名以「소리」结尾，乘号可能漏识，或被读成韩文字（如「체력의소리초15」）。
+            pattern = r"(.*?소\s*리)\s*\D?\s*(\d+)$"
         match = re.match(pattern, item_text, re.IGNORECASE)
         item_name = item_text.strip()
         item_quantity = 0

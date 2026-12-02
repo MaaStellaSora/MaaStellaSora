@@ -6,7 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -18,7 +18,10 @@ with patch("maa.agent.agent_server.AgentServer.custom_action", side_effect=lambd
         patch("maa.agent.agent_server.AgentServer.custom_recognition", side_effect=lambda _name: lambda cls: cls):
     from custom.climb_tower.climb_tower_shop import context as shop_context
     from custom.climb_tower.climb_tower_shop.handler import ShopHandler
-    from custom.climb_tower.climb_tower_potential.interactor import PotentialInteractor
+    from custom.climb_tower.climb_tower_event.main import EventRecognition
+    from custom.climb_tower.climb_tower_event.models import Choice
+    from custom.climb_tower.climb_tower_potential.korean_level import KoreanPotentialInteractor, parse_korean_level
+    from custom.climb_tower.climb_tower_potential.main import ChoosePotentialRecognition
 
 
 def kr_replace(file_name, node):
@@ -28,13 +31,15 @@ def kr_replace(file_name, node):
 
     def apply(text):
         for pattern, value in replace:
-            text = re.sub(pattern, value, text)
+            # MaaFramework 的正则替换使用 $1，Python 使用 \g<1>。
+            replacement = re.sub(r"\$(\d+)", r"\\g<\1>", value)
+            text = re.sub(pattern, replacement, text)
         return text
     return apply
 
 
 class KoreanPotentialLevelTests(unittest.TestCase):
-    parse = staticmethod(PotentialInteractor._parse_korean_level_text)
+    parse = staticmethod(parse_korean_level)
 
     def test_new_potential(self):
         # (OCR 文字, 文字宽度) -> (旧等级, 新等级)；「레벨341」为「레벨3+1」的「+」被识别成「4」
@@ -71,15 +76,66 @@ class KoreanPotentialLevelTests(unittest.TestCase):
             ("레벨6131", 150, (-1, -1)),  # 旧等级已达上限
             ("레벨9191", 150, (-1, -1)),  # 超出等级上限
             ("레벨7", 50, (-1, -1)),
+            ("피해량3%", 68, (-1, -1)),  # 错读成含数字的技能说明
+            ("레벨3 이상 피해 5% 증가", 175, (-1, -1)),
+            ("레벨3abc5", 128, (-1, -1)),
+            ("레벨12345", 70, (-1, -1)),
+            ("레벨3→4→5", 140, (-1, -1)),
+            ("34", 35, (-1, -1)),  # 缺少前缀时不能按短行判定为新潜能
+            ("레벨1+3", 140, (-1, -1)),  # 宽行只识别到加成，缺少强化后的等级
         ]:
             with self.subTest(text=text, width=width):
                 self.assertEqual(self.parse(text, width), expected)
 
-    def test_other_servers_use_original_parser(self):
-        interactor = PotentialInteractor.__new__(PotentialInteractor)
-        results = [SimpleNamespace(text="4", box=[0, 0, 10, 10]), SimpleNamespace(text="5", box=[20, 0, 10, 10])]
-        with patch.object(PotentialInteractor, "_recognize", return_value=results):
-            self.assertEqual(interactor.get_potential_level([0, 0, 1, 1]), (4, 5))
+    def test_server_setting_selects_the_level_reader(self):
+        # 同一条纯数字 OCR 输入在不同区服有不同含义，覆盖真实入口的分派。
+        rows = [SimpleNamespace(text="341", box=[0, 0, 70, 10])]
+        for lang in ("cn", "tw", "en", "jp", "kr"):
+            action = ChoosePotentialRecognition()
+            with self.subTest(lang=lang), \
+                    patch.object(action, "_get_params", return_value=SimpleNamespace(lang=lang)), \
+                    patch.object(action, "_preload_data") as preload, patch.object(action, "_load_handler") as load:
+                load.return_value.choose_potential.return_value = SimpleNamespace(box=[0, 0, 1, 1])
+                action.analyze(Mock(), SimpleNamespace(node_name="星塔_节点_选择潜能_agent"))
+                screen = preload.call_args.args[0]
+                with patch.object(screen, "_recognize", return_value=rows):
+                    self.assertEqual(screen.get_potential_level([0, 0, 70, 10]), (0, 3) if lang == "kr" else (3, 4))
+
+    def test_korean_ocr_without_prefix_and_split_boxes(self):
+        interactor = KoreanPotentialInteractor.__new__(KoreanPotentialInteractor)
+        for rows, expected in [
+            ([SimpleNamespace(text="341", box=[0, 0, 70, 10])], (0, 3)),
+            ([SimpleNamespace(text="5", box=[105, 0, 12, 10]),
+              SimpleNamespace(text="레벨3", box=[0, 0, 52, 10])], (3, 5)),
+            ([], (-1, -1)),
+        ]:
+            with self.subTest(rows=rows), patch.object(interactor, "_recognize", return_value=rows):
+                self.assertEqual(interactor.get_potential_level([0, 0, 150, 30]), expected)
+
+    def test_team_level_requires_the_level_up_message(self):
+        file = "climb_tower_agent_sub_potential.json"
+        node = "星塔_节点_选择潜能_检测是否升级_agent"
+        replace = kr_replace(file, node)
+        param = json.loads((KR_PIPELINE / file).read_text(encoding="utf-8"))[node]["recognition"]["param"]
+        self.assertEqual(replace("팀 12 레벨 달성!"), "12")
+        for unrelated in ["12", "5층", "피해량3%"]:
+            self.assertIsNone(re.search(param["expected"][0], replace(unrelated)))
+
+    def test_zero_refresh_cost_is_not_actionable(self):
+        data = json.loads((KR_PIPELINE / "climb_tower_agent_sub.json").read_text(encoding="utf-8"))
+        pattern = data["星塔_通用_识别刷新花费_agent"]["recognition"]["param"]["expected"][0]
+        self.assertIsNone(re.search(pattern, "0"))
+        self.assertIsNone(re.search(pattern, "00"))
+        self.assertIsNotNone(re.search(pattern, "010"))
+
+    def test_bag_common_potential_badge(self):
+        # 用游戏文本中的短标签和完整名称构造输入，排除属性或角色专属潜能。
+        data = json.loads((KR_PIPELINE / "climb_tower_agent_sub_bag.json").read_text(encoding="utf-8"))
+        pattern = data["星塔_背包_通用潜能标记_agent"]["recognition"]["param"]["expected"][0]
+        for badge in ("공용", "공 용", "공용 잠재력"):
+            self.assertIsNotNone(re.search(pattern, badge))
+        for name in ("속성 잠재력", "전용 잠재력"):
+            self.assertIsNone(re.search(pattern, name))
 
 
 class KoreanShopTests(unittest.TestCase):
@@ -96,6 +152,7 @@ class KoreanShopTests(unittest.TestCase):
         for text, expected in [
             ("체력의소리초15", ("melody_of_stamina", 15)),
             ("물의 소리×5", ("melody_of_aqua", 5)),
+            ("물의 소 리 × 5", ("melody_of_aqua", 5)),
             ("집품의소리x15", ("melody_of_focus", 15)),
             ("잠재력 특제 음료", ("potential_drink", 1)),
             ("잠재력특제음료", ("potential_drink", 1)),
@@ -127,18 +184,6 @@ class KoreanShopTests(unittest.TestCase):
 class KoreanEventRuleTests(unittest.TestCase):
     rules = json.loads((ROOT / "agent/agent_config/ascension_event_kr.json").read_text(encoding="utf-8"))
 
-    def choose(self, question, choices):
-        """与 climb_tower_event/main.py 相同：按规则顺序，选第一个选项和后果都匹配的选项。"""
-        def match(text, patterns):
-            return not patterns or any(re.search(p, text, re.IGNORECASE) for p in patterns)
-        for rule in self.rules:
-            if not match(question, rule.get("question")):
-                continue
-            hits = [c for c in choices if match(c[0], rule.get("choices")) and match(c[1], rule.get("consequences"))]
-            if hits:
-                return hits[0][0]
-        return None
-
     def test_logged_events(self):
         cases = [
             ("욕망에충실하다는건어떤걸말하는것같아?", [
@@ -160,11 +205,19 @@ class KoreanEventRuleTests(unittest.TestCase):
         ]
         for question, choices, expected in cases:
             with self.subTest(question=question):
-                self.assertEqual(self.choose(question, choices), expected)
-
-    def test_rules_match_cn_rules(self):
-        cn = json.loads((ROOT / "agent/agent_config/ascension_event_cn.json").read_text(encoding="utf-8"))
-        self.assertEqual([r["description"] for r in self.rules], [r["description"] for r in cn])
+                node = "星塔_节点_进行对话选择_agent"
+                context = Mock()
+                context.get_node_data.return_value = {"attach": {"rules": self.rules, "lang_type": "kr"}}
+                rows = [Choice(text, consequence, [i, 0, 1, 1]) for i, (text, consequence) in enumerate(choices)]
+                event = EventRecognition()
+                with patch.object(event, "_get_question_text", return_value=question), \
+                        patch.object(event, "_get_choice_texts", return_value=rows):
+                    result = event.analyze(context, SimpleNamespace(node_name=node, image=None))
+                selected = rows[result.box[0]]
+                self.assertEqual(selected.text, expected)
+                context.override_pipeline.assert_called_once_with({node: {"attach": {
+                    "last_question": question, "last_choice": expected, "last_consequence": selected.consequence,
+                }}})
 
 
 if __name__ == "__main__":

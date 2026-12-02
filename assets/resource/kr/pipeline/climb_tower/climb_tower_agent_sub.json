@@ -2,6 +2,9 @@
     "星塔_通用_识别刷新花费_agent": {
         "recognition": {
             "param": {
+                "expected": [
+                    "^0*[1-9][0-9]*$"
+                ],
                 "threshold": 0.5
             }
         }

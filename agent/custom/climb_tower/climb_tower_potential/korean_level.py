@@ -27,7 +27,7 @@ def parse_korean_level(text: str, width: int) -> tuple[int, int]:
     if old > MAX_POTENTIAL_LEVEL:
         return unknown
 
-    # OCR 有时将「+」读成「4」或「t」，也可能完全漏掉它。
+    # 例如「341」依次匹配基础等级 3、误读成 4 的加号和加成 1。加号也可能被读成 t 或完全漏掉。
     level_with_bonus = r"([1-9])(?:[+4t]?[1-9])?"
     parts = re.split(r"→|->", body)
     if len(parts) == 2:

@@ -254,11 +254,7 @@ class ShopHandler:
             tuple[str, int]: (item_name, item_quantity)，
                 item_name 为内部通用名，item_quantity 为数量（0 表示未识别）。
         """
-        pattern = r"(.*?)\s*[x×]\s*(\d+)$"
-        if self.data.params.lang == "kr":
-            # 韩服音符名以「소리」结尾，乘号可能漏识，或被读成韩文字（如「체력의소리초15」）。
-            pattern = r"(.*?소\s*리)\s*\D?\s*(\d+)$"
-        match = re.match(pattern, item_text, re.IGNORECASE)
+        match = re.match(r"(.*?)\s*[x×]\s*(\d+)$", self.data.normalize_item_text(item_text), re.IGNORECASE)
         item_name = item_text.strip()
         item_quantity = 0
 

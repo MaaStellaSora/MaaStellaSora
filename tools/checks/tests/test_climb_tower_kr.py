@@ -2,11 +2,14 @@
 
 import json
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+
+from maa.define import OCRResult
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -18,24 +21,24 @@ with patch("maa.agent.agent_server.AgentServer.custom_action", side_effect=lambd
         patch("maa.agent.agent_server.AgentServer.custom_recognition", side_effect=lambda _name: lambda cls: cls):
     from custom.climb_tower.climb_tower_shop import context as shop_context
     from custom.climb_tower.climb_tower_shop.handler import ShopHandler
+    from custom.climb_tower.climb_tower_shop.interactor import ShopInteractor
     from custom.climb_tower.climb_tower_event.main import EventRecognition
     from custom.climb_tower.climb_tower_event.models import Choice
     from custom.climb_tower.climb_tower_potential.korean_level import KoreanPotentialInteractor, parse_korean_level
     from custom.climb_tower.climb_tower_potential.main import ChoosePotentialRecognition
 
 
-def kr_replace(file_name, node):
-    """按 kr pipeline 中节点的 replace 规则处理文字。"""
-    data = json.loads((KR_PIPELINE / file_name).read_text(encoding="utf-8"))
-    replace = data[node]["recognition"]["param"]["replace"]
+def apply_ocr_replacements(text, rules):
+    for pattern, value in rules:
+        # MaaFramework 的正则替换使用 $1，Python 使用 \g<1>。
+        replacement = re.sub(r"\$(\d+)", r"\\g<\1>", value)
+        text = re.sub(pattern, replacement, text)
+    return text
 
-    def apply(text):
-        for pattern, value in replace:
-            # MaaFramework 的正则替换使用 $1，Python 使用 \g<1>。
-            replacement = re.sub(r"\$(\d+)", r"\\g<\1>", value)
-            text = re.sub(pattern, replacement, text)
-        return text
-    return apply
+
+def kr_replace(file_name, node):
+    data = json.loads((KR_PIPELINE / file_name).read_text(encoding="utf-8"))
+    return lambda text: apply_ocr_replacements(text, data[node]["recognition"]["param"]["replace"])
 
 
 class KoreanPotentialLevelTests(unittest.TestCase):
@@ -139,9 +142,9 @@ class KoreanPotentialLevelTests(unittest.TestCase):
 
 
 class KoreanShopTests(unittest.TestCase):
-    def handler(self):
+    def handler(self, lang="kr"):
         with patch.object(shop_context, "Melodies"):
-            data = shop_context.ShopContext(params=SimpleNamespace(lang="kr", item_translations=shop_context.ITEM_TRANSLATIONS))
+            data = shop_context.ShopContext(params=SimpleNamespace(lang=lang, item_translations=shop_context.ITEM_TRANSLATIONS))
         handler = ShopHandler.__new__(ShopHandler)
         handler.data = data
         return handler
@@ -159,6 +162,11 @@ class KoreanShopTests(unittest.TestCase):
         ]:
             with self.subTest(text=text):
                 self.assertEqual(handler._parse_item_name(text), expected)
+        # 构造其他区服的输入，验证原有的词典和大小写、空格及乘号处理。
+        for lang, text in [("cn", "水之音×5"), ("tw", "水之音x5"),
+                           ("en", "Melody of Water X 5"), ("jp", "水の音符×5")]:
+            with self.subTest(lang=lang):
+                self.assertEqual(self.handler(lang)._parse_item_name(text), ("melody_of_aqua", 5))
 
     def test_price(self):
         # 韩服 OCR 会把价格前的金币图标识别成「0」，并把原价和折扣价连在一起（「0200100」= 原价 200、折扣价 100）
@@ -171,14 +179,46 @@ class KoreanShopTests(unittest.TestCase):
                 self.assertEqual(ShopHandler._clean_and_extract_price([price(raw)]), expected)
 
     def test_enhancement_cost_ignores_icon(self):
-        # 强化按钮左侧的图标会被识别成「2」
-        cost = kr_replace("climb_tower_agent_sub_shop.json", "星塔_节点_商店_识别强化所需金币_agent")
+        node = "星塔_节点_商店_识别强化所需金币_agent"
+        # AgentServer 无法创建 Resource，在独立的 MaaFramework 进程中读取叠加后的节点。
+        command = """
+import json, sys
+from maa.resource import Resource
+from maa.tasker import Tasker, LoggingLevelEnum
+Tasker.set_stdout_level(LoggingLevelEnum.Off)
+resource = Resource()
+for layer in sys.argv[2:]:
+    if not resource.post_bundle(layer).wait().succeeded:
+        raise RuntimeError(layer)
+print(json.dumps(resource.get_node_data(sys.argv[1])))
+"""
+        assets = ROOT / "assets/resource"
+        output = subprocess.check_output(
+            [sys.executable, "-c", command, node, assets / "base", assets / "kr"], timeout=60,
+        )
+        node_data = json.loads(output.splitlines()[-1])
+        recognition = node_data["recognition"]
+        self.assertEqual(recognition["type"], "OCR")
+        param = recognition["param"]
+        context = Mock()
+        context.get_node_data.return_value = node_data
+        reader = ShopInteractor(context)
+        # 回放来自实机日志的 OCR 输出。最后一项是构造的无费用输入。
         for raw, expected in [
-            ("2강화무료이", "0"), ("2강화[무료이", "0"), ("강화[무료이", "0"),
-            ("2강화[60이", "60"), ("2강화[120이", "120"), ("2강화[180이", "180"), ("강화180이", "180"),
+            ("2강화무료이", 0), ("2강화[무료이", 0), ("강화[무료이", 0),
+            ("2강화[60이", 60), ("2강화[120이", 120), ("2강화[180이", 180), ("강화180이", 180),
+            ("강화", -1),
         ]:
             with self.subTest(raw=raw):
-                self.assertEqual(cost(raw), expected)
+                text = apply_ocr_replacements(raw, param["replace"])
+                result = OCRResult(box=[410, 380, 140, 30], score=0.99, text=text)
+                accepted = any(re.search(pattern, text) for pattern in param["expected"])
+                context.run_recognition.return_value = SimpleNamespace(
+                    all_results=[result], filtered_results=[result] if accepted else [],
+                )
+                self.assertEqual(reader.get_enhancement_cost(), expected)
+                context.run_recognition.assert_called_once_with(node, reader.image, {})
+                context.run_recognition.reset_mock()
 
 
 class KoreanEventRuleTests(unittest.TestCase):
@@ -187,8 +227,8 @@ class KoreanEventRuleTests(unittest.TestCase):
     def test_logged_events(self):
         cases = [
             ("욕망에충실하다는건어떤걸말하는것같아?", [
-                ("현재를줄기자]", "정답을선택하면랜덤소리10개를획득합니다]"),
                 ("과식은금물!", "정답을선택하면랜덤소리10개를획득합니다]"),
+                ("현재를줄기자]", "정답을선택하면랜덤소리10개를획득합니다]"),
                 ("밤이이렇게늦었는데아직도일한다고?!", "정답을선택하면랜덤소리10개문획득합니다]")], "현재를줄기자]"),
             ("내가가져온물건이야살래?", [
                 ("좋아!", "50으소모랜럼소리5개획득"),
@@ -200,11 +240,13 @@ class KoreanEventRuleTests(unittest.TestCase):
                 ("계획을세웠어", "140으소모10개의행운의소리%5획득"), ("계획을세웠어", "1400소모10개의체력의소리%%획득"),
                 ("마음가는대로해", "900소모10개의랜럼소리획득"), ("온세상이고요해", "300획득")], "온세상이고요해"),
             ("네운으로종은결과를얻고옆어?", [
-                ("신중하게행동하는게좋아", "100으소모1개의랜럼일반잠재력획득"),
-                ("적극적으로행동해봐", "120으소모1개의랜럼잠재력획득"), ("됐어", "300획득")], "신중하게행동하는게좋아"),
+                ("적극적으로행동해봐", "120으소모1개의랜럼잠재력획득"),
+                ("신중하게행동하는게좋아", "100으소모1개의랜럼일반잠재력획득"), ("됐어", "300획득")], "신중하게행동하는게좋아"),
         ]
         for question, choices, expected in cases:
             with self.subTest(question=question):
+                # 正确项均不在首位，未命中任何规则时的默认选择必须使测试失败。
+                self.assertNotEqual(choices[0][0], expected)
                 node = "星塔_节点_进行对话选择_agent"
                 context = Mock()
                 context.get_node_data.return_value = {"attach": {"rules": self.rules, "lang_type": "kr"}}

@@ -239,14 +239,14 @@
         },
         "last_catalog_update": {
             "source_client_region": "JP",
-            "source_archive_sha256": "4da896ece070bb150ded112a5b4160451f0d602fcda2e05037cd9c6ca1bc5a77",
+            "source_archive_sha256": "73c2167e966fc726f34172f84bfdcb615716870d965b62e7ebf3b44ddf2614e0",
             "table_sha256": {
-                "Character": "d3218ba6bed0e02c3a8270b12c1ae55f37ec91eebbf632b92f3e867013ecbc2a",
-                "CharPotential": "9dfcf4616d179bf99ffb778bfabc0a2a8efccdfa5f1b9e2b342cd6df7e32be6d",
-                "Potential": "338958e40beb3ede3f03a2933734f27f3db64994ea74c8aa02f5fdccbefc65c9",
-                "Item": "a78108ef8309fa2c3d28c4b073df73b34cff7789cedfd5efd2046c0492f64374",
-                "Disc": "40c68559a0b76260f87e74f99366801079ad11b831640224e3305ffcc77df7a1",
-                "SecondarySkill": "61ec7fa47f93f7f3afa561e07c72da9a336593db275dcefe8f312e9815f10c45"
+                "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+                "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+                "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+                "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+                "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+                "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
             }
         }
     },
@@ -317,6 +317,48 @@
             },
             "localization_fid": "db546f14f2f79a11",
             "localization_json_sha256": "3a817e911bd9dffd82fddbb26da53438b182e64ec80177a07c36df277c1c0abb"
+        },
+        {
+            "source_client_region": "CN",
+            "source_archive_sha256": "448fc8f086db39d21d086d46fbc699c52dd248f216c3fc5069f055f80acfb5d0",
+            "table_sha256": {
+                "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+                "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+                "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+                "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+                "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+                "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
+            },
+            "localization_fid": "db546f14f2f79a11",
+            "localization_json_sha256": "8e70038f9ebfe8ddbf56a00cfae124a16c4d0afd20d23f136d2b56622cebd501"
+        },
+        {
+            "source_client_region": "JP",
+            "source_archive_sha256": "73c2167e966fc726f34172f84bfdcb615716870d965b62e7ebf3b44ddf2614e0",
+            "table_sha256": {
+                "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+                "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+                "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+                "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+                "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+                "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
+            },
+            "localization_fid": "bcc54c558c6d5f83",
+            "localization_json_sha256": "003cc4ca830e9730d401f7dc0291329989f10e4af77d332859f0e30a6fe1b067"
+        },
+        {
+            "source_client_region": "JP",
+            "source_archive_sha256": "73c2167e966fc726f34172f84bfdcb615716870d965b62e7ebf3b44ddf2614e0",
+            "table_sha256": {
+                "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+                "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+                "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+                "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+                "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+                "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
+            },
+            "localization_fid": "db546f14f2f79a11",
+            "localization_json_sha256": "8e70038f9ebfe8ddbf56a00cfae124a16c4d0afd20d23f136d2b56622cebd501"
         }
     ],
     "potentials": [
@@ -16199,6 +16241,1314 @@
             "region_validation_status": "cn_client_not_verified",
             "cn_server_id_equivalence_verified": false,
             "source_language": "zh_cn"
+        },
+        {
+            "potential_id": 512101,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512101.1",
+            "name_zh_cn": "碎红回旋",
+            "item_row_sha256": "33a19311dffc713d8e9b89f2d04eec0f289ce3a455d9f85639f8090ec876a7d1",
+            "potential_row_sha256": "c21a123473cca5ce4b7d5cfa55f764016cba1ef3b6ccfbea82e684001658c2a5",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "碎红回旋",
+                    "localization_key": "Item.512101.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "舞い踊る火刃",
+                    "localization_key": "Item.512101.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "碎红回旋",
+                    "localization_key": "Item.512101.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "舞い踊る火刃"
+        },
+        {
+            "potential_id": 512102,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512102.1",
+            "name_zh_cn": "红叶层叠",
+            "item_row_sha256": "1df1f2af0d77cc4ef2d81b1113a50998d32d2ee076122dc6fe4006d42c8923d3",
+            "potential_row_sha256": "ad0205cb66808c92f5332433f25fd88151140a71b527dd0aeac225094baef174",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "红叶层叠",
+                    "localization_key": "Item.512102.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "重なる落葉",
+                    "localization_key": "Item.512102.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "红叶层叠",
+                    "localization_key": "Item.512102.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "重なる落葉"
+        },
+        {
+            "potential_id": 512103,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512103.1",
+            "name_zh_cn": "红叶纷飞",
+            "item_row_sha256": "0e31e816a0e28cdb9217665743e9eb2ea5a83bc4c25cc67e1e29e5126780f540",
+            "potential_row_sha256": "00aece02227a413501a50e9dc4fe3608f8eb1689f909c0ea28cb48856e7a3af6",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "红叶纷飞",
+                    "localization_key": "Item.512103.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "落火乱舞",
+                    "localization_key": "Item.512103.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "红叶纷飞",
+                    "localization_key": "Item.512103.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "落火乱舞"
+        },
+        {
+            "potential_id": 512104,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512104.1",
+            "name_zh_cn": "炽红回响",
+            "item_row_sha256": "65a2b8d4aaadbdd4a2eb3881237afc1fb74443b1ae05472ba0eb6a5cda70cc41",
+            "potential_row_sha256": "f4c3c25b24138ed2eb40f2b71807d9b4272d4340ab52be503ae3bb248225c7ad",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽红回响",
+                    "localization_key": "Item.512104.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "錦火の反響",
+                    "localization_key": "Item.512104.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽红回响",
+                    "localization_key": "Item.512104.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "錦火の反響"
+        },
+        {
+            "potential_id": 512105,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "item_title_key": "Item.512105.1",
+            "name_zh_cn": "魔刃淬火",
+            "item_row_sha256": "dd7f915dab3464efdc0291387a0bebcfd7495cb93ed2dfb22540d8e4c63bc347",
+            "potential_row_sha256": "a480aa3688f5117feaa569c6b7bd64d8afacfb480c7bd34668cbd92a553f6cad",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "魔刃淬火",
+                    "localization_key": "Item.512105.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "精錬・一葉の刃",
+                    "localization_key": "Item.512105.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "魔刃淬火",
+                    "localization_key": "Item.512105.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "精錬・一葉の刃"
+        },
+        {
+            "potential_id": 512106,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512106.1",
+            "name_zh_cn": "魔刃共鸣",
+            "item_row_sha256": "c3915837bbeec6b13f086ba1df799548486449eae6be6aacc62705746a50f933",
+            "potential_row_sha256": "1936540e0eeea5a496f6b5e8b5e514bd72d94d6dd2f412bd2dcc3991b3be84aa",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "魔刃共鸣",
+                    "localization_key": "Item.512106.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "共鳴・一葉の刃",
+                    "localization_key": "Item.512106.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "魔刃共鸣",
+                    "localization_key": "Item.512106.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "共鳴・一葉の刃"
+        },
+        {
+            "potential_id": 512107,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512107.1",
+            "name_zh_cn": "炽热追击",
+            "item_row_sha256": "4bf111813040606dc12b2b7990edb87642b5a429490442cbd282afbbc8aad892",
+            "potential_row_sha256": "f6f8961451e4f974cbee9273d5685b4a786ff8d512c12778fabff73e5ef7cd0a",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽热追击",
+                    "localization_key": "Item.512107.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "灼熱の追撃",
+                    "localization_key": "Item.512107.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽热追击",
+                    "localization_key": "Item.512107.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "灼熱の追撃"
+        },
+        {
+            "potential_id": 512108,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "item_title_key": "Item.512108.1",
+            "name_zh_cn": "炽红变式",
+            "item_row_sha256": "d582974e288f268a3a6cf687b30e2e2e2a509422ae9c70404c4defe079b4f7b8",
+            "potential_row_sha256": "a2d6afedc7f507f3e7b1be48f8b4a47a97fd79150a840d31f2450dc96bb922ec",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽红变式",
+                    "localization_key": "Item.512108.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "錦火の変奏",
+                    "localization_key": "Item.512108.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽红变式",
+                    "localization_key": "Item.512108.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "錦火の変奏"
+        },
+        {
+            "potential_id": 512109,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512109.1",
+            "name_zh_cn": "炽红气势",
+            "item_row_sha256": "0c03a9446fe74a60896de8ccfdaba6ed8f5beea135b34c648c957057f81106a4",
+            "potential_row_sha256": "40dcc5ee9feea5edd47471a3ef3e0c0ced8f394858774507cfc85a9d5aaa27a5",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽红气势",
+                    "localization_key": "Item.512109.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "猛る錦火",
+                    "localization_key": "Item.512109.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "炽红气势",
+                    "localization_key": "Item.512109.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "猛る錦火"
+        },
+        {
+            "potential_id": 512110,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512110.1",
+            "name_zh_cn": "层林尽染",
+            "item_row_sha256": "178a3dff1dfac0131db892435832358477f4c4ce89ca9f860ca5ede133624a44",
+            "potential_row_sha256": "7556fb68b1bdeefdab78e01c34392d8e7f12bad0c546d7b9b8fbaa51e39219fd",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "层林尽染",
+                    "localization_key": "Item.512110.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "焔の帷",
+                    "localization_key": "Item.512110.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "层林尽染",
+                    "localization_key": "Item.512110.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "焔の帷"
+        },
+        {
+            "potential_id": 512111,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "item_title_key": "Item.512111.1",
+            "name_zh_cn": "姐姐的心愿",
+            "item_row_sha256": "b4b4b4a4df2b4a867198e6ede6edeb79a1e5fbcb042d5c28a0f43c9ecb3949c3",
+            "potential_row_sha256": "3776c4e49753da05f1552614e587300b4dcc75d80ef12a1d9846a91e93df3e16",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的心愿",
+                    "localization_key": "Item.512111.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "お姉ちゃんの願い",
+                    "localization_key": "Item.512111.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的心愿",
+                    "localization_key": "Item.512111.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "お姉ちゃんの願い"
+        },
+        {
+            "potential_id": 512112,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512112.1",
+            "name_zh_cn": "姐姐的从容",
+            "item_row_sha256": "10eabe31553524462211e713cb1e6f59c21a33d82eef4643240cb86342951344",
+            "potential_row_sha256": "2eeef63cb390530207f281f4509582cc300d26c9c0db76a3d9aec2c4186f6e52",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的从容",
+                    "localization_key": "Item.512112.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "お姉ちゃんの余裕",
+                    "localization_key": "Item.512112.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的从容",
+                    "localization_key": "Item.512112.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "お姉ちゃんの余裕"
+        },
+        {
+            "potential_id": 512113,
+            "character_id": 121,
+            "roles": [
+                "master"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512113.1",
+            "name_zh_cn": "姐姐的守备",
+            "item_row_sha256": "1dae68c5cc7e64b25847b4827a88cf22a98e13ea10a66784ff7c9b031f9b4140",
+            "potential_row_sha256": "307500345f83ba1d9ea8491ac28f52c9187dd53f122572cabb2a6b1eb1167b77",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的守备",
+                    "localization_key": "Item.512113.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "お姉ちゃんの守り",
+                    "localization_key": "Item.512113.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的守备",
+                    "localization_key": "Item.512113.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "お姉ちゃんの守り"
+        },
+        {
+            "potential_id": 512121,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512121.1",
+            "name_zh_cn": "轮转不息",
+            "item_row_sha256": "e33f6372c164e6870da83cc8adf53750bde272c7870f38f299ccda8fb4160ad3",
+            "potential_row_sha256": "8a1c7c9d3fdc188e49400614949b39ca6dac2938aed18d67b1164f216c4dca99",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转不息",
+                    "localization_key": "Item.512121.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "止まらぬ華弁",
+                    "localization_key": "Item.512121.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转不息",
+                    "localization_key": "Item.512121.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "止まらぬ華弁"
+        },
+        {
+            "potential_id": 512122,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512122.1",
+            "name_zh_cn": "回旋激荡",
+            "item_row_sha256": "dee07c7b34229205ed337966beb0207497065a9c865df6669a9c1d3b91dac600",
+            "potential_row_sha256": "ccfb04ab9c2b06d0656e721bb95221d911d5303f4a431286db5b3bfd075fe9ac",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "回旋激荡",
+                    "localization_key": "Item.512122.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "激しき旋廻",
+                    "localization_key": "Item.512122.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "回旋激荡",
+                    "localization_key": "Item.512122.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "激しき旋廻"
+        },
+        {
+            "potential_id": 512123,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512123.1",
+            "name_zh_cn": "飞火连携",
+            "item_row_sha256": "115b7b57feaaf90a6db42a23fd4aabd47c78c0ec18e5d14998300b0b6304732d",
+            "potential_row_sha256": "44df8f1d9eb1079a7bb2def3386c2c5142e3df6274c55929b9278256a093a062",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "飞火连携",
+                    "localization_key": "Item.512123.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "錦穿火・交",
+                    "localization_key": "Item.512123.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "飞火连携",
+                    "localization_key": "Item.512123.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "錦穿火・交"
+        },
+        {
+            "potential_id": 512124,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "item_title_key": "Item.512124.1",
+            "name_zh_cn": "绯红交错",
+            "item_row_sha256": "d2b0d48a0d56ee617a09fe0dec6a9e867983125fd123f3c92af0479a90f0d2ae",
+            "potential_row_sha256": "f15d58e01ae26a771d31e5a4b227faf4710a34d646deb2cba40d23465f9f7b81",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "绯红交错",
+                    "localization_key": "Item.512124.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "錦穿火・累",
+                    "localization_key": "Item.512124.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "绯红交错",
+                    "localization_key": "Item.512124.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "錦穿火・累"
+        },
+        {
+            "potential_id": 512125,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "item_title_key": "Item.512125.1",
+            "name_zh_cn": "魔刃溢出",
+            "item_row_sha256": "8359167e01f9783b13105a5498bfc3a41155abec3fa54dee22ea0de4cd308a24",
+            "potential_row_sha256": "9e50be20601f668e053fc01412f1c8fa16870a0ad25463503eed8a6381edbba1",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "魔刃溢出",
+                    "localization_key": "Item.512125.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "一葉の刃・越",
+                    "localization_key": "Item.512125.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "魔刃溢出",
+                    "localization_key": "Item.512125.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "一葉の刃・越"
+        },
+        {
+            "potential_id": 512126,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512126.1",
+            "name_zh_cn": "转幅提升",
+            "item_row_sha256": "1b9ffc1fbbeae14db1aa7b792a7180c6e35239947f54f7e3f5c0967698a4f79a",
+            "potential_row_sha256": "92930247777e36168015ae6af3f6c5d17cabfe774411b3f9bf050cac7cb11b75",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "转幅提升",
+                    "localization_key": "Item.512126.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "加速する旋廻",
+                    "localization_key": "Item.512126.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "转幅提升",
+                    "localization_key": "Item.512126.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "加速する旋廻"
+        },
+        {
+            "potential_id": 512127,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512127.1",
+            "name_zh_cn": "回旋共振",
+            "item_row_sha256": "073e10cb08cd8fe597d50f64c26a59b5da50b35766cdd3fb2a44b22fa172e784",
+            "potential_row_sha256": "300f2f57c55db1e957c6ac23a7dcbe0f990dd8b4db9113893bb9355ea9a87293",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "回旋共振",
+                    "localization_key": "Item.512127.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "旋廻共振",
+                    "localization_key": "Item.512127.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "回旋共振",
+                    "localization_key": "Item.512127.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "旋廻共振"
+        },
+        {
+            "potential_id": 512128,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "item_title_key": "Item.512128.1",
+            "name_zh_cn": "飞红回刺",
+            "item_row_sha256": "d029eeca7173134ee5912065f157250e460ae3846ab93413aed9645ca77abfd1",
+            "potential_row_sha256": "266f0669cc7124c7ae5a43f6e4a70a06434870d8c5c583ba684eaad1366657a1",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "飞红回刺",
+                    "localization_key": "Item.512128.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "錦穿火・極",
+                    "localization_key": "Item.512128.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "飞红回刺",
+                    "localization_key": "Item.512128.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "錦穿火・極"
+        },
+        {
+            "potential_id": 512129,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512129.1",
+            "name_zh_cn": "光芒四射",
+            "item_row_sha256": "3ebe9a7138053d5b634b9002285831808ea2945f7fa3101abe6866ab9538b740",
+            "potential_row_sha256": "84f6d504eca1cb5b70f0ee69530f8924ef3981235b75b8ea6970d0716ab3d375",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "光芒四射",
+                    "localization_key": "Item.512129.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "まばゆい輝き",
+                    "localization_key": "Item.512129.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "光芒四射",
+                    "localization_key": "Item.512129.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "まばゆい輝き"
+        },
+        {
+            "potential_id": 512130,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512130.1",
+            "name_zh_cn": "先头鼓舞",
+            "item_row_sha256": "b61e339939617a60ff48db491af69743c9ac84e9b6e2b644a35d548a70ae792c",
+            "potential_row_sha256": "10b8cac4c4a27ee4017be1b5e7a81ad5312cdf948e1aec5a170ca930a969a22a",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "先头鼓舞",
+                    "localization_key": "Item.512130.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "傍らのお姉ちゃん",
+                    "localization_key": "Item.512130.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "先头鼓舞",
+                    "localization_key": "Item.512130.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "傍らのお姉ちゃん"
+        },
+        {
+            "potential_id": 512131,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "item_title_key": "Item.512131.1",
+            "name_zh_cn": "姐姐的鼓励",
+            "item_row_sha256": "d480f5b24992dcd1b2fc2e9ccaaad4a1a99764bea2a2e54be97f42b6a01539ea",
+            "potential_row_sha256": "524e5e2169186ea9f952be30a15517dd6833b0355142018553c5cc3c799b86cb",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的鼓励",
+                    "localization_key": "Item.512131.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "お姉ちゃんの鼓舞",
+                    "localization_key": "Item.512131.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的鼓励",
+                    "localization_key": "Item.512131.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "お姉ちゃんの鼓舞"
+        },
+        {
+            "potential_id": 512132,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512132.1",
+            "name_zh_cn": "姐姐的庇护",
+            "item_row_sha256": "3baff79a6c518fb3ffcfdbabc06b0ec026ce9cdd27dbdda5187efd6c55bb2dd5",
+            "potential_row_sha256": "cc62f394cb8c43ee598f9755f083b3a5744f2b77f848675424fd65471070d94f",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的庇护",
+                    "localization_key": "Item.512132.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "お姉ちゃんの加護",
+                    "localization_key": "Item.512132.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "姐姐的庇护",
+                    "localization_key": "Item.512132.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "お姉ちゃんの加護"
+        },
+        {
+            "potential_id": 512133,
+            "character_id": 121,
+            "roles": [
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512133.1",
+            "name_zh_cn": "枫林如火",
+            "item_row_sha256": "5c389fed0cbe01d192e94e57ee9473db6e5a85c8ac325d9328f253bd5b953aab",
+            "potential_row_sha256": "6bbfa9ff17568bc42cff90ead1192f535af6f1a5279dcd8cb21b92516e86cf36",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "枫林如火",
+                    "localization_key": "Item.512133.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "燃えるお姉ちゃん",
+                    "localization_key": "Item.512133.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "枫林如火",
+                    "localization_key": "Item.512133.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "燃えるお姉ちゃん"
+        },
+        {
+            "potential_id": 512141,
+            "character_id": 121,
+            "roles": [
+                "master",
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512141.1",
+            "name_zh_cn": "轮转·全开",
+            "item_row_sha256": "2a457c725e390989530a3a1edef7704867824d96a259332a5d107963a4a99c0d",
+            "potential_row_sha256": "7fee36d385d67a8d422cd280ecef6e647e4f25d566485f144d42bb5a49e37423",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转·全开",
+                    "localization_key": "Item.512141.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "爆華・上昇",
+                    "localization_key": "Item.512141.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转·全开",
+                    "localization_key": "Item.512141.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "爆華・上昇"
+        },
+        {
+            "potential_id": 512142,
+            "character_id": 121,
+            "roles": [
+                "master",
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512142.1",
+            "name_zh_cn": "轮转·平息",
+            "item_row_sha256": "e8a7abc723f1ce2b648868c24aa7fee01a7fede83ac75bda2392d35e620d3920",
+            "potential_row_sha256": "489f0849740c202688ca66068e1a838283a96497e499748c3c3cd3f488f2f7a9",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转·平息",
+                    "localization_key": "Item.512142.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "爆華・併呑",
+                    "localization_key": "Item.512142.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转·平息",
+                    "localization_key": "Item.512142.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "爆華・併呑"
+        },
+        {
+            "potential_id": 512143,
+            "character_id": 121,
+            "roles": [
+                "master",
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "item_title_key": "Item.512143.1",
+            "name_zh_cn": "轮转·续刃",
+            "item_row_sha256": "8d492b76cb71dc54483873fce1da43797933594ad5a0eac2eb92a6e9fa98564d",
+            "potential_row_sha256": "aa37bf0003d53a887e01ae451aaf0362dc22bb0cb462d6de0f959fce5069bf2d",
+            "source_languages": [
+                "ja_jp",
+                "zh_cn"
+            ],
+            "name_provenance": [
+                {
+                    "source_index": 5,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转·续刃",
+                    "localization_key": "Item.512143.1"
+                },
+                {
+                    "source_index": 6,
+                    "source_language": "ja_jp",
+                    "exact_name": "爆華・継刃",
+                    "localization_key": "Item.512143.1"
+                },
+                {
+                    "source_index": 7,
+                    "source_language": "zh_cn",
+                    "exact_name": "轮转·续刃",
+                    "localization_key": "Item.512143.1"
+                }
+            ],
+            "catalog_id_namespace": "JP_data_arcx_73c2167e966f",
+            "catalog_match_level": "exact_title_key_in_client_artifact",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "爆華・継刃"
         },
         {
             "potential_id": 512301,

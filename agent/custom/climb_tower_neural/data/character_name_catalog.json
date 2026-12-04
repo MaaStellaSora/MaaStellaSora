@@ -78,6 +78,67 @@
       "name_zh_cn": "卡娜丝"
     },
     {
+      "character_id": 121,
+      "name_zh_cn": "枫",
+      "character_row_sha256": "56d3c9bd2865b0987452e5da8a0154462f4c036dbab42365b76ed907eab396a5",
+      "name_key": "Character.121.1",
+      "character_id_namespace": "JP_artifact",
+      "name_provenance": [
+        {
+          "source_client_region": "CN",
+          "source_archive_sha256": "448fc8f086db39d21d086d46fbc699c52dd248f216c3fc5069f055f80acfb5d0",
+          "table_sha256": {
+            "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+            "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+            "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+            "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+            "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+            "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
+          },
+          "localization_fid": "44902e68a2db423f",
+          "localization_json_sha256": "c14c64d25f1fa48bf95be424eeafc2661526b1fa26e14c30b82fa955b5bb705a",
+          "source_language": "zh_cn",
+          "exact_name": "枫",
+          "localization_key": "Character.121.1"
+        },
+        {
+          "source_client_region": "JP",
+          "source_archive_sha256": "73c2167e966fc726f34172f84bfdcb615716870d965b62e7ebf3b44ddf2614e0",
+          "table_sha256": {
+            "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+            "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+            "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+            "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+            "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+            "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
+          },
+          "localization_fid": "c0a03e77eb123eb4",
+          "localization_json_sha256": "5aa4d58d1673841337608bcf17d1d45bfdbc02e90762c7304c1df26f15e9842d",
+          "source_language": "ja_jp",
+          "exact_name": "カエデ",
+          "localization_key": "Character.121.1"
+        },
+        {
+          "source_client_region": "JP",
+          "source_archive_sha256": "73c2167e966fc726f34172f84bfdcb615716870d965b62e7ebf3b44ddf2614e0",
+          "table_sha256": {
+            "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+            "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+            "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+            "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+            "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+            "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
+          },
+          "localization_fid": "44902e68a2db423f",
+          "localization_json_sha256": "c14c64d25f1fa48bf95be424eeafc2661526b1fa26e14c30b82fa955b5bb705a",
+          "source_language": "zh_cn",
+          "exact_name": "枫",
+          "localization_key": "Character.121.1"
+        }
+      ],
+      "name_ja_jp": "カエデ"
+    },
+    {
       "character_id": 123,
       "name_ja_jp": "アンズ",
       "name_zh_cn": "杏子"
@@ -292,14 +353,14 @@
   "provenance": {
     "last_catalog_update": {
       "source_client_region": "JP",
-      "source_archive_sha256": "4da896ece070bb150ded112a5b4160451f0d602fcda2e05037cd9c6ca1bc5a77",
+      "source_archive_sha256": "73c2167e966fc726f34172f84bfdcb615716870d965b62e7ebf3b44ddf2614e0",
       "table_sha256": {
-        "Character": "d3218ba6bed0e02c3a8270b12c1ae55f37ec91eebbf632b92f3e867013ecbc2a",
-        "CharPotential": "9dfcf4616d179bf99ffb778bfabc0a2a8efccdfa5f1b9e2b342cd6df7e32be6d",
-        "Potential": "338958e40beb3ede3f03a2933734f27f3db64994ea74c8aa02f5fdccbefc65c9",
-        "Item": "a78108ef8309fa2c3d28c4b073df73b34cff7789cedfd5efd2046c0492f64374",
-        "Disc": "40c68559a0b76260f87e74f99366801079ad11b831640224e3305ffcc77df7a1",
-        "SecondarySkill": "61ec7fa47f93f7f3afa561e07c72da9a336593db275dcefe8f312e9815f10c45"
+        "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
+        "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
+        "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
+        "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
+        "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
+        "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
       }
     }
   }

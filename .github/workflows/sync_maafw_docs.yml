@@ -1,0 +1,100 @@
+name: Sync MaaFramework Protocol Docs
+
+on:
+  schedule:
+    - cron: "10 0 * * *" # UTC 00:10 每天运行
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync-maafw-docs:
+    if: github.repository == 'MaaStellaSora/MaaStellaSora'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Resolve MaaFramework release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/ci/resolve_releases.py --maafw-only
+
+      - name: Download protocol docs
+        env:
+          MAAFW_TAG: ${{ steps.upstream.outputs.maafw_tag }}
+        run: |
+          mkdir -p docs/zh_cn/maafw
+          curl --fail --location --show-error --silent --retry 3 \
+            --output docs/zh_cn/maafw/3.3-ProjectInterfaceV2协议.md \
+            "https://raw.githubusercontent.com/MaaXYZ/MaaFramework/${MAAFW_TAG}/docs/zh_cn/3.3-ProjectInterfaceV2%E5%8D%8F%E8%AE%AE.md"
+          curl --fail --location --show-error --silent --retry 3 \
+            --output docs/zh_cn/maafw/3.1-任务流水线协议.md \
+            "https://raw.githubusercontent.com/MaaXYZ/MaaFramework/${MAAFW_TAG}/docs/zh_cn/3.1-%E4%BB%BB%E5%8A%A1%E6%B5%81%E6%B0%B4%E7%BA%BF%E5%8D%8F%E8%AE%AE.md"
+
+          python - "$MAAFW_TAG" <<'PY'
+          import sys
+          from pathlib import Path
+
+          tag = sys.argv[1]
+          docs = (
+              "3.3-ProjectInterfaceV2协议.md",
+              "3.1-任务流水线协议.md",
+          )
+          for name in docs:
+              path = Path("docs/zh_cn/maafw") / name
+              content = path.read_text(encoding="utf-8")
+              heading, separator, body = content.partition("\n")
+              if not separator or not heading.startswith("# "):
+                  raise SystemExit(f"Unexpected document format: {path}")
+
+              marker = f"<!-- Synced from MaaXYZ/MaaFramework@{tag} -->"
+              body = body.lstrip("\r\n")
+              if body.startswith("<!-- Synced from MaaXYZ/MaaFramework@"):
+                  _, _, body = body.partition("\n")
+                  body = body.lstrip("\r\n")
+              path.write_text(f"{heading}\n\n{marker}\n\n{body}", encoding="utf-8")
+          PY
+
+          echo "Synchronized protocol docs from MaaFramework ${MAAFW_TAG}"
+
+      - name: Check for changes
+        id: check_status
+        run: |
+          if [[ -n "$(git status --porcelain --untracked-files=all -- docs/zh_cn/maafw)" ]]; then
+            echo "Changes detected in MaaFramework protocol docs"
+            git status --short -- docs/zh_cn/maafw
+            echo "changes_detected=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No changes detected in MaaFramework protocol docs"
+            echo "changes_detected=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and Push Changes
+        if: steps.check_status.outputs.changes_detected == 'true'
+        env:
+          MAAFW_TAG: ${{ steps.upstream.outputs.maafw_tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -- \
+            docs/zh_cn/maafw/3.3-ProjectInterfaceV2协议.md \
+            docs/zh_cn/maafw/3.1-任务流水线协议.md
+          git commit -m "docs(maafw): sync protocol docs from ${MAAFW_TAG}"
+          git push
+
+      - name: No changes detected
+        if: steps.check_status.outputs.changes_detected != 'true'
+        run: echo "No changes detected in MaaFramework protocol docs"

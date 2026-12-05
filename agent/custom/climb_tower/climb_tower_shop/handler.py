@@ -254,7 +254,7 @@ class ShopHandler:
             tuple[str, int]: (item_name, item_quantity)，
                 item_name 为内部通用名，item_quantity 为数量（0 表示未识别）。
         """
-        match = re.match(r"(.*?)\s*[x×]\s*(\d+)$", item_text, re.IGNORECASE)
+        match = re.match(r"(.*?)\s*[x×]\s*(\d+)$", self.data.normalize_item_text(item_text), re.IGNORECASE)
         item_name = item_text.strip()
         item_quantity = 0
 

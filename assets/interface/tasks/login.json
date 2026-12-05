@@ -5,7 +5,47 @@
             "label": "$interface.task.登录游戏.label",
             "entry": "登录_登录",
             "description": "$interface.task.登录游戏.description",
-            "group": ["daily"]
+            "group": ["daily"],
+            "option": [
+                "登录_选择服务器"
+            ]
         }
-    ]
+    ],
+    "option": {
+        "登录_选择服务器": {
+            "type": "select",
+            "label": "$interface.task.option.登录_选择服务器.label",
+            "controller": ["安卓端"],
+            "resource": ["官服"],
+            "default_case": "官服",
+            "cases": [
+                {
+                    "name": "官服",
+                    "label": "$interface.task.option.登录_选择服务器.cases.官服.label",
+                    "pipeline_override": {
+                        "登录_启动游戏": {
+                            "action": {
+                                "param": {
+                                    "package": "com.RoamingStar.StellaSora"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "B服",
+                    "label": "$interface.task.option.登录_选择服务器.cases.B服.label",
+                    "pipeline_override": {
+                        "登录_启动游戏": {
+                            "action": {
+                                "param": {
+                                    "package": "com.RoamingStar.StellaSora.bilibili"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    }
 }

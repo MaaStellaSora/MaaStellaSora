@@ -30,7 +30,6 @@ class InstallMxuTests(unittest.TestCase):
             "license": "MIT",
             "github": "https://github.com/MaaStellaSora/MaaStellaSora",
             "version": "0.0.0",
-            "custom_title": "星塔助手",
             "mirrorchyan_rid": "SSAH",
             "mirrorchyan_multiplatform": True,
             "agent": {
@@ -149,7 +148,6 @@ class InstallMxuTests(unittest.TestCase):
 
         interface = install_mxu.validate_package(output)
         self.assertEqual(interface["version"], "v1.2.3")
-        self.assertEqual(interface["title"], "星塔助手 MXU")
         self.assertEqual(interface["icon"], "Assets/logo.ico")
         self.assertEqual(interface["license"], "LICENSE")
         self.assertEqual(
@@ -161,7 +159,6 @@ class InstallMxuTests(unittest.TestCase):
             interface["controller"][0]["attach_resource_path"],
             ["resource/windows"],
         )
-        self.assertNotIn("custom_title", interface)
         self.assertNotIn("mirrorchyan_rid", interface)
         self.assertNotIn("mirrorchyan_multiplatform", interface)
         self.assertNotIn("timeout", interface["agent"])

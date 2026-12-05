@@ -8,14 +8,12 @@
         "ko_kr": "i18n/ko_kr.json"
     },
     "name": "MaaStellaSora",
-    "label": "MaaStellaSora",
     "description": "$interface.description",
     "contact": "$interface.contact",
     "license": "MIT",
     "welcome": "首次使用！欢迎使用 MaaStellaSora",
     "github": "https://github.com/MaaStellaSora/MaaStellaSora",
     "version": "0.9.5",
-    "custom_title": "MaaStellaSora",
     "mirrorchyan_rid": "SSAH",
     "mirrorchyan_multiplatform": true,
     "agent": {

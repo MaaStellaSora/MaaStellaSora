@@ -54,10 +54,8 @@ def transform_interface(interface: dict[str, Any], version: str) -> dict[str, An
 
     transformed = json.loads(json.dumps(interface))
     transformed["version"] = version
-    transformed["title"] = "星塔助手 MXU"
     transformed["icon"] = "Assets/logo.ico"
     transformed["license"] = "LICENSE"
-    transformed.pop("custom_title", None)
     transformed.pop("mirrorchyan_rid", None)
     transformed.pop("mirrorchyan_multiplatform", None)
 
@@ -229,7 +227,6 @@ def validate_package(install_dir: Path) -> dict[str, Any]:
 
     expected_values = {
         "name": "MaaStellaSora",
-        "title": "星塔助手 MXU",
         "icon": "Assets/logo.ico",
         "license": "LICENSE",
     }
@@ -240,7 +237,6 @@ def validate_package(install_dir: Path) -> dict[str, Any]:
         raise ValueError("interface.version must be a non-empty string")
 
     for forbidden_key in (
-        "custom_title",
         "mirrorchyan_rid",
         "mirrorchyan_multiplatform",
     ):

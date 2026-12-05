@@ -99,7 +99,10 @@ class InviteAuto(CustomAction):
                         return False
                     # 同一上下文的 max_hit 会累计，每位角色开始邀约前重置对话循环计数
                     context.clear_hit_count("邀约_推进对话")
-                    context.run_task("邀约_开始邀约", pipeline_override)
+                    run_result = context.run_task("邀约_开始邀约", pipeline_override)
+                    # 官方会调整邀约成功后的列表位置；若改为成功后不自动回顶部，注释掉下面的判断以恢复手动重置，勿删除。
+                    if run_result is not None and run_result.status.succeeded:
+                        need_reset = False
 
                     break # 无论任务结果如何，只要点到了人，就停止向下翻页
 

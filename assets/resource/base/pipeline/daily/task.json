@@ -10,27 +10,20 @@
     },
     "任务_判断是否在主页": {
         "recognition": {
-            "type": "TemplateMatch",
+            "type": "And",
             "param": {
-                "template": [
-                    "menu.png"
-                ],
-                "roi": [
-                    1180,
-                    0,
-                    100,
-                    80
+                "all_of": [
+                    "通用_主页标记"
                 ]
             }
         },
-        "action": {
-            "type": "DoNothing"
-        },
         "next": [
-            "任务_与旅人互动"
+            "[JumpBack]任务_与旅人互动",
+            "任务_领取任务"
         ]
     },
     "任务_与旅人互动": {
+        "max_hit": 1,
         "action": {
             "type": "Click",
             "param": {
@@ -44,10 +37,7 @@
         },
         "repeat": 2,
         "repeat_delay": 1000,
-        "post_delay": 500,
-        "next": [
-            "任务_领取任务"
-        ]
+        "post_delay": 500
     },
     "任务_一键领取": {
         "recognition": {
@@ -70,8 +60,18 @@
         "post_wait_freezes": 100,
         "timeout": 5000,
         "next": [
-            "通用_点击空白处继续"
+            "任务_领取成功"
         ]
+    },
+    "任务_领取成功": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_点击空白处继续"
+                ]
+            }
+        }
     },
     "任务_今日事务": {
         "recognition": {
@@ -95,6 +95,7 @@
             ]
         },
         "next": [
+            "[JumpBack]通用_点击空白处继续",
             "[JumpBack]任务_一键领取",
             "[JumpBack]任务_领取额外奖励",
             "[JumpBack]通用_关闭升级界面",
@@ -123,10 +124,11 @@
             ]
         },
         "next": [
+            "[JumpBack]通用_点击空白处继续",
             "[JumpBack]任务_一键领取",
             "[JumpBack]任务_领取额外奖励",
             "[JumpBack]通用_关闭升级界面",
-            "任务_魔王养成"
+            "任务_今日事务"
         ]
     },
     "任务_领取任务": {
@@ -167,35 +169,7 @@
         "post_wait_freezes": 100,
         "timeout": 5000,
         "next": [
-            "通用_点击空白处继续"
-        ]
-    },
-    "任务_魔王养成": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    "魔王养成"
-                ]
-            }
-        },
-        "action": {
-            "type": "Click"
-        },
-        "post_wait_freezes": {
-            "time": 200,
-            "target": [
-                610,
-                115,
-                590,
-                440
-            ]
-        },
-        "next": [
-            "[JumpBack]任务_一键领取",
-            "[JumpBack]任务_领取额外奖励",
-            "[JumpBack]通用_关闭升级界面",
-            "任务_今日事务"
+            "任务_领取成功"
         ]
     }
 }

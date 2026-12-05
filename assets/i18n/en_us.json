@@ -268,6 +268,8 @@
     "interface.task.邀约.description": "Automatically completes 5 invitations<br>Names entered must be the exact names shown in-game<br>There are many options — you may need to scroll the dropdown",
     "interface.task.领取与赠送干劲.label": "Claim & Send Vigor",
     "interface.task.领取与赠送干劲.description": "Automatically goes to the Friends page and claims and sends Vigor",
+    "interface.task.option.领取任务奖励_与旅人互动.description": "When enabled, before opening the Missions page, it will try clicking twice at the Trekker's position to interact with them",
+    "interface.task.option.领取任务奖励_与旅人互动.label": "Try Interacting with the Trekker",
     "interface.task.领取任务奖励.label": "Claim Mission Rewards",
     "interface.task.领取任务奖励.description": "Automatically goes to the Missions page and claims rewards",
     "interface.task.领取基金奖励.label": "Claim Fund Rewards",

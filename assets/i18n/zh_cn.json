@@ -40,6 +40,8 @@
     "interface.task.option.悬赏试炼消耗所有干劲.label": "消耗所有干劲",
     "interface.task.option.悬赏试炼跳过难度选择.description": "系统默认是哪个难度就是哪个难度",
     "interface.task.option.悬赏试炼跳过难度选择.label": "跳过难度选择",
+    "interface.task.option.领取任务奖励_与旅人互动.description": "开启时，在进入任务界面前会先在旅人位置尝试点击两次完成与旅人互动的动作",
+    "interface.task.option.领取任务奖励_与旅人互动.label": "尝试与旅人互动",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.自定义文件.label": "自定义文件",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.默认.label": "默认",
     "interface.task.option.新版爬塔_事件选项策略文件.description": "爬塔事件的对话选项策略通过json文件配置，存放在程序的/agent/agent_config/目录下",

@@ -268,6 +268,8 @@
     "interface.task.邀约.label": "デート",
     "interface.task.领取与赠送干劲.description": "フレンド画面を開き、フレンドからやる気を受け取り、フレンドに送ります",
     "interface.task.领取与赠送干劲.label": "やる気を受け取る・贈る",
+    "interface.task.option.领取任务奖励_与旅人互动.description": "有効にすると、任務画面に入る前に巡遊者の位置を2回クリックして、交流を試みます",
+    "interface.task.option.领取任务奖励_与旅人互动.label": "巡遊者との交流を試みる",
     "interface.task.领取任务奖励.description": "任務画面を開き、任務報酬を受け取ります",
     "interface.task.领取任务奖励.label": "任務報酬を受け取る",
     "interface.task.领取基金奖励.description": "基金画面を開き、基金報酬を受け取ります",

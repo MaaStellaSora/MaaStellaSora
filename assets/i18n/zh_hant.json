@@ -268,6 +268,8 @@
     "interface.task.邀约.label": "邀約",
     "interface.task.领取与赠送干劲.description": "自動前往好友頁面，並且領取與贈送好友幹勁",
     "interface.task.领取与赠送干劲.label": "領取與贈送幹勁",
+    "interface.task.option.领取任务奖励_与旅人互动.description": "開啟時，在進入任務頁面前會先在旅人位置嘗試點擊兩次，以完成與旅人的互動動作",
+    "interface.task.option.领取任务奖励_与旅人互动.label": "嘗試與旅人互動",
     "interface.task.领取任务奖励.description": "自動前往任務頁面，並且領取任務獎勵",
     "interface.task.领取任务奖励.label": "領取任務獎勵",
     "interface.task.领取基金奖励.description": "自動開啟基金頁面，並且領取基金獎勵",

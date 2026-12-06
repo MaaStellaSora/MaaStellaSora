@@ -75,6 +75,7 @@ class ShopInteractor(Interactor):
 
     def check_shop_type(self) -> str:
         """检查商店类型。中途商店为 regular，最终商店为 final，识别失败返回空字符串。"""
+        # TODO: 后续应该检查并放大roi，防止游戏ui更改导致需要修改
         if self._recognize("星塔_节点_商店_离开商店_agent"):
             return "regular"
 
@@ -95,6 +96,7 @@ class ShopInteractor(Interactor):
 
     def get_refresh_cost(self) -> int:
         """识别当前刷新费用。"""
+        # TODO: 后续应该做到先定位强化按钮位置，再去调整roi识别刷新费用，防止游戏ui更改导致需要修改
         node = "星塔_通用_识别刷新花费_agent"
         ocr_results = self._recognize(node)
         try:

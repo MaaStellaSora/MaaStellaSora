@@ -1,0 +1,35 @@
+    "星塔_神经网络_事件_检查补点": {
+        "description": "仍在原事件菜单时等待三秒，再用新截图优先验收转场。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 3000,
+        "rate_limit": 100,
+        "next": [
+            "星塔_神经网络_事件_结束等待",
+            "星塔_神经网络_事件_补点",
+            "星塔_神经网络_事件_继续等待"
+        ]
+    },
+    "星塔_神经网络_事件_补点": {
+        "description": "三秒复核后仍是同一事件和选项，才用新框补点一次。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "next": [
+            "星塔_神经网络_事件_继续等待"
+        ]
+    },

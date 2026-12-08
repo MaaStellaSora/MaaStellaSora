@@ -121,6 +121,10 @@
                         "param": {
                             "custom_action": "stella_note_event_click"
                         }
+                "星塔_节点_对话选择_定位选项位置_agent": {
+                    "attach": {
+                        "row_center_y": 412,
+                        "row_stride": 110
                     }
                 },
                 "星塔_节点_选择潜能_agent": {

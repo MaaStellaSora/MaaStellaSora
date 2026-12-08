@@ -17,7 +17,6 @@ import uuid
 from .critic.rules import MAX_POTENTIAL_LEVEL, shared_enhancement_bonus
 from .language import catalog_name_field, catalog_name_fields
 
-from .event_mapping import has_potential_reward
 from .sampling_evidence import ObservedInventory, ReadEvidence, observation_signature, raw_ocr, recognition_roi
 from .name_matching import NameMatch, clean_name, identity_key, match_name
 from .research_data import compact_preset, compact_record
@@ -1007,15 +1006,8 @@ class SamplingCollector:
             for index, choice in enumerate(menu["choices"])]
         observed = dict(question=question, choices=observed_choices)
         signature = json.dumps(observed, sort_keys=True, ensure_ascii=False)
-        repeated = (self.event and self.event["signature"] == signature
-                    and not self.event["clicked"] and not self.event.get("reward_boundary_seen"))
-        if not repeated:
             if self.reward:
                 self.reward["closed"] = True
-            self.event = dict(event_id=uuid.uuid4().hex, signature=signature, clicked=False, **menu)
-            self.emit("event_menu_observed", event_id=self.event["event_id"], **observed)
-        else:
-            self.event.update(menu)
 
     def event_choice(self, result, attach):
         if not self.run_confirmed or self.event is None or result.box is None:
@@ -1046,11 +1038,12 @@ class SamplingCollector:
 
     def event_clicked(self, evidence):
         if not self.run_confirmed or self.event is None or self.event["clicked"]:
+        if observation.get("reobserved") or self.rewards.observe_event_menu(observation):
+            event_type = "event_menu_reobserved" if observation.get("reobserved") else "event_menu_observed"
+            self.emit(event_type, **{key: value for key, value in observation.items()
+                                     if key not in {"repeated", "reobserved"}})
             return
         self.event["clicked"] = True
         self.event["click_record_id"] = self.emit("event_choice_click_observed", event_id=self.event["event_id"],
                   event_choice_record_id=self.event.get("choice_record_id"),
                   evidence=evidence, server_confirmed=False)
-        selection = self.event.get("selection")
-        self.event["potential_reward_pending"] = bool(selection and not self.event.get("reward_boundary_seen")
-            and has_potential_reward(selection["displayed_consequence"]))

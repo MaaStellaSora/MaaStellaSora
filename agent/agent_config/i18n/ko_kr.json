@@ -206,7 +206,6 @@
     "agent.custom.action.climb_tower_neural.shop_enhance_failed": "[신경망] 잠재력 강화에 실패하여 중지했습니다.",
     "agent.custom.action.climb_tower_neural.shop_purchase_failed": "[신경망] 상품 구매에 실패하여 중지했습니다.",
     "agent.custom.action.climb_tower_neural.event_observation_incomplete": "[신경망] 이벤트 정보를 모두 읽지 못해 중지했습니다.",
-    "agent.custom.action.climb_tower_neural.quiz_answer_unmatched": "[신경망] 일치하는 정답 선택지를 찾지 못해 중지했습니다.",
     "agent.custom.action.climb_tower_neural.event_mapping_unavailable": "[신경망] 이벤트에 맞는 규칙을 찾지 못해 중지했습니다.",
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[신경망] 이벤트 상태를 확인하지 못해 중지했습니다.",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[신경망] 잠재력 「{name}」을(를) 가져오지 못해 중지했습니다.",

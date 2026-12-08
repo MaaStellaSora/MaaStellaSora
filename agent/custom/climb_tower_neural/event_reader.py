@@ -43,6 +43,12 @@ def _observation(result, node, box, replacements):
                 raw=[dict(text=item.text, box=list(item.box), score=item.score) for item in raw])
 
 
+def _centered_rows(anchors, center, stride):
+    rows = sorted(anchor.box[1] + anchor.box[3] / 2 for anchor in anchors)
+    top = center - stride * (len(rows) - 1) / 2
+    # Different menu sizes can be half a row apart. A known truncated layout
+    # must not be sent to the matcher as an apparently shorter visible menu.
+    return all(abs(y - (top + index * stride)) < stride / 4 for index, y in enumerate(rows))
 class _ReadingContext:
     """Collect the original reader's OCR calls without reading a menu twice."""
     def __init__(self, context):
@@ -58,7 +64,8 @@ class _ReadingContext:
         result = self.context.run_recognition(node, image, *args, **kwargs)
         if node == LOCATION_NODE and result and result.hit:
             anchors = [item for item in result.filtered_results if isinstance(item, BoxAndScoreResult)]
-            return SimpleNamespace(hit=bool(anchors), filtered_results=anchors)
+            complete = not self.layout or _centered_rows(anchors, self.layout["row_center_y"], self.layout["row_stride"])
+            return SimpleNamespace(hit=bool(anchors) and complete, filtered_results=anchors)
         if node == QUESTION_NODE:
             self.observations[node] = _observation(result, node, None, [])
         if node in (CHOICE_NODE, CONSEQUENCE_NODE):

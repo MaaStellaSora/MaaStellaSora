@@ -206,7 +206,6 @@
     "agent.custom.action.climb_tower_neural.shop_enhance_failed": "[神经网络] 潜能强化失败，已停止。",
     "agent.custom.action.climb_tower_neural.shop_purchase_failed": "[神经网络] 商品购买失败，已停止。",
     "agent.custom.action.climb_tower_neural.event_observation_incomplete": "[神经网络] 事件信息未读全，已停止。",
-    "agent.custom.action.climb_tower_neural.quiz_answer_unmatched": "[神经网络] 未匹配到答题选项，已停止。",
     "agent.custom.action.climb_tower_neural.event_mapping_unavailable": "[神经网络] 事件未匹配到规则，已停止。",
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[神经网络] 事件状态未确认，已停止。",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[神经网络] 未能拿走潜能「{name}」，已停止。",

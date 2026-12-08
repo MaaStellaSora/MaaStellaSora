@@ -66,6 +66,15 @@ class RunSession:
         if current.get("complete") and current.get("source") == "floor_hud" and current.get("floor") is not None:
             self.last_confirmed_floor = current
         return current
+    def observe_event_menu(self, page_key, choices, menu_identity=None):
+            identity = ((menu_identity[0], frozenset(menu_identity[1])) if menu_identity else None)
+            same_occurrence = bool(current and not current["clicked"] and (
+                current["signature"] == signature if identity is None else current["identity"] == identity))
+            repeated = same_occurrence and current["signature"] == signature
+            if not same_occurrence:
+            current.update(question=question, choices=menu, signature=signature, identity=identity)
+            return dict(event_id=current["event_id"], repeated=repeated, reobserved=same_occurrence and not repeated,
+                        question=question, choices=observed)
     def observe_shelf(self, items: list[Item], *, shop_visit_id, params=ShopParams, refreshed=False):
         """Publish one actual shelf; scans never manufacture a generation."""
         with self.lock:

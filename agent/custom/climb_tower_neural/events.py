@@ -5,8 +5,9 @@ from maa.custom_recognition import CustomRecognition
 from .interactor import Interactor
 from .ui_flow import read_until
 
-from .event_mapping import note_descriptor, quiz_correct_option, quiz_event_id
-from .event_reader import EventRecognition
+from .event_mapping import match_event
+from .event_reader import EVENT_MENU_NODE, read_menu_text
+from .event_rules import QUIZZES, quiz_correct_option
 from .language import normalize_language
 
 
@@ -27,9 +28,6 @@ def _read_event_coins(context, image, *, on_wallet=None):
     return amount if amount >= 0 else None
 
 
-def event_page_key(question, choices):
-    return question, tuple((choice.text, choice.consequence, getattr(choice, "available", None))
-                           for choice in choices)
 
 
 @dataclass
@@ -41,14 +39,27 @@ class EventMenuRead:
     missing: list = field(default_factory=list)
     attempts: int = 0
     menu: object = None
-    quiz_id: int | None = None
-    answer: object = None
+    @property
+    def quiz_id(self):
+        if self.menu is not None and self.menu.event_id in QUIZZES:
+            return self.menu.event_id
+        return None
+
+    @property
+    def page_key(self):
+        """Ordered menu text, independent of the current click boxes."""
+        return self.question, tuple((choice.text, choice.consequence)
+                                    for choice in self.choices)
 
     @property
     def required_missing(self):
         # A matched quiz answer does not depend on the wallet.
         return [name for name in self.missing if self.quiz_id is None or name != "coin"]
 
+    @property
+    def note_payment_visible(self):
+        return self.menu is not None and any((row.get("note_effect") or {}).get("operation") == "spend"
+            for row in self.menu.visible_options)
 
 def _read_event_menu(recognizer, context, argv, runtime):
     node = context.get_node_data(argv.node_name) or {}
@@ -63,25 +74,12 @@ def _read_event_menu(recognizer, context, argv, runtime):
         choices = recognizer._get_choice_texts(context, image, lang)
         with runtime.collector.capture("event_wallet"):
             coins = _read_event_coins(context, image, on_wallet=runtime.observe_wallet)
-        missing = ([] if question else ["question"]) + ([] if choices else ["choices"])
+        matched = match_event(choices, question=question, language=lang)
+        missing = [] if matched else ["event_mapping" if choices else "choices"]
         if coins is None:
             missing.append("coin")
-        for field, label in (("text", "choice_text"), ("consequence", "choice_consequence")):
-            if any(not getattr(choice, field) or (
-                    field in getattr(choice, "observations", {})
-                    and not choice.observations[field].get("complete")) for choice in choices):
-                missing.append(label)
         latest = EventMenuRead(image, question, choices, coins, missing, latest.attempts + 1,
-                               quiz_id=quiz_event_id(choices))
-        if latest.required_missing:
-            return None
-        latest.menu = runtime.event_policy.menu(choices)
-        if latest.quiz_id is not None:
-            latest.answer = EventRecognition.match_from_menu(recognizer, context, argv, question, choices)
-            if latest.answer.box is None:
-                latest.missing.append("official_answer_rule")
-        elif latest.menu.event_id is None:
-            latest.missing.append("event_mapping")
+                               menu=runtime.event_policy.menu(choices, matched) if matched else None)
         return latest if not latest.required_missing else None
 
     read_until(context, observe, initial_image=argv.image)
@@ -111,6 +109,11 @@ def _stop_event(context, runtime, reason, missing, **observed):
 
 
 def analyze_model_event(recognizer, context, argv, runtime, *, reading=None):
+def stop_on_incomplete_menu(context, runtime, reading):
+    runtime.session.cache_event_decision(None)
+    missing = reading.required_missing
+    reason = "event_mapping_unavailable" if "event_mapping" in missing else "event_observation_incomplete"
+    return _stop_event(context, runtime, reason, missing, ocr_attempts=reading.attempts, question=reading.question)
     tracker = runtime.require_tracker()
     reading = reading if reading is not None else _read_event_menu(recognizer, context, argv, runtime)
     if context.tasker.stopping:
@@ -153,29 +156,18 @@ def analyze_model_event(recognizer, context, argv, runtime, *, reading=None):
         return _finish_event_result(result, tracker, question, choices, missing, attempts, coins)
 
 
-def _select_quiz_answer(recognizer, context, argv, runtime, tracker, menu, question, choices, quiz_id,
-                        answer=None):
-    result = answer if answer is not None else EventRecognition.match_from_menu(
-        recognizer, context, argv, question, choices)
-    if result.box is None:
-        return _stop_event(context, runtime, "quiz_answer_unmatched", ["official_answer_rule"],
-                           question=question)
-    index = next(i for i, choice in enumerate(choices) if list(choice.box) == list(result.box))
-    choice = choices[index]
-    context.override_pipeline({argv.node_name: {"attach": {
-        "last_question": question, "last_choice": choice.text, "last_consequence": choice.consequence}}})
+def _select_quiz_answer(context, runtime, tracker, reading, preview):
+    menu, question, choices, quiz_id = reading.menu, reading.question, reading.choices, reading.quiz_id
     oid = quiz_correct_option(quiz_id)
-    menu.event_id = quiz_id
-    menu.option_indices[index] = oid
-    menu.visible_options[index].update(model_option_id=oid, reason="official_answer_rule",
-                                       note_effect=note_descriptor(oid))
-    tracker.event_selected(quiz_id, oid)
-    detail = dict(result.detail)
-    detail.update(menu.mapping(tracker.model, runtime.event_policy.event_policy_id,
-        decision_method="official_answer_rule", selected_ui_index=index))
-    detail.update(model_decision_recorded=False, selection_basis="official_answer_rule",
-                  quiz_event_id=quiz_id, note_effect=note_descriptor(oid))
-    return CustomRecognition.AnalyzeResult(box=result.box, detail=detail)
+    index = next(i for i, option in menu.option_indices.items() if option == oid)
+    choice = choices[index]
+    _publish_choice(context, question, choice)
+    menu.visible_options[index]["reason"] = "official_answer_rule"
+    route = preview.route.selected_event(quiz_id, oid)
+    detail = menu.mapping(tracker.model, runtime.event_policy.event_policy_id,
+        decision_method="official_answer_rule", selected_ui_index=index)
+    detail.update(model_decision_recorded=False, selection_basis="official_answer_rule", quiz_event_id=quiz_id)
+    return EventEvaluation(CustomRecognition.AnalyzeResult(box=choice.box, detail=detail), (route, preview.forecast))
 
 
 def _evaluate_model_menu(recognizer, context, argv, runtime, tracker, menu, question, choices, quiz_id,

@@ -206,7 +206,6 @@
     "agent.custom.action.climb_tower_neural.shop_enhance_failed": "[Neural Network] Potential enhancement failed. Stopped.",
     "agent.custom.action.climb_tower_neural.shop_purchase_failed": "[Neural Network] Purchase failed. Stopped.",
     "agent.custom.action.climb_tower_neural.event_observation_incomplete": "[Neural Network] Event information is incomplete. Stopped.",
-    "agent.custom.action.climb_tower_neural.quiz_answer_unmatched": "[Neural Network] No matching answer option was found. Stopped.",
     "agent.custom.action.climb_tower_neural.event_mapping_unavailable": "[Neural Network] No matching event rule was found. Stopped.",
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[Neural Network] Event state could not be confirmed. Stopped.",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[Neural Network] Could not collect potential \"{name}\". Stopped.",

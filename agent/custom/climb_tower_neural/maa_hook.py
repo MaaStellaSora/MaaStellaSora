@@ -40,7 +40,6 @@ _STOP_MESSAGES = {
     "shop_action_unconfirmed": "$agent.custom.action.climb_tower_neural.shop_action_failed",
     "event_transition_unconfirmed": "$agent.custom.action.climb_tower_neural.event_transition_failed",
     "event_observation_incomplete": "$agent.custom.action.climb_tower_neural.event_observation_incomplete",
-    "quiz_answer_unmatched": "$agent.custom.action.climb_tower_neural.quiz_answer_unmatched",
     "event_mapping_unavailable": "$agent.custom.action.climb_tower_neural.event_mapping_unavailable",
     "event_model_inputs_unconfirmed": "$agent.custom.action.climb_tower_neural.event_state_unconfirmed",
 }

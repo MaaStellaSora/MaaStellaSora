@@ -1,6 +1,7 @@
 """Compile ID-based deployment targets using this package's local catalog."""
 from collections import Counter, defaultdict
 from copy import deepcopy
+from functools import lru_cache
 import json
 from pathlib import Path
 
@@ -17,20 +18,32 @@ def read(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
-def catalog_rows(catalog):
-    if "potentials" in catalog:
-        return catalog["potentials"]
-    rows = {}
-    for aliases in catalog["by_normalized_name"].values():
-        for row in aliases:
-            key = (row["potential_id"], tuple(row["roles"]))
-            rows.setdefault(key, {}).update({k: v for k, v in row.items() if v is not None})
-    return list(rows.values())
+@lru_cache(maxsize=1)
+def _character_names():
+    return read(data_path("character_name_catalog.json"))["characters"]
+
+
 def character_id_from_name(name, language, characters=()):
     """Resolve a header independently of whether its potential catalogue exists."""
     field, key = catalog_name_field(language), clean_name(name)
     return next((row["character_id"] for row in (*characters, *_character_names())
         if row.get(field) and clean_name(row[field]) == key), None)
+
+
+def character_potentials(catalog, character_id, role):
+    role_type = "master" if role == 1 else "assist"
+    return [row for row in catalog["potentials"]
+            if row["character_id"] == character_id and role_type in row["roles"]]
+
+
+def _catalog_rarity(row):
+    if row["item_stype"] == 42:
+        return "core"
+    return "rare" if row["item_rarity"] == 1 else "common"
+
+
+def complete_character_catalogue(rows):
+    return Counter(map(_catalog_rarity, rows)) == {"core": 4, "rare": 3, "common": 9}
 
 
 def bag_member_character_id(member, language, catalog):
@@ -46,8 +59,8 @@ def bag_member_character_id(member, language, catalog):
         return character_id
     role_type = "master" if member["role"] == 1 else "assist"
     aliases = defaultdict(list)
-    for row in catalog_rows(catalog):
-        kind = "core" if row["item_stype"] == 42 else "rare" if row["item_rarity"] == 1 else "common"
+    for row in catalog["potentials"]:
+        kind = _catalog_rarity(row)
         if role_type in row["roles"] and kind in {"core", "rare"} and row.get(name_field):
             aliases[clean_name(row[name_field])].append(dict(row, role=member["role"], rarity_class=kind))
     votes = defaultdict(set)
@@ -79,15 +92,11 @@ def compile_bag_preset(party, language, catalog):
     name_field = catalog_name_field(language)
     catalog_fields = (*catalog_name_fields(), "catalog_id_namespace",
                       "region_validation_status", "cn_server_id_equivalence_verified")
-    rows = catalog_rows(catalog)
-
-    def rarity(row):
-        return "core" if row["item_stype"] == 42 else "rare" if row["item_rarity"] == 1 else "common"
 
     def resolve(name, available, kind):
         aliases = defaultdict(list)
         for row in available:
-            if rarity(row) == kind and row.get(name_field):
+            if _catalog_rarity(row) == kind and row.get(name_field):
                 aliases[clean_name(row[name_field])].append(dict(row, role=1, rarity_class=kind))
         result = match_name(name, aliases, rarity=kind, party_bound=True)
         matches = result.items or catalogue_title_matches(
@@ -107,7 +116,6 @@ def compile_bag_preset(party, language, catalog):
         raise ValueError("背包需要按主控、辅助、辅助确认三个角色。")
     for member in sorted(party, key=lambda row: row["role"]):
         role, cards = member["role"], member["cards"]
-        role_type = "master" if role == 1 else "assist"
         if Counter(card["rarity_class"] for card in cards) != {"core": 4, "rare": 3, "common": 9}:
             raise ValueError(f"角色{role}背包未确认完整4/3/9潜能布局。")
         for card in cards:
@@ -116,10 +124,9 @@ def compile_bag_preset(party, language, catalog):
                 raise ValueError(f"角色{role}潜能等级未完整读取。")
         if member["obtained_count"] != sum(card["level"] > 0 for card in cards):
             raise ValueError(f"角色{role}已获得数量与可见等级行不一致。")
-        available = [row for row in rows if role_type in row["roles"]]
         character_id = bag_member_character_id(member, language, catalog)
-        known = [row for row in available if row["character_id"] == character_id]
-        catalogue_complete = Counter(rarity(row) for row in known) == {"core": 4, "rare": 3, "common": 9}
+        known = character_potentials(catalog, character_id, role)
+        catalogue_complete = complete_character_catalogue(known)
         if not catalogue_complete:
             headers = raw_names(member.get("raw", {}).get("header_readings", member.get("raw", {}).get("name_readings", [])))
             header_confirmed = any(clean_name(row["text"]) == clean_name(member["name"])
@@ -158,7 +165,7 @@ def compile_bag_preset(party, language, catalog):
             for row in sorted(known, key=lambda row: row["potential_id"]):
                 observed = named.get(row["potential_id"])
                 item = dict(potential_id=row["potential_id"], character_id=character_id, role=role,
-                    rarity_class=rarity(row), target_level=observed["target_level"] if observed else 0,
+                    rarity_class=_catalog_rarity(row), target_level=observed["target_level"] if observed else 0,
                     **{key: row[key] for key in catalog_fields if key in row})
                 (targets if item["rarity_class"] != "core" or item["target_level"] else recognition).append(item)
         else:
@@ -180,7 +187,7 @@ def compile_bag_preset(party, language, catalog):
         original.append(deepcopy({key: member[key] for key in ("role", "name", "obtained_count", "cards", "raw") if key in member}))
     pools, identities, order_evidence = pool_contract(members, language)
     totals = [sum(pools[i])+sum(pools[i+1]) for i in (0, 2, 4)]
-    return dict(name="游戏当前背包目标", deployment_only=True, language=language,
+    return dict(name="游戏当前背包目标", language=language,
         pools=pools, pool_identity_order=identities, pool_order_evidence=order_evidence,
         party=members, recognition_catalog=recognition, initial_inventory=inventory,
         bag_party=original, ordinary_total=sum(totals), role_ordinary_totals=totals,

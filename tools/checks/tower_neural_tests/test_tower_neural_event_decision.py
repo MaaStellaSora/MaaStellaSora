@@ -12,39 +12,45 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from maa.custom_recognition import CustomRecognition
-from custom.climb_tower_neural import agent_callbacks, events
-from custom.climb_tower_neural.event_policy import EventMenu, EventPolicy
-from custom.climb_tower_neural.interactor import FrameObservation
+from custom.climb_tower_neural import event_callbacks, events
+from custom.climb_tower_neural.event_mapping import TEXT, match_event
+from custom.climb_tower_neural.event_policy import EventPolicy
+from custom.climb_tower_neural.event_reader import EVENT_MENU_NODE, _centered_rows
 from custom.climb_tower_neural.joint.runtime import JointRuntime
+from custom.climb_tower_neural.scoring import ActionScore, Decision
 from custom.climb_tower_neural.value_model import sim
 from test_tower_neural_wallet_state import tracker_at_quiz
 
 
 def event_fixture():
     tracker = tracker_at_quiz()
-    tracker.model.versions = {"policy_mode": "potential_only"}
+    session = tracker.session
+    session.begin_run()
     tracker.model.concerto_weight = 1.0
 
     def decide(state, actions, preset, **inputs):
-        values = [dict(action=sim.action_key(action), action_record=sim.to_jsonable(action),
-                       predicted_value=float(len(actions) - index),
-                       expected_total=float(6 + len(actions) - index))
-                  for index, action in enumerate(actions)]
-        return dict(action_record=values[0]["action_record"], values=values,
-                    expected_total=values[0]["expected_total"], ordinary_score=0)
+        values = tuple(ActionScore(action, score, score, 6 + score, score)
+                       for action, score in zip(actions, map(float, range(len(actions), 0, -1))))
+        return Decision(values[0], 0, values, tie_break="last_ui_index")
 
     # Keep the real tracker, route transaction, policy and public decision path;
     # only the neural estimates and Maa frame/click boundary are supplied.
     tracker.model.decide = Mock(side_effect=decide)
+    node = dict(attach={})
+
+    def update_node(override):
+        node["attach"].update(override[EVENT_MENU_NODE]["attach"])
+
     context = SimpleNamespace(tasker=SimpleNamespace(stopping=False),
-        override_pipeline=Mock(), run_action=Mock(return_value=SimpleNamespace(success=True)))
-    runtime = SimpleNamespace(tracker=tracker, require_tracker=lambda: tracker,
+        get_node_data=lambda name: node, override_pipeline=Mock(side_effect=update_node),
+        run_action=Mock(return_value=SimpleNamespace(success=True)))
+    runtime = SimpleNamespace(tracker=tracker, require_tracker=lambda: tracker, session=session,
         event_policy=EventPolicy(), stop_model=Mock(),
+        observe_wallet=Mock(),
+        requested=lambda ctx: True, ui_logs=SimpleNamespace(scope=nullcontext),
         decision_context=lambda kind, payload: deepcopy(dict(payload, kind=kind)),
-        collector=SimpleNamespace(context=lambda value: value, event_clicked=Mock()),
-        notes=SimpleNamespace(prepare_event_inventory=Mock(return_value=(True, False)),
-                              confirm_event_choice=Mock()))
+        collector=SimpleNamespace(reads=SimpleNamespace(context=lambda value: value, capture=lambda label: nullcontext()),
+                                  event_clicked=Mock(), event_menu=Mock(), event_choice=Mock(return_value="event-choice-record")),
         notes=SimpleNamespace(input_status=lambda: dict(complete=True, reason=None, revision=1),
                               inventory_counts=lambda: None,
                               confirm_event_choice=Mock()),
@@ -54,18 +60,20 @@ def event_fixture():
     return tracker, runtime, context, argv
 
 
-def menu_read(*, coins=480, quiz=False):
-    choices = [SimpleNamespace(text=f"option-{index}", consequence=f"effect-{index}",
-        available=True, box=[10, 100 + index * 60, 200, 40], observations={})
-        for index in range(3)]
-    options = [dict(ui_index=index, model_option_id=10101 + index, available=True,
-                    evaluation_status="not_evaluated", reason="model_value_not_recorded")
-               for index in range(3)]
-    menu = EventMenu(None if quiz else 101, {} if quiz else {i: 10101 + i for i in range(3)}, options)
-    answer = CustomRecognition.AnalyzeResult(box=choices[1].box, detail={"official_rule": True}) if quiz else None
-    return events.EventMenuRead(question="same visible question", choices=choices,
-        coins=coins, attempts=1, missing=["coin"] if coins is None else [],
-        menu=menu, quiz_id=116 if quiz else None, answer=answer)
+def menu_choices(pairs):
+    return [SimpleNamespace(text=text, consequence=effect, box=[10, 100 + index * 60, 200, 40], observations={})
+            for index, (text, effect) in enumerate(pairs)]
+
+
+def menu_read(*, coins=480, event=101):
+    catalogue = TEXT["cn"]
+    question = catalogue["questions"][str(event)][0]
+    options = (11601, 11603, 11604) if event == 116 else tuple(event * 100 + i for i in (1, 2, 3))
+    rows = [catalogue["options"][str(oid)] for oid in options]
+    choices = menu_choices((row["labels"][0], re.sub(r"<sprite[^>]*>|！$", "", row["consequence"])) for row in rows)
+    matched = match_event(choices, question=question, language="cn")
+    return events.EventMenuRead(question=question, choices=choices, coins=coins, attempts=1,
+        missing=["coin"] if coins is None else [], menu=EventPolicy().menu(choices, matched))
 
 
 def analyze_event(runtime, context, argv, reading):

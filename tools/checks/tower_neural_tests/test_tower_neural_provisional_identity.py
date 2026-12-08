@@ -1,12 +1,17 @@
-"""Evidence that corrects provisional bag identities."""
+"""Resolve bag and reward titles, including inferred identities."""
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agent"))
-from custom.climb_tower_neural import potential
+from custom.climb_tower_neural import bag_preset_reader, bag_preset_scan
+from custom.climb_tower_neural.bag_preset_card import BagCard
+from custom.climb_tower_neural.observation import PotentialObservationIncomplete
+from custom.climb_tower_neural.potential_catalogue import PotentialNameIndex
+from custom.climb_tower_neural.potential_identity import bind_offer_cards, resolve_card_bindings
+from tower_preset_fixture import deployment_preset
 
 
 def card(name, target, old=0):
@@ -113,17 +118,17 @@ class ProvisionalIdentityTests(unittest.TestCase):
             item.pop("potential_id")
         member["targets"][3]["target_level"] = 2
         member["targets"][5]["target_level"] = 0
-        state = ObservationTracker(dict(name="holding-correction", party=base.preset_data["party"]),
+        state = ObservationTracker(deployment_preset(name="holding-correction", party=base.preset_data["party"]),
                                    Mock(), base.model)
         state.observe_route("CORE", 480)
-        state.state = replace(state.state, phase="ADVANCE")
+        state._route = replace(state.route, state=replace(state.state, phase="ADVANCE"))
 
         def open_cards(readings, source):
             for index, reading in enumerate(readings):
                 reading.index, reading.new_level = index, 2 if reading.old_level == 0 else 3
-            resolved = potential._resolve_potential_items(Mock(), state, readings, 0, single_role=True)
+            bindings = resolve_card_bindings(Mock(), state, readings, 0, single_role=True)
             state.open_page(SimpleNamespace(params=SimpleNamespace(potential_source=source),
-                current_coin=480, potentials=readings, resolved_items=resolved,
+                current_coin=480, potentials=readings, resolved_items=tuple(b.item for b in bindings),
                 core_potential=False, level_upped=False, refresh_count=0))
             return readings[0]
 

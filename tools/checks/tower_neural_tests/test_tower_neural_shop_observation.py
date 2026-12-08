@@ -1,5 +1,7 @@
 """Keep real shelf state and refresh outcomes independent of their records."""
 from dataclasses import replace
+import json
+import jsonc
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -11,14 +13,18 @@ from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
+from tower_model_fixtures import initial_843
 from custom.climb_tower_neural.critic.environment import sim
 from custom.climb_tower_neural.interactor import Interactor, WALLET_NODE
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
-from custom.climb_tower_neural.potential_adapter import prepare_actions
+from custom.climb_tower_neural.joint.adapter import prepare_shop
+from custom.climb_tower_neural.sampling_data import SamplingCollector
 from custom.climb_tower_neural.session import RunSession
-from custom.climb_tower_neural.shop import run_model_shop
-from custom.climb_tower_neural.shop_ui.context import Item, ShopContext
+from test_tower_neural_shop_state import tracker_from
+from custom.climb_tower_neural.shop import ShopFlow, ShopTerminalDeparture
+from custom.climb_tower_neural.shop_ui.context import ShopContext
 from custom.climb_tower_neural.tower_sampling_collector import ObservedShopHandler
+from custom.climb_tower_neural.value_model import ValueModel
 
 
 class TowerNeuralShopObservationTests(unittest.TestCase):
@@ -29,39 +35,84 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         ui.is_main_page = Mock(return_value=True)
         ui.check_shop_type = Mock(return_value="regular")
         ui.get_enhancement_cost = Mock(side_effect=[-1, -1, 260, -1, -1])
-        ui.back_to_main_page = ui.update_image = Mock()
+        ui.update_image = Mock()
         debits = iter((0, 60, 260))
 
         def enhance():
             ui.last_enhance_pipeline_succeeded = True
-            collector.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
             collector.rewards.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
             ui.coins["before"] -= next(debits)
             return True
 
         ui.enhance = enhance
-        runtime.decision_context.side_effect = lambda kind, payload: dict(payload, kind=kind)
-        runtime.model.prepare_actions.side_effect = prepare_actions
-        tracker = runtime.require_tracker.return_value
-        tracker.state = replace(sim.initial_843(), H=((1, 1, 6, 1, 1),))
+        runtime = Mock(collector=collector, session=collector.session)
+        runtime.prepare_shop_menu.side_effect = lambda state, candidates, shelf, **quotes: prepare_shop(
+            state, candidates, shelf, {}, **quotes)
+        tracker = tracker_from(replace(initial_843(), H=((1, 1, 6, 1, 1),)))
+        runtime.require_tracker.return_value = tracker
+        tracker.holdings = SimpleNamespace(pools=SimpleNamespace(available=True))
+        tracker.observe_route = Mock()
         prices = []
 
-        def choose(actions, **kwargs):
-            enhance = next(action for action in actions if action.kind == "ENHANCE")
+        def choose(*, shop_menu):
+            enhance = next(action for action in shop_menu.actions if action.kind == "ENHANCE")
             prices.append(enhance.price)
             return enhance if len(prices) <= 3 else sim.Action("LEAVE")
 
-        tracker.choose.side_effect = choose
+        tracker.choose = choose
         entry = Mock()
         entry._init_data.return_value = handler.data
-        with patch("custom.climb_tower_neural.shop.ModelShopInteractor", return_value=ui), \
+        with patch.object(runtime.note_decisions, "prepare_decision_inventory", return_value=(True, False)), \
+             patch("custom.climb_tower_neural.shop.ModelShopInteractor", return_value=ui), \
              patch("custom.climb_tower_neural.shop.ObservedShopHandler", return_value=handler):
             for _ in range(2):
-                self.assertTrue(run_model_shop(entry, ui.context, Mock(), runtime))
+                flow = ShopFlow(entry, ui.context, Mock(), runtime)
+                self.assertTrue(flow.read_main())
+                self.assertTrue(flow.initialize_shelf())
+                for stage in range(5):
+                    self.assertTrue(flow.prepare_decision())
+                    self.assertTrue(flow.choose())
+                    if flow.decision.action.kind == "LEAVE":
+                        flow.confirm_leave()
+                        break
+                    self.assertTrue(flow.enhance())
+                self.assertTrue(flow.departed)
         self.assertEqual(prices, [0, 60, 260, 340, 60])
         results = [call.kwargs for call in collector.emit.call_args_list if call.args == ("enhancement_result",)]
         self.assertEqual([(r.get("estimated_enhancement_cost"), r["purchase_debit"], r["debit_confirmed"])
                           for r in results], [(0, 0, None), (60, 60, None), (None, 260, True)])
+        # Parent routing reads the published outcome after the shop subtask ends.
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for terminal in (False, True):
+            runtime.shop_terminal_departure = terminal
+            self.assertEqual(ShopTerminalDeparture(runtime).analyze(context, None) is not None, terminal)
+        pipeline = ROOT / "assets/resource/base/pipeline/climb_tower"
+        nodes = json.loads((pipeline / "climb_tower_neural_shop.json").read_text(encoding="utf-8"))
+        native = jsonc.loads((pipeline / "climb_tower_agent.json").read_text(encoding="utf-8"))
+        self.assertEqual(nodes["星塔_神经网络_商店_离塔后续"]["next"],
+                         native["星塔_节点_商店_离开星塔_agent"]["next"])
+        self.assertEqual(nodes["星塔_神经网络_商店_末店离塔已确认"]["recognition"]["param"]["any_of"],
+                         [node.removeprefix("[JumpBack]") for node in native["星塔_节点_商店_离开星塔_agent"]["next"]])
+        self.assertEqual(nodes["星塔_神经网络_商店_刷新首点"]["next"], ["星塔_神经网络_商店_刷新结果"])
+        self.assertFalse(any("刷新补点" in node for node in nodes))
+        prefix = "星塔_神经网络_商店_"
+        self.assertEqual(nodes[prefix + "决策"]["next"], [prefix + "货架操作", prefix + "主页操作"])
+        for page, operations, ready in (
+            ("货架", ["选择购买", "选择刷新"], "星塔_节点_商店_确认处于购物界面_agent"),
+            ("主页", ["选择强化", "选择离店"], "星塔_节点_商店_回到商店层_agent"),
+        ):
+            operation_nodes = [prefix + name for name in operations]
+            self.assertEqual(nodes[prefix + page + "操作"]["next"][0], prefix + page + "已就绪")
+            self.assertEqual(nodes[prefix + page + "操作"]["recognition"],
+                {"type": "Or", "param": {"any_of": operation_nodes}})
+            self.assertEqual(nodes[prefix + page + "已就绪"]["recognition"]["param"]["all_of"], [ready])
+            self.assertEqual(nodes[prefix + page + "已就绪"]["next"], operation_nodes)
+        return_home = "星塔_节点_商店_万能返回商店层_agent"
+        task_path = ROOT / "assets/interface/tasks/climb_tower_neural.json"
+        overrides = json.loads(task_path.read_text(encoding="utf-8"))["task"][0]["pipeline_override"]
+        self.assertEqual(nodes[prefix + "主页操作"]["next"], [prefix + "主页已就绪", "[JumpBack]" + return_home])
+        self.assertEqual(overrides[return_home], {"on_error": [prefix + "页面切换失败"]})
+        self.assertEqual(nodes[prefix + "货架操作"]["on_error"], [prefix + "页面切换失败"])
 
     def make_handler(self):
         directory = TowerTempDirectory()
@@ -70,14 +121,15 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         session.begin_run()
         collector = SamplingCollector(Path(directory.name), Mock(), session=session)
         collector.begin_task("cn", "shop-observation-test")
-        collector.start_intent("start")
+        collector.start_intent("start", collector.session.prepare_run())
         collector.confirm_start("entered")
         collector.emit = Mock(wraps=collector.emit)
         runtime = ValueModelRuntime.__new__(ValueModelRuntime)
         runtime.session, runtime.collector = session, collector
-        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False), run_task=Mock())
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False,
+            controller=SimpleNamespace(cached_image="before")), run_task=Mock())
         interactor = SimpleNamespace(context=context, image="before",
-            enter_shopping=Mock(), is_shopping=Mock(return_value=True),
+            is_shopping=Mock(return_value=True),
             get_refresh_cost=Mock(return_value=80), get_refresh_remaining=Mock(return_value=1),
             is_specified_drink=Mock(return_value=False), coins={"before": 410, "after-1": 330, "after-2": 330})
         readings = []
@@ -87,6 +139,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
             native_id = len(readings) + 1
             result = SimpleNamespace(reco_id=native_id, hit=True, all_results=[])
             collector.record_recognition(WALLET_NODE, (), {}, result)
+            collector.reads.record(WALLET_NODE, (), {}, result)
             readings.append(runtime.observe_wallet(dict(coin=amount, coin_complete=True,
                 recognition_status="ok", native_reco_id=native_id)))
             return amount
@@ -96,9 +149,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
             item_rois=[dict(name_roi=[slot, 0, 1, 1], price_roi=[slot, 1, 1, 1],
                             item_roi=[slot, 0, 1, 2]) for slot in range(8)])
         data = ShopContext(params, current_coin=410, refresh_remaining=1,
-            refresh_remaining_observed=1, refresh_remaining_basis="ocr", refresh_cost=80,
-            items=[Item(grid_num=slot, internal_name="potential_drink", quantity=1,
-                        price=100, display_name="drink") for slot in range(1, 9)])
+            refresh_remaining_observed=1, refresh_remaining_basis="ocr", refresh_cost=80)
         handler = ObservedShopHandler(interactor, data, collector)
         handler._get_item_name_and_quantity = Mock(return_value=("potential_drink", 1))
         handler._get_item_price = Mock(return_value=100)
@@ -162,6 +213,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         supplemented = handler.session.shelf_snapshot()
         self.assertEqual(supplemented.generation_id, refreshed.generation_id)
         self.assertTrue(supplemented.item(1).bought)
+
     def test_partial_refresh_publishes_same_missing_slot_for_runtime_and_research(self):
         for stopping in (False, True):
             with self.subTest(stopping=stopping):
@@ -220,6 +272,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                                      if action.kind in ("BUY", "BUY_NOTE")])
                 decision = runtime.model.decide(menu.state, shop_menu=menu)
                 self.assertEqual(decision.fallback_reason, "shop_note_fields_incomplete")
+
     def test_refresh_keeps_separate_chosen_and_checkout_quotes(self):
         for wallet, accepts_shelf, debit_coin in ((330, False, 330), (340, True, None)):
             with self.subTest(wallet=wallet):
@@ -260,6 +313,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                       if call.args[0] == "shop_refresh_result")
         self.assertFalse(record["result"])
         self.assertIsNone(record["coin_after"])
+
 
 if __name__ == "__main__":
     unittest.main()

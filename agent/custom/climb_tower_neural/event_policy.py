@@ -5,8 +5,9 @@ they own objective-specific valuation. Quiz answers use Maa's answer table.
 """
 from dataclasses import dataclass, replace
 
-from .event_mapping import RULES, choice_complete, match_event, note_descriptor
+from .event_rules import RULES, note_descriptor
 from .critic.environment import Action, sim
+from .scoring import Decision
 
 
 EVENT_POLICY_ID = RULES["policy"]["id"]
@@ -32,12 +33,11 @@ class EventMenu:
         return self.event_id, tuple(self.option_indices.get(index) for index in range(len(self.visible_options)))
 
     def mapping(self, model, event_policy_id, *, decision_method, selected_ui_index,
-                decision=None):
+                decision: Decision | None = None):
         values = {}
-        for row in (decision or {}).get("values", ()):
-            action = row["action_record"]
-            oid = 0 if action["kind"] == "SKIP_EVENT" else action["index"]
-            values[oid] = row.get("predicted_value", row.get("expected_remaining_ordinary_return"))
+        for row in decision.values if decision else ():
+            oid = 0 if row.action.kind == "SKIP_EVENT" else row.action.index
+            values[oid] = row.predicted_value
         options = [dict(row) for row in self.visible_options]
         for row in options:
             value = values.get(row["model_option_id"])
@@ -47,12 +47,12 @@ class EventMenu:
         mapping = dict(policy_mode=policy_mode, model_id=model.model_id,
                     event_policy_id=event_policy_id, decision_method=decision_method,
                     event=self.event_id, option=self.option_indices.get(selected_ui_index),
+                    note_effect=options[selected_ui_index].get("note_effect"),
                     selected_ui_index=selected_ui_index, visible_options=options,
-        for key, value in (decision or {}).items():
-            if key.startswith("evaluation_"):
-                mapping[key] = value
                     full_visible_menu=self.full_visible_menu,
                     tie_break=decision.tie_break if decision else "last_ui_index")
+        if decision:
+            mapping.update(decision.evaluation)
         return mapping
 
 

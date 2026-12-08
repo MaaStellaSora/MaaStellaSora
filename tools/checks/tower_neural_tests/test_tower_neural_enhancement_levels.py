@@ -6,7 +6,8 @@ from unittest.mock import Mock
 
 from test_tower_neural_wallet_state import tracker_at_quiz
 from custom.climb_tower.climb_tower_potential.context import Parameters
-from custom.climb_tower_neural.potential import ModelPotentialHandler, commit_potential_take
+from custom.climb_tower_neural.potential import ModelPotentialHandler
+from custom.climb_tower_neural.potential_take import commit_potential_take
 from custom.climb_tower_neural.potential_reading import NeuralPotentialContext
 from custom.climb_tower_neural.value_model import ValueModel, sim
 
@@ -18,11 +19,11 @@ def enhancement_handler(model, levels):
     held = []
     for role, (name, (old, _)) in enumerate(zip(names, levels), 1):
         item = tracker.identify(name, role=role, rarity="rare")
-        tracker.identity_levels[role, item["identity"]] = old
-        tracker.acquired[item["identity"]] = item, old
-        tracker.identity_pools.remove(2 * (role - 1), item["identity"])
-        held.append((role, item["quality"], item["target_level"], old, 1))
-    tracker.state = replace(tracker.state, phase="SHOP", H=tuple(held), pools=tracker.identity_pools.projection())
+        held.append(dict(item, level=old))
+    tracker.preset_data["initial_inventory"] = held
+    tracker.initialize_bag_inventory()
+    state = replace(tracker.state, phase="SHOP")
+    tracker._route = replace(tracker.route, state=state)
 
     params = Parameters(potential_source="enhance", max_refresh_count=0, reserved_coin=0,
         priority_list=[], handler="value_model", environment="tower_8", threshold_coef_str="0",
@@ -35,7 +36,7 @@ def enhancement_handler(model, levels):
     screen.get_recommended_potential.return_value = []
     screen.get_potential_name.side_effect = names
     screen.get_potential_level.side_effect = levels
-    runtime = SimpleNamespace(model=model, require_tracker=lambda: tracker, pending_take=None,
+    runtime = SimpleNamespace(model=model, session=tracker.session, require_tracker=lambda: tracker, pending_take=None,
                               decision_context=lambda kind, payload: dict(payload, kind=kind))
     return ModelPotentialHandler(screen, data, runtime), tracker
 
@@ -55,20 +56,21 @@ class TowerNeuralEnhancementLevelTests(unittest.TestCase):
             with self.subTest(levels=levels):
                 handler, tracker = enhancement_handler(model, levels)
                 prior = tracker.state.eBel
-                before = tracker.identity_levels.copy()
+                before = tracker.holdings.levels()
                 held_before = tracker.state.H
                 handler.read_potentials_info()
+                handler.runtime.require_tracker().open_page(handler.data)
                 selected = handler.choose_potential()
 
                 self.assertEqual(tuple(card[4:6] for card in tracker.state.offer), levels)
                 self.assertEqual(tracker.state.eBel, sim._enhance_posterior(prior, bonus))
-                actions = tuple(sim.Action("SELECT", index=i) for i in (1, 2, 3))
-                values = model.values(tracker.state, actions, tracker.preset)
-                self.assertEqual([row["predicted_value"] for row in tracker.last_decision["values"]], list(values))
-                self.assertEqual(selected.index, int(values.argmax()))
+                actions = tuple(row.action for row in tracker.last_decision.values)
+                repeated = model.decide(tracker.state, actions, tracker.preset)
+                self.assertEqual(tracker.last_decision.values, repeated.values)
+                self.assertEqual(selected.index + 1, repeated.selected.action.index)
 
                 handler.cache_potential_data(selected)
-                self.assertEqual(tracker.identity_levels, before)
+                self.assertEqual(tracker.holdings.levels(), before)
                 pending = handler.runtime.pending_take
                 checkout = SimpleNamespace(reward_taken=False)
                 tracker.session.pending_enhancement = checkout
@@ -83,8 +85,7 @@ class TowerNeuralEnhancementLevelTests(unittest.TestCase):
                 item = tracker.identify(selected.name, role=selected.trekker.index + 1, rarity=selected.rarity)
                 expected = before.copy()
                 expected[item["role"], item["identity"]] = levels[selected.index][1]
-                self.assertEqual(tracker.identity_levels, expected)
-                self.assertEqual(tracker.acquired[item["identity"]][1], levels[selected.index][1])
+                self.assertEqual(tracker.holdings.levels(), expected)
                 self.assertEqual(tracker.state.H, tuple(
                     (role, quality, target, selected.new_level if role == item["role"] else level, count)
                     for role, quality, target, level, count in held_before))

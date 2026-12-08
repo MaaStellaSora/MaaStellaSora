@@ -5,10 +5,7 @@ import re
 import json
 import unicodedata
 
-if __package__:
-    from .paths import data_path
-else:
-    from paths import data_path
+from .paths import data_path
 
 
 GLYPHS = str.maketrans(json.loads(data_path("bag_preset_rules.json")

@@ -10,8 +10,6 @@ from .language import normalize_language
 from .paths import data_path
 
 
-def quiz_correct_option(event_id):
-    return QUIZZES[event_id]["correct_option_id"]
 TEXT = json.loads(data_path("event_text.json").read_text(encoding="utf-8"))
 TOKEN = re.compile(r"<sprite\b[^>]*>|\{\d+\}%?|[0-9]+%?|[^\W_]|%")
 MINIMUM_SCORE = .74
@@ -171,9 +169,6 @@ def match_event(choices, *, question, language):
     return event, dict(enumerate(order))
 
 
-def note_descriptor(option_id):
-    """Retain actual note effects even when the current objective ignores them."""
-    return deepcopy(RULES["note_effects"].get(str(option_id)))
 def compatible_questions(previous, current):
     """Reject a changed dialogue when both frames carry question text."""
     return not previous or not current or _similarity(current, previous) >= MINIMUM_SCORE

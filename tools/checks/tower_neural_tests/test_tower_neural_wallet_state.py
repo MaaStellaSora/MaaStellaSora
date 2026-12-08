@@ -1,22 +1,25 @@
-"""Event reward wallets and live floor facts restore the next draw's route."""
+"""Event reward wallets preserve uncertainty in the next draw's route."""
 import sys
 import unittest
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from tower_temp_directory import TowerTempDirectory
 
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural.observation import ObservationTracker
+from tower_model_fixtures import validate_state
+from tower_preset_fixture import deployment_preset
+from custom.climb_tower_neural.observation import ObservationTracker, PotentialObservationIncomplete
 from custom.climb_tower_neural.event_policy import EventMenu, EventPolicy
-from custom.climb_tower_neural.note_runtime import NoteRuntime
 from custom.climb_tower_neural.pages import BY_NAME
-from custom.climb_tower_neural.potential import PendingPotentialTake, commit_potential_take
+from custom.climb_tower_neural.potential_take import PendingPotentialTake, commit_potential_take
 from custom.climb_tower_neural import sampling_data
 from custom.climb_tower_neural.session import RunSession
+from custom.climb_tower_neural.shop_drink_purchase import DrinkPurchase
 from custom.climb_tower_neural.shop_ui.context import Item
 from custom.climb_tower_neural.value_model import ValueModel, replace, sim
 
@@ -35,10 +38,10 @@ def tracker_at_quiz(*, collector=None):
     model = SimpleNamespace(preset=ValueModel.preset, initial=ValueModel.initial, model_id="state-test")
     session = RunSession()
     session.begin_run()
-    tracker = ObservationTracker(dict(name="wallet-state", party=party), Mock(), model,
+    tracker = ObservationTracker(deployment_preset(name="wallet-state", party=party), Mock(), model,
                                  collector, session=session)
     tracker.observe_route("CORE", 480)
-    tracker.state = replace(tracker.state, phase="ADVANCE")
+    tracker._route = replace(tracker.route, state=replace(tracker.state, phase="ADVANCE"))
     return tracker
 
 
@@ -52,14 +55,12 @@ def page(coins, quality):
 
 
 def select_quiz(tracker):
-    with tracker.event_evaluation(None, event_id=116):
-        tracker.event_selected(116, 11603)
-        tracker.stage_event_result()
+    preview = tracker.preview_event_route(None, observed_event=116)
+    return preview.route.selected_event(116, 11603), preview.forecast
 
 
 def finish_quiz_reward(tracker):
-    select_quiz(tracker)
-    tracker.event_action_confirmed()
+    tracker.commit_event_route(*select_quiz(tracker))
     reward = page(480, "rare")
     tracker.open_page(reward)
     tracker.selected(reward.potentials[0])
@@ -68,17 +69,16 @@ def finish_quiz_reward(tracker):
 class TowerNeuralWalletStateTests(unittest.TestCase):
     def test_repeated_event_121_keeps_seen_clean_and_reward_updates_counters(self):
         tracker = tracker_at_quiz()
-        tracker.state = replace(tracker.state, seen=(105,), h=9, Q=True)
+        tracker._route = replace(tracker.route, state=replace(tracker.state, seen=(105,), h=9, Q=True))
         policy = EventPolicy()
         for oid in (0, 12102):
-            with tracker.event_evaluation(480, event_id=121):
-                menu = EventMenu(121, {0: oid}, [dict(model_option_id=oid, available=True)])
-                tracker.state = policy.prepare(menu, tracker.state, 480).state
-                self.assertEqual(tracker.state.seen, (105,))
-                sim.validate_state(tracker.state)
-                tracker.event_selected(121, oid)
-                tracker.stage_event_result()
-            tracker.event_action_confirmed()
+            preview = tracker.preview_event_route(480, observed_event=121)
+            menu = EventMenu(121, {0: oid}, [dict(model_option_id=oid)])
+            state = policy.prepare(menu, preview.route.state, 480).state
+            self.assertEqual(state.seen, (105,))
+            validate_state(state)
+            route = replace(preview.route, state=state).selected_event(121, oid)
+            tracker.commit_event_route(route, preview.forecast)
             self.assertEqual(tracker.state.seen, (105,))
 
         reward = page(480, "rare")
@@ -118,11 +118,14 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
 
     def test_drink_reward_commits_stock_once_and_holding_only_after_take(self):
         tracker = tracker_at_quiz()
-        tracker.state = replace(tracker.state, phase="SHOP", coins=410,
-                                stock=((2, 0, 0), (0, 0, 0)))
+        state = replace(tracker.state, phase="SHOP", coins=410, stock=((2, 0, 0), (0, 0, 0)))
+        tracker._route = replace(tracker.route, state=state)
         item = Item(grid_num=1, internal_name="potential_drink", price=100)
-        purchase = dict(operation_id="buy", source_type="drink", item=item, committed=False)
-        tracker.pending_shop_purchase = purchase
+        session = tracker.session
+        session.observe_shelf([item], shop_visit_id="shop")
+        purchase = DrinkPurchase(session, session.shelf_snapshot().item(1), "buy", "drink")
+        session.pending_drink_purchase = purchase
+        invalid = page(310, "rare")
         invalid.params.potential_source = "drink"
         invalid.potentials[0].name = ""
         with self.assertRaises(PotentialObservationIncomplete):
@@ -133,7 +136,6 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
 
         reward = page(310, "rare")
         reward.params.potential_source = "drink"
-        tracker.open_page(reward)
         tracker._route = replace(tracker.route, state=replace(tracker.state, stock=sim.EMPTY_STOCK))
         with self.assertRaisesRegex(ValueError, "没有对应的在售库存"):
             tracker.open_page(reward, drink=purchase)
@@ -145,32 +147,25 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         tracker._route = replace(tracker.route, state=replace(tracker.state, stock=((2, 0, 0), (0, 0, 0))))
         tracker.open_page(reward, drink=purchase)
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
-        self.assertTrue(item.bought)
-        self.assertTrue(purchase["committed"])
-        self.assertFalse(tracker.identity_levels)
-        self.assertFalse(tracker.acquired)
         self.assertTrue(purchase.committed)
         self.assertTrue(session.shelf_snapshot().item(1).bought)
+        self.assertFalse(tracker.holdings.levels())
+        self.assertFalse(tracker.state.H)
 
         # A changed wallet bypasses page-key deduplication and exercises the
         # purchase guard when a later reward refresh is read completely.
         refreshed = page(290, "rare")
         refreshed.params.potential_source = "drink"
         refreshed.refresh_count = 1
-        tracker.open_page(refreshed)
+        tracker.open_page(refreshed, drink=purchase)
         self.assertEqual(tracker.state.coins, 290)
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
-        self.assertEqual(tracker.source_observation["purchase_operation_id"], "buy")
-        self.assertFalse(tracker.identity_levels)
+        self.assertEqual(tracker.route.source_observation["purchase_operation_id"], "buy")
+        self.assertFalse(tracker.holdings.levels())
 
         return_page = BY_NAME["shop_main"].node
-        runtime = SimpleNamespace(pending_take=PendingPotentialTake(
         pending = PendingPotentialTake(
             potential=refreshed.potentials[0], selected_offset=0, layouts=None,
-            tracker=tracker, page_signature=(), evidence=dict(take_confirmation=return_page)))
-        self.assertTrue(commit_potential_take(runtime))
-        self.assertEqual(list(tracker.identity_levels.values()), [1])
-        self.assertEqual(len(tracker.acquired), 1)
             tracker=tracker, page_signature=(), data=refreshed, evidence=dict(take_confirmation=return_page))
         enhancement = SimpleNamespace(reward_taken=False)
         session.pending_enhancement = enhancement
@@ -180,7 +175,6 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         runtime.collector.selection_confirmed.assert_called_once_with("potential_page_transition")
         self.assertEqual(list(tracker.holdings.levels().values()), [1])
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
-        self.assertEqual(purchase["return_page"], return_page)
         self.assertEqual(purchase.return_page, return_page)
         self.assertFalse(enhancement.reward_taken)
         self.assertIsNone(runtime.pending_take)

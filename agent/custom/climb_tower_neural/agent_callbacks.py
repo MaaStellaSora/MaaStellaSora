@@ -126,6 +126,17 @@ class Potential(RuntimeCallback, ChoosePotentialRecognition):
                     raise PotentialObservationIncomplete("当前潜能页的卡片布局、钱包或刷新费用仍未完整识别")
             handler = self._load_handler(screen, data)
             return self._choose_on_page(context, argv.node_name, handler, data, tracker)
+            if source != "default":
+                restored, navigated = self.runtime.note_decisions.prepare_decision_inventory(
+                    context, frame[0], "potential")
+                if not restored:
+                    raise PotentialObservationIncomplete("音符背包返回潜能页面尚未确认")
+                if navigated:
+                if source == "default":
+                    restored, _ = observe_potential_reward(self.runtime, handler.screen, core=handler.data.core_potential)
+                    if not restored:
+                        raise PotentialObservationIncomplete("本次战斗的音符库存或返回潜能页面尚未确认")
+                return not context.tasker.stopping and publish_potential_choice(self.runtime, handler)
         except (PotentialObservationIncomplete, ValueError) as error:
             self.runtime.logger.debug("Potential page incomplete: %(error)s", {"error": error})
             if not context.tasker.stopping:
@@ -226,6 +237,9 @@ class Shop(RuntimeCallback, ShopAction):
             except ShopNavigationFailed as error:
                 self.runtime.stop_model(context, "shop_navigation_unconfirmed", phase="shop",
                     missing=["confirmed_shop_page"], observed_error=str(error))
+            except ValueError as error:
+                self.runtime.stop_model(context, "shop_model_inputs_unconfirmed", phase="shop",
+                    missing=["joint_model_input"], observed_error=str(error))
                 return False
             finally:
                 self.runtime.notes.after_shop()

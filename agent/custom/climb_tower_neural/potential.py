@@ -14,6 +14,7 @@ from .ui_flow import read_until, wait_for
 from .pages import BAG_RETURN_PAGES, BY_NAME, classify
 from .provisional_cards import CardReading, matches_target
 from utils import logger as logger_module
+from .potential_adapter import available_potential_actions, prepare_core
 
 
 logger = logger_module.get_logger(__name__)
@@ -743,17 +744,12 @@ class ModelPotentialHandler(NeuralRecommendationHandler):
             decision_context = self.runtime.decision_context("core", {
                 "candidates": sim.to_jsonable(candidates),
                 "visible_cards": [dict(ui_index=i, name=p.name, role=p.trekker.index + 1,
-                                       target_level=self.data.resolved_items[i-1]["target_level"])
+                                       target_level=self.data.bindings[i - 1].item["target_level"])
                                   for i, p in enumerate(self.data.potentials, 1)],
             })
-            action = self.runtime.model.prepare_core(candidates, decision_context)
+            action = prepare_core(candidates, decision_context)
             self.decision_method = "core_target_rule"
-            chosen = self.data.potentials[action.index - 1]
-            if tracker.pool_order_ready and tracker.expected_total is not None:
-                log_forecast(self.runtime.logger, tracker.expected_total,
-                             [{"label": p.name, "change": 0., "selected": p is chosen}
-                              for p in self.data.potentials])
-            return chosen
+            return self.data.potentials[action.index - 1]
         candidates = [Action("SELECT", index=i) for i in range(1, len(self.data.potentials) + 1)]
         if self.data.refresh_cost >= 0 and self.data.refreshable:
             candidates.append(Action("REROLL", price=self.data.refresh_cost))
@@ -764,10 +760,10 @@ class ModelPotentialHandler(NeuralRecommendationHandler):
                               for i, p in enumerate(self.data.potentials, 1)],
             "refresh_cost": self.data.refresh_cost,
         })
-        prepared = self.runtime.model.prepare_actions(tracker.state, candidates, decision_context)
+        actions = available_potential_actions(tracker.state, candidates)
         labels = {a: self.data.potentials[a.index-1].name
-                  for a in prepared.actions if a.kind == "SELECT"}
-        action = tracker.choose(prepared.actions, labels, decision_context=decision_context)
+                  for a in actions if a.kind == "SELECT"}
+        action = tracker.choose(actions, labels, decision_context=decision_context)
         self.decision_method = "model_policy"
         return None if action.kind == "REROLL" else self.data.potentials[action.index-1]
 

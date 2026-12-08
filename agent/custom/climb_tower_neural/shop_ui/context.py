@@ -11,6 +11,26 @@ class Item(NativeItem):
     missing: list[str] = field(default_factory=list)
 
 
+class ShelfCompleteness:
+    missing: tuple[str, ...]
+    potential_missing: tuple[str, ...]
+    has_readable_goods: bool
+
+    @property
+    def fields_complete(self) -> bool:
+        return not self.missing
+
+    @classmethod
+    def inspect(cls, items, params):
+        by_slot = {item.grid_num: item for item in items}
+        missing = tuple(f"shop_slot_{slot}_{field}"
+                        for slot in range(1, len(params.item_rois) + 1)
+                        for field in (by_slot[slot].missing if slot in by_slot else ("unread",)))
+        potential_missing = tuple(f"shop_slot_{item.grid_num}_{field}" for item in items
+                                  if item.internal_name == "potential_drink" for field in item.missing)
+        readable = any(not item.missing and item.internal_name in params.item_translations
+                       and item.quantity > 0 and item.price > 0 for item in items)
+        return cls(missing, potential_missing, readable)
 @dataclass(slots=True)
 class ShopContext:
     params: ShopParams
@@ -41,8 +61,3 @@ class ShopContext:
         return ""
 
     @property
-    def goods_missing(self):
-        by_slot = {item.grid_num: item for item in self.items}
-        return [f"shop_slot_{slot}_{name}"
-                for slot in range(1, len(self.params.item_rois) + 1)
-                for name in (by_slot[slot].missing if slot in by_slot else ["unread"])]

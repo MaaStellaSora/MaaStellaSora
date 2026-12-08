@@ -57,11 +57,16 @@ class TowerNeuralShopStateTests(unittest.TestCase):
                         bought=False, trekker_specified=drink_type == 2))
                     candidates.append(sim.Action("BUY", index=slot, price=price))
         candidates.extend(action for action in legal_actions(expected) if action.kind != "BUY")
-        context = dict(kind="shop", stock_read_complete=True, visible_items=items,
+        menu = prepare_shop(tracker.state, candidates, tracker.session.shelf_snapshot(), {},
             enhancement_cost=0 if expected.freeEnhance else sim.PRICES[expected.paidIndex])
-        prepared = prepare_actions(tracker.state, candidates, context)
-        self.assertEqual(prepared.state, expected)
-        self.assertEqual(prepared.actions, legal_actions(expected))
+        self.assertEqual(menu.state, expected)
+        self.assertEqual(tuple(action for action in menu.actions if action.kind != "BUY"),
+                         tuple(action for action in legal_actions(expected) if action.kind != "BUY"))
+        buys = [action for action in menu.actions if action.kind == "BUY"]
+        self.assertEqual(len(buys), len(items))
+        self.assertEqual(len({action.key for action in buys}), len(items))
+        self.assertEqual([menu.purchase_item(action).grid_num for action in buys],
+                         [item.grid_num for item in items])
 
     def test_final_shop_actor_changes_choice_but_keeps_value_forecast(self):
         model = ValueModel()

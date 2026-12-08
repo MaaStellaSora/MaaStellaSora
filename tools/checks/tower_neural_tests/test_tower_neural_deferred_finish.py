@@ -51,15 +51,15 @@ class DeferredFinishTests(unittest.TestCase):
                 tracker.choose.return_value = chosen
                 tracker.identity_pools.available = True
                 runtime = SimpleNamespace(collector=collector, session=collector.session, tracker=tracker,
-                    notes=Mock(), logger=Mock(),
+                    notes=Mock(), note_decisions=Mock(), logger=Mock(),
                     policy_mode="model", requested=Mock(return_value=True), confirm_start=Mock(),
                     ensure_tracker=Mock(return_value=True), require_tracker=Mock(return_value=tracker),
                     model_ready=Mock(return_value=True), decision_context=Mock(return_value={}),
                     ui_logs=SimpleNamespace(scope=lambda *args: nullcontext()))
                 runtime.stop_model = MethodType(ValueModelRuntime.stop_model, runtime)
                 runtime.observe_wallet = lambda reading: collector.record_wallet(collector.session.observe_wallet(reading))
-                runtime.model = SimpleNamespace(prepare_actions=lambda state, candidates, context:
-                    SimpleNamespace(state=state, actions=candidates, action_slots={"chosen": 1}))
+                runtime.prepare_shop_menu = lambda state, candidates, shelf, **quotes: SimpleNamespace(
+                    state=state, actions=candidates, shelf=shelf, purchase_item=lambda action: shelf.item(1))
                 context = Mock()
                 context.tasker.stopping = False
                 context.tasker.post_stop.side_effect = lambda: setattr(context.tasker, "stopping", True)
@@ -92,6 +92,7 @@ class DeferredFinishTests(unittest.TestCase):
                 # Keep production purchase/ enhancement orchestration and failure callback;
                 # only replace unrelated shelf OCR/navigation and the take recognizer.
                 with patch.object(agent_callbacks.Shop, "_init_data", return_value=data), \
+                with patch.object(runtime.note_decisions, "prepare_decision_inventory", return_value=(True, False)), \
                      patch.object(ObservedShopHandler, "read_main_page_info"), \
                      patch.object(ObservedShopHandler, "read_goods_page_info"), \
                      patch.object(shop.ModelShopInteractor, "back_to_main_page", return_value=True), \

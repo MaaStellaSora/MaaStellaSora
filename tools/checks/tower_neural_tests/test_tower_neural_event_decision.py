@@ -13,6 +13,7 @@ from maa.custom_recognition import CustomRecognition
 from custom.climb_tower_neural import agent_callbacks, events
 from custom.climb_tower_neural.event_policy import EventMenu, EventPolicy
 from custom.climb_tower_neural.interactor import FrameObservation
+from custom.climb_tower_neural.joint.runtime import JointRuntime
 from custom.climb_tower_neural.value_model import sim
 from test_tower_neural_wallet_state import tracker_at_quiz
 
@@ -20,6 +21,7 @@ from test_tower_neural_wallet_state import tracker_at_quiz
 def event_fixture():
     tracker = tracker_at_quiz()
     tracker.model.versions = {"policy_mode": "potential_only"}
+    tracker.model.concerto_weight = 1.0
 
     def decide(state, actions, preset, **inputs):
         values = [dict(action=sim.action_key(action), action_record=sim.to_jsonable(action),
@@ -40,6 +42,11 @@ def event_fixture():
         collector=SimpleNamespace(context=lambda value: value, event_clicked=Mock()),
         notes=SimpleNamespace(prepare_event_inventory=Mock(return_value=(True, False)),
                               confirm_event_choice=Mock()))
+        notes=SimpleNamespace(input_status=lambda: dict(complete=True, reason=None, revision=1),
+                              inventory_counts=lambda: None,
+                              confirm_event_choice=Mock()),
+        note_decisions=SimpleNamespace(prepare_event_inventory=Mock(return_value=(True, False)), before_event=Mock()))
+    runtime.joint = JointRuntime(runtime)
     argv = SimpleNamespace(node_name="星塔_节点_进行对话选择_agent", image=object(), box=None)
     return tracker, runtime, context, argv
 

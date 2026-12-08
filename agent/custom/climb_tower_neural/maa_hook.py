@@ -293,7 +293,16 @@ class ValueModelRuntime:
 
     def decision_context(self, kind, payload):
         """Keep the visible decision inputs isolated from later UI updates."""
-        return deepcopy(dict(payload, kind=kind))
+        observed = self.notes.input_status()
+        if self.joint is not None:
+            payload = self.joint.decision_context(kind, payload)
+        return deepcopy(dict(payload, kind=kind, note_observation=observed))
+
+    def prepare_shop_menu(self, state, candidates, shelf, *, enhancement_cost):
+        observed = self.notes.input_status()
+        return self.model.prepare_shop(state, candidates, shelf, self.notes.purchase_inventory(),
+            enhancement_cost=enhancement_cost,
+            note_observation_reason=observed.get("reason"))
 
     def reset_run(self):
         self.pending_take = None

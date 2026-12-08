@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 from utils.logger import translate
+        if baseline.last_decision and baseline.last_decision.effective_concerto_weight != decision.effective_concerto_weight:
+            previous_total = None
+        if decision.fallback_reason:
+            self.logger.debug("Pure potential scoring for this menu: %s", decision.fallback_reason)
 
 
 def action_name(action):
@@ -14,6 +18,9 @@ def action_name(action):
         if action.type == 2:
             return translate("$agent.custom.action.climb_tower_neural.action_buy_specified_drink", price=action.price)
         return translate("$agent.custom.action.climb_tower_neural.action_buy_ordinary_drink", price=action.price)
+    if kind == "BUY_NOTE":
+        return translate("$agent.custom.action.climb_tower_neural.action_buy_note",
+                         index=action.index, price=action.price)
     if kind in ("ENHANCE", "FREE_ENHANCE"):
         return translate("$agent.custom.action.climb_tower_neural.action_enhance", price=action.price)
     if kind == "RESTOCK":
@@ -53,6 +60,8 @@ def log_forecast(logger, selected_total, rows, values=None):
         if values is not None and "policy_score" in values[index]:
             item = values[index]
             change += item["policy_score"] - item["predicted_value"]
+        if row.expected_total is None or previous_total is None:
+            continue
         change = change if abs(change) >= .005 else 0.0
         label = " ".join(row["label"].split())
         # MFA's Markdown color span keeps the same arrow advance while hiding
@@ -65,3 +74,8 @@ def log_forecast(logger, selected_total, rows, values=None):
         "expected_total": selected_total,
         "options": "".join(r"  \u000a" + option for option in options),
     })
+    if decision.expected_final_levels is not None and decision.effective_concerto_weight != 0:
+        payload["ordinary"], payload["concerto"] = decision.expected_final_levels
+        key = "$agent.custom.action.climb_tower_neural.joint_decision_forecast"
+    elif selected_total is None:
+        key = "$agent.custom.action.climb_tower_neural.joint_decision_options"

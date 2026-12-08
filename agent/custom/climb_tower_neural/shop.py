@@ -3,6 +3,7 @@ import uuid
 from .critic.rules import MAX_POTENTIAL_LEVEL, MAX_SHOP_RESTOCKS
 from .shop_ui.interactor import ShopInteractor
 from .shop_ui.purchase import purchase_override
+from .shop_note_purchase import purchase_note
 
 from .tower_sampling_collector import ObservedShopHandler
 from .sampling_data import snapshot
@@ -69,6 +70,7 @@ def run_model_shop(action_handler, context, argv, runtime):
     refresh_before = None
 
     def stop_for_missing(missing, *, reason="shop_observation_incomplete", **observed):
+        self.unread_note_slots = set()
         if not context.tasker.stopping:
             runtime.stop_model(context, reason, phase="shop", missing=missing,
                 observed_coins=data.current_coin if data.current_coin >= 0 else None,
@@ -130,6 +132,15 @@ def run_model_shop(action_handler, context, argv, runtime):
                    + (["refresh_cost"] if data.refresh_remaining > 0 and data.refresh_cost <= 0 else []))
         if missing:
             return stop_for_missing(missing)
+        restored, navigated = runtime.note_decisions.prepare_decision_inventory(
+            context, interactor.image, "shop", items=shelf.items)
+        if navigated:
+            interactor.update_image()
+        if not restored:
+            if context.tasker.stopping or interactor.current_shop_page(required="shopping") != "shopping":
+                return self.stop_for_missing(["note_inventory", "shopping_page"])
+            # A failed inventory read does not invalidate the confirmed shelf/wallet.
+            # The scorer receives the same menu and falls back to ordinary potential.
         if not tracker.decision_route_ready:
             return stop_for_missing(["confirmed_route_position"], reason="shop_model_inputs_unconfirmed")
         if not tracker.identity_pools.available:
@@ -148,9 +159,12 @@ def run_model_shop(action_handler, context, argv, runtime):
         for slot, item in enumerate(data.items, 1):
             slot = getattr(item, "grid_num", slot)
             goods[slot] = item
-            slots.append(dict(slot=slot, internal_name=item.internal_name, quantity=getattr(item, "quantity", 1),
-                              price=item.price, bought=item.bought, trekker_specified=item.trekker_specified))
-            if not item.bought and 0 < item.price <= data.current_coin:
+        shelf = runtime.session.shelf_snapshot()
+        candidates = []
+        for item in shelf.items:
+            slot = item.grid_num
+            if (not item.bought and not item.missing and slot not in self.unread_note_slots
+                    and 0 < item.price <= data.current_coin):
                 candidates.append(Action("BUY", index=slot, price=item.price, key=f"shop_slot_{slot}"))
         if cost <= data.current_coin and any(row[3] < MAX_POTENTIAL_LEVEL for row in state.H):
             candidates.append(Action("ENHANCE", price=cost))
@@ -161,18 +175,10 @@ def run_model_shop(action_handler, context, argv, runtime):
         tracker.state = replace(state, coins=data.current_coin,
                                 restocks=restocks,
                                 source=None, offer=())
-        decision_context = runtime.decision_context("shop", {
-            "candidates": sim.to_jsonable(candidates), "visible_items": slots,
-            "stock_read_complete": not data.goods_missing,
-            "enhancement_cost": cost, "refresh_cost": data.refresh_cost,
-            "refresh_remaining": data.refresh_remaining,
-            "effective_global_restocks": restocks,
-            "refresh_remaining_basis": getattr(data, "refresh_remaining_basis", "ocr"),
-        })
-        prepared = runtime.model.prepare_actions(tracker.state, candidates, decision_context)
-        tracker.state = prepared.state
+        tracker.observe_shop_shelf(data.current_coin, data.refresh_remaining)
+        menu = runtime.prepare_shop_menu(tracker.state, candidates, shelf, enhancement_cost=cost)
+        tracker.accept_shop_menu(menu)
         paid_index = tracker.state.paidIndex
-        action = tracker.choose(prepared.actions, decision_context=decision_context)
         if action.kind == "LEAVE":
             if shopping_page:
                 interactor.back_to_main_page()
@@ -220,8 +226,6 @@ def run_model_shop(action_handler, context, argv, runtime):
             except ShopNavigationFailed as error:
                 return stop_after_failed_action("OPEN_SHOP", navigation=error)
             shopping_page = True
-        slot = prepared.action_slots.get(action.key or sim.action_key(action), action.index)
-        item = goods[slot]
         source = "specified_drink" if item.trekker_specified else "drink"
         transaction = dict(operation_id=uuid.uuid4().hex, stock_scan_id=runtime.collector.stock_scan_id,
                            item=snapshot(item), source_type=source)
@@ -274,3 +278,16 @@ def run_model_shop(action_handler, context, argv, runtime):
             if purchase.get("return_page") == BY_NAME["shop_main"].node:
                 shopping_page = False
     return False
+        action = tracker.choose(shop_menu=menu)
+
+        if action.kind in ("BUY", "BUY_NOTE"):
+            self.decision = ShopDecision(action, cost, paid_index, menu.purchase_item(action))
+        else:
+            self.decision = ShopDecision(action, cost, paid_index)
+        self.unread_note_slots.clear()
+        if action.kind == "BUY_NOTE":
+            purchased = purchase_note(self.context, self.runtime, self.handler, decision.item, action)
+            if purchased is None:
+                self.unread_note_slots.add(decision.item.grid_num)
+                return True
+        "选择购买": ("BUY", "BUY_NOTE"), "选择刷新": ("RESTOCK",),

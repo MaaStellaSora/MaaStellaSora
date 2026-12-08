@@ -98,9 +98,9 @@ def _finish_event_result(result, tracker, question, choices, missing, attempts, 
     return CustomRecognition.AnalyzeResult(box=result.box, detail=detail)
 
 
-def _same_event_read(cached, key, coins, missing):
-    return (cached is not None and cached[0] == key and not missing
-            and not cached[2].get("ocr_missing") and cached[2].get("observed_coins") == coins)
+def _same_event_read(cached, menu_identity, coins, note_revision):
+    return (cached is not None and cached.menu_identity == menu_identity and cached.detail.get("observed_coins") == coins
+            and cached.detail.get("note_revision") == note_revision)
 
 
 def _stop_event(context, runtime, reason, missing, **observed):
@@ -126,12 +126,18 @@ def analyze_model_event(recognizer, context, argv, runtime, *, reading=None):
                              ocr_attempts=attempts, question=question)
         return _finish_event_result(result, tracker, question, choices, missing, attempts, coins)
     page_key = event_page_key(question, choices)
-    if _same_event_read(tracker.event_page_cache, page_key, coins, missing):
-        _key, index, detail = tracker.event_page_cache
-        detail = dict(detail, selected_box=list(choices[index].box), ocr_attempts=attempts)
-        tracker.event_page_cache = (page_key, index, detail)
-        return CustomRecognition.AnalyzeResult(box=choices[index].box, detail=detail)
+    inventory = runtime.notes.inventory_counts()
+    joint = getattr(runtime, "joint", None)
+    note_status = runtime.notes.input_status()
+    note_revision = (tuple(sorted(inventory.items())) if inventory is not None else None,
+                     joint.history.revision if joint is not None else None,
+                     note_status["complete"], note_status["reason"])
     menu = reading.menu
+    if _same_event_read(cached, menu.identity, coins, note_revision):
+        box = choices[cached.index].box
+        detail = dict(cached.detail, selected_box=list(box), **reading.ocr_details())
+        session.cache_event_decision(replace(cached, page_key=page_key, detail=detail, event_id=event_id))
+        return CustomRecognition.AnalyzeResult(box=box, detail=detail)
     try:
         with tracker.event_evaluation(coins, event_id=menu.event_id or quiz_id):
             result = _evaluate_model_menu(recognizer, context, argv, runtime, tracker, menu,

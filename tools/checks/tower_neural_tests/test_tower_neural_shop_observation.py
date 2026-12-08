@@ -15,7 +15,6 @@ from custom.climb_tower_neural.critic.environment import sim
 from custom.climb_tower_neural.interactor import Interactor, WALLET_NODE
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
 from custom.climb_tower_neural.potential_adapter import prepare_actions
-from custom.climb_tower_neural.sampling_data import SamplingCollector, snapshot
 from custom.climb_tower_neural.session import RunSession
 from custom.climb_tower_neural.shop import run_model_shop
 from custom.climb_tower_neural.shop_ui.context import Item, ShopContext
@@ -36,11 +35,11 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         def enhance():
             ui.last_enhance_pipeline_succeeded = True
             collector.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
+            collector.rewards.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
             ui.coins["before"] -= next(debits)
             return True
 
         ui.enhance = enhance
-        runtime = Mock(collector=collector)
         runtime.decision_context.side_effect = lambda kind, payload: dict(payload, kind=kind)
         runtime.model.prepare_actions.side_effect = prepare_actions
         tracker = runtime.require_tracker.return_value
@@ -147,6 +146,30 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         self.assertEqual({reading["operation_id"] for reading in readings[1:]}, {result["operation_id"]})
         self.assertIsNone(collector.session.current_action_links["operation_id"])
 
+                self.assertIsNone(stock[0]["payload"]["slots"][-1]["effective_price"])
+                self.assertEqual(receipt["next_stock_scan_id"], stock[0]["stock_scan_id"])
+                self.assertTrue(receipt["operation_confirmed"])
+                self.assertTrue(receipt["debit_confirmed"])
+                self.assertFalse(receipt["stock_read_complete"])
+
+                runtime = ValueModelRuntime.__new__(ValueModelRuntime)
+                runtime.collector, runtime.session = collector, handler.session
+                runtime.model = ValueModel(concerto_weight=2)
+                runtime.notes = SimpleNamespace(input_status=lambda: {}, purchase_inventory=lambda: {})
+                tracker = tracker_from(initial_843())
+                tracker.holdings = SimpleNamespace(pools=SimpleNamespace(available=True))
+                tracker.choose = Mock(return_value=sim.Action("LEAVE"))
+                flow = object.__new__(ShopFlow)
+                flow.runtime, flow.tracker, flow.handler, flow.data = runtime, tracker, handler, handler.data
+                flow.unread_note_slots = set()
+                self.assertTrue(flow.choose())
+                menu = tracker.choose.call_args.kwargs["shop_menu"]
+                self.assertEqual(menu.shelf, shelf)
+                self.assertIs(menu.shelf.completeness.fields_complete, receipt["stock_read_complete"])
+                self.assertNotIn(8, [menu.purchase_item(action).grid_num for action in menu.actions
+                                     if action.kind in ("BUY", "BUY_NOTE")])
+                decision = runtime.model.decide(menu.state, shop_menu=menu)
+                self.assertEqual(decision.fallback_reason, "shop_note_fields_incomplete")
 
 if __name__ == "__main__":
     unittest.main()

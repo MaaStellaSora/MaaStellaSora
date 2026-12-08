@@ -982,11 +982,9 @@ class SamplingCollector:
             chain["refresh_operation_id"] = operation_id
             return self._new_offer_page(chain)["offer_id"]
 
-    def model_decision(self, record):
-        observation = record.get("pool_identity_observation")
-        if not self.ensure_run() or observation is None:
-            return
         observation = dict(pool_identity_observation=observation, **self.inventory.owned_history_fields())
+    def model_decision(self, decision, *, decision_index, pool_observation):
+        self.emit("model_decision", **decision, decision_index=decision_index)
         if observation == self._last_pool_observation:
             return
         first = self._last_pool_observation is None

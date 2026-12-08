@@ -20,12 +20,16 @@ def select_last_best(values):
 
 @dataclass
 class EventMenu:
-    event_id: int | None
+    event_id: int
     option_indices: dict
     visible_options: list
     state: object = None
     actions: tuple = ()
     full_visible_menu: bool = True
+
+    @property
+    def identity(self):
+        return self.event_id, tuple(self.option_indices.get(index) for index in range(len(self.visible_options)))
 
     def mapping(self, model, event_policy_id, *, decision_method, selected_ui_index,
                 decision=None):
@@ -39,14 +43,16 @@ class EventMenu:
             value = values.get(row["model_option_id"])
             if value is not None:
                 row.update(evaluation_status="evaluated", reason="model_inference", predicted_value=value)
-        mapping = dict(policy_mode=model.versions["policy_mode"], model_id=model.model_id,
+        policy_mode = "potential_and_concerto" if model.concerto_weight != 0 else "potential_only"
+        mapping = dict(policy_mode=policy_mode, model_id=model.model_id,
                     event_policy_id=event_policy_id, decision_method=decision_method,
                     event=self.event_id, option=self.option_indices.get(selected_ui_index),
                     selected_ui_index=selected_ui_index, visible_options=options,
-                    full_visible_menu=self.full_visible_menu, tie_break="last_ui_index")
         for key, value in (decision or {}).items():
             if key.startswith("evaluation_"):
                 mapping[key] = value
+                    full_visible_menu=self.full_visible_menu,
+                    tie_break=decision.tie_break if decision else "last_ui_index")
         return mapping
 
 
@@ -54,25 +60,14 @@ class EventPolicy:
     """Keep the observed menu; restrict only executable resource boundaries."""
     event_policy_id = EVENT_POLICY_ID
 
-    def menu(self, choices):
-        def field(choice, key, default=None):
-            return choice.get(key, default) if isinstance(choice, dict) else getattr(choice, key, default)
-
-        complete = bool(choices) and all(choice_complete(choice) for choice in choices)
-        options = [dict(ui_index=index, model_option_id=None,
-                        evaluation_status="not_evaluated", reason="official_rule_menu",
-                        predicted_value=None, available=field(choice, "available"),
-                        observations=field(choice, "observations", {}))
-                   for index, choice in enumerate(choices)]
-        matched = match_event(choices)
-        if matched is None:
-            return EventMenu(None, {}, options, full_visible_menu=bool(complete))
+    def menu(self, choices, matched):
         eid, indices = matched
-        for row in options:
-            oid = indices[row["ui_index"]]
-            row.update(model_option_id=oid, reason="model_value_not_recorded",
-                       note_effect=note_descriptor(oid))
-        return EventMenu(eid, indices, options, full_visible_menu=bool(complete))
+        options = [dict(ui_index=index, model_option_id=indices.get(index),
+                        evaluation_status="not_evaluated", reason="model_value_not_recorded",
+                        predicted_value=None, observations=choice.observations,
+                        note_effect=note_descriptor(indices.get(index)))
+                   for index, choice in enumerate(choices)]
+        return EventMenu(eid, indices, options)
 
     def prepare(self, menu, state, coins):
         state = replace(state, phase="EVENT", eventId=menu.event_id,
@@ -84,9 +79,7 @@ class EventPolicy:
         for row in menu.visible_options:
             oid = row["model_option_id"]
             cost, outcomes = definitions[oid]
-            if row.get("available") is False:
-                row.update(evaluation_status="unavailable", reason="observed_disabled")
-            elif coins < cost:
+            if coins < cost:
                 row.update(evaluation_status="unavailable", reason="insufficient_coins")
             elif any(n and coins + delta < 0 for n, _d, delta, _kind, _scope in outcomes):
                 row.update(evaluation_status="not_evaluated", reason="model_gap_random_loss")

@@ -1,0 +1,146 @@
+    "星塔_神经网络_商店_音符协奏奖励继续": {
+        "description": "首张结果已采集音符库存，关闭每张协奏页后重新确认是否返回货架。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_点击空白处关闭_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 500,
+        "next": [
+            "星塔_神经网络_商店_音符协奏奖励继续",
+            "星塔_神经网络_商店_音符购买返回货架"
+        ]
+    },
+    "星塔_神经网络_商店_音符购买返回货架": {
+        "description": "协奏页转场间隙也可能命中货架，下一帧复核时优先处理协奏页。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_节点_商店_确认处于购物界面_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 100,
+        "next": [
+            "星塔_神经网络_商店_音符协奏奖励继续",
+            "星塔_节点_商店_确认处于购物界面_agent"
+        ]
+    },
+    "星塔_神经网络_商店_购买音符": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_shop_item_price"
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "post_delay": 1000,
+        "timeout": 2000,
+        "next": [
+            "星塔_神经网络_商店_音符确认购买"
+        ]
+    },
+    "星塔_神经网络_商店_音符确认购买": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_节点_商店_购物_购买道具_确认购买_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "星塔_神经网络_商店_读取音符奖励"
+        ],
+        "post_wait_freezes": {
+            "time": 200,
+            "timeout": 2000
+        },
+        "timeout": 2000
+    },
+    "星塔_神经网络_商店_读取音符奖励": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_点击空白处关闭_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_note_continue"
+            }
+        },
+        "next": [
+            "星塔_神经网络_商店_提交音符奖励"
+        ]
+    },
+    "星塔_神经网络_商店_提交音符奖励": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_note_finish_result"
+            }
+        },
+        "next": [
+            "星塔_神经网络_商店_关闭首层音符奖励"
+        ]
+    },
+    "星塔_神经网络_商店_关闭首层音符奖励": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_点击空白处关闭_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "星塔_神经网络_商店_关闭首张协奏奖励"
+        ],
+        "post_delay": 500
+    },
+    "星塔_神经网络_商店_关闭首张协奏奖励": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_点击空白处关闭_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "星塔_神经网络_商店_音符协奏奖励继续",
+            "星塔_神经网络_商店_音符购买返回货架"
+        ],
+        "post_delay": 500
+    },

@@ -16,6 +16,7 @@ from .value_model import Action, sim, replace
 
 class PotentialObservationIncomplete(RuntimeError):
     """The current card frame needs another OCR read before any state update."""
+    from .joint.adapter import PreparedShop
 
     def __init__(self, message, *, reason="potential_observation_incomplete"):
         super().__init__(message)
@@ -103,8 +104,7 @@ class ObservationTracker:
         self._event_transaction = None
         self.expected_total = None
         if self.pool_order_ready:
-            self.expected_total = self.model.objective_current_value(self.state) + float(max(
-                self.model.values(self.state, self.model.actions(self.state), self.preset)))
+            self.decision_output.expected_total = self.model.initial_expected_total(self.state, self.preset)
         self.logger.debug("[神经网络] 开始新一局，模型=%s，预设=%s，普通目标=%d",
                          self.model.model_id, self.preset.name, self.preset.total)
 
@@ -173,8 +173,6 @@ class ObservationTracker:
             pools=self.identity_pools.projection())
         self.expected_total = None
         if self.pool_order_ready:
-            self.expected_total = self.model.objective_current_value(self.state) + float(max(
-                self.model.values(self.state, self.model.actions(self.state), self.preset)))
 
     def _event_coin_deltas(self):
         if self.pending_event is None:
@@ -331,6 +329,7 @@ class ObservationTracker:
         if self.source_observation is not None and interval_record is not None:
             self.source_observation["wallet_interval_record_id"] = interval_record
         self.coins_uncertain = coins is None
+            self.decision_output.expected_total = self.model.initial_expected_total(self.state, self.preset)
         if recovery_reason:
             self.route_estimated = True
             if recovery_reason == "route_observation_gap":
@@ -385,6 +384,8 @@ class ObservationTracker:
             event_id=event.get("event_id"))
 
     def open_page(self, data, *, observed_floor=None):
+    def accept_shop_menu(self, menu: "PreparedShop"):
+        self._route = replace(self._route, state=menu.state)
         source_name = data.params.potential_source
         coins = int(data.current_coin)
         if coins < 0:
@@ -566,6 +567,11 @@ class ObservationTracker:
     def choose(self, actions, labels=None, *, decision_context=None):
         # Snapshot exactly the public input used for this returned action.
         state = self.state
+    def choose(self, actions=None, labels=None, *, decision_context=None, shop_menu: "PreparedShop | None" = None):
+        decision = self.score_menu(self._route, actions, labels, decision_context=decision_context, shop_menu=shop_menu)
+
+                   shop_menu: "PreparedShop | None" = None):
+        state = shop_menu.state if shop_menu is not None else route.state
         event = state.phase == "EVENT" and (decision_context or {}).get("kind") == "event"
         event_related = event or self.event_reward_page
         if not event_related and not self.decision_route_ready:
@@ -576,6 +582,8 @@ class ObservationTracker:
         actions = tuple(actions)
         inputs = {"decision_context": decision_context} if decision_context is not None else {}
         if event_related and len(self.route_candidates) > 1:
+        if shop_menu is not None:
+            inputs["shop_menu"] = shop_menu
             inputs["routes"] = tuple((replace(state, floor=sim.ROUTE[node - 2][1], node=node, k=k,
                 cBel=belief), probability) for node, k, belief, probability in self.route_candidates)
         decision = self.model.decide(state, actions, self.preset, **inputs)

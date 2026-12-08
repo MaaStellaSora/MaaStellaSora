@@ -79,6 +79,9 @@ class ValueModelRuntime:
         self.fresh_entry = False
         self.bag_returned = True
         self.notes = NoteRuntime(self)
+    @property
+    def requires_notes(self):
+        return self.task_open
 
     def observe_wallet(self, reading):
         """Publish the UI's final wallet result before optional research storage."""
@@ -265,6 +268,8 @@ class ValueModelRuntime:
         self.pending_start = None
         self.fresh_entry = True
         self.session.begin_run()
+        if self.joint is not None:
+            self.joint.reset()
         self.collector.confirm_start(evidence)
         self.notes.start(context, image, setup=setup)
 
@@ -297,6 +302,8 @@ class ValueModelRuntime:
         self.fresh_entry = False
         self.bag_returned = True
         self.notes.reset()
+        if self.joint is not None:
+            self.joint.reset()
         self.session.reset()
         self.tracker = None
         self.collector.tracker = None

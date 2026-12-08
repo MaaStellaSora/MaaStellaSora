@@ -16,25 +16,31 @@ def observation_signature(value):
     if isinstance(value, list):
         return [observation_signature(item) for item in value]
     return value
+from .note_research_projection import COMBINED_OBSERVATION, combined_interval_basis
 
 
 def planned_combined_interval(value):
     """The explicit stable-page policy excludes inseparable source statistics."""
     sources = value.get("mixed_sources")
+    if (not isinstance(sources, list) or len(sources) < 2
+            or not all(isinstance(source, dict) and source.get("operation_id")
+                       and source.get("source_type") in {"event", "battle", "buy"}
+                       for source in sources)):
+        return False
+    keys = [(source["source_type"], str(source["operation_id"])) for source in sources]
+    if len(set(keys)) != len(keys):
+        return False
+    basis = value.get("interval_basis")
+    # Earlier journals used this label for either order of event/battle.
+    legacy_event_battle = (basis == "event_then_battle_without_intermediate_capture"
+                          and {source["source_type"] for source in sources} == {"event", "battle"})
     return (value.get("source_type") == "combined_interval"
-        and value.get("reason") == "stable_page_combined_observation"
-        and value.get("interval_basis") in {"event_then_battle_without_intermediate_capture",
-                                            "consecutive_events_without_intermediate_capture"}
+        and value.get("reason") == COMBINED_OBSERVATION
+        and (basis == combined_interval_basis(source["source_type"] for source in sources) or legacy_event_battle)
         and value.get("independently_observed") is False
         and value.get("analysis_eligible") is False
         and value.get("probability_eligible") is False
-        and value.get("analysis_exclusion_reason") == "combined_sources_not_separable"
-        and isinstance(sources, list) and len(sources) >= 2
-        and all(isinstance(source, dict) and source.get("operation_id")
-                and source.get("source_type") in {"event", "battle"} for source in sources)
-        and ({source["source_type"] for source in sources} == {"event", "battle"}
-             if value.get("interval_basis") == "event_then_battle_without_intermediate_capture" else
-             all(source["source_type"] == "event" for source in sources)))
+        and value.get("analysis_exclusion_reason") == "combined_sources_not_separable")
 
 
 def reused_interval_components(records):

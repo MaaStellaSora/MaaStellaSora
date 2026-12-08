@@ -252,6 +252,9 @@ class ShopHandler:
             logger.debug("商店刷新读数或操作确认仍缺失")
         return ShopRefreshResult(debit_coin=debit_coin)
 
+    def _publish_shelf(self, *, refreshed=False):
+        self.session.observe_shelf(self._scan_items, shop_visit_id=self.shop_visit_id,
+                                   params=self.data.params, refreshed=refreshed)
 
     def _enhance(self) -> bool:
         """从已确认的商店主页执行一次强化。"""

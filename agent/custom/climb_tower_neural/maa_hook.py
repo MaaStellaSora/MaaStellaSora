@@ -4,9 +4,9 @@ from pathlib import Path
 import json
 import math
 
-from maa.agent.agent_server import AgentServer
 from utils.logger import get_logger
 
+from .bag_setup import BagInitializer
 from .log_filter import ModelLogFilter
 from .language import catalog_name_field, normalize_language
 from .observation import ObservationTracker
@@ -14,9 +14,8 @@ from .sampling_data import SamplingCollector
 from .session import RunSession
 from .paths import data_path
 from .value_model import ValueModel
+from .note_decision import NoteDecisionInventory
 from .note_runtime import NoteRuntime
-from .pages import classify
-from .ui_flow import wait_for
 from .event_policy import EventPolicy
 from .sample_upload import SampleUpload
 
@@ -47,7 +46,6 @@ _STOP_MESSAGES = {
 _SHOP_ACTION_MESSAGES = {
     "open_shop_confirmation": "$agent.custom.action.climb_tower_neural.shop_navigation_failed",
     "restock_confirmation": "$agent.custom.action.climb_tower_neural.shop_refresh_failed",
-    "enhance_navigation_confirmation": "$agent.custom.action.climb_tower_neural.shop_navigation_failed",
     "enhance_confirmation": "$agent.custom.action.climb_tower_neural.shop_enhance_failed",
     "purchase_confirmation": "$agent.custom.action.climb_tower_neural.shop_purchase_failed",
 }
@@ -68,7 +66,6 @@ class ValueModelRuntime:
         self.task_open = False
         self.collection_enabled = self.collector.enabled
         self.collector.enabled = False
-        self._collector_loaded = False
         self.model = None
         self.joint = None
         self.event_policy = EventPolicy()
@@ -77,16 +74,26 @@ class ValueModelRuntime:
         self.pending_take = None
         self.pending_potential_refresh = None
         self.shop_terminal_departure = False
+        self.start_setup = None
         self.pending_start = None
         self.fresh_entry = False
-        self.bag_returned = True
         self.notes = NoteRuntime(self)
+        self.note_decisions = NoteDecisionInventory(self.notes, self.logger)
+        self.bag_initializer = BagInitializer(self)
+
     @property
     def concerto_weight(self):
         return self.model.concerto_weight if self.model is not None else 0.0
+
     @property
     def requires_notes(self):
         return self.task_open
+
+    def _load_model(self):
+        if self.model is None:
+            self.model = ValueModel(self.root)
+        return self.model
+
     def select_model(self, options):
         value = options.get("concerto_weight", "0")
         if isinstance(value, str) and not value.strip():
@@ -153,7 +160,7 @@ class ValueModelRuntime:
             recovery_action="stop_task", continuation_basis=phase, policy_mode=self.policy_mode,
             model_decision_recorded=False, continued=False, **observed)
         self.logger.error(message, variables)
-        self.notes.finish(reason)
+        self.notes.finish(reason, final=True)
         self.collector.finish_run(reason, completion_observed=False)
         context.tasker.post_stop()
 
@@ -162,6 +169,7 @@ class ValueModelRuntime:
         self.confirmed_preset = None
         if self.collector.upload is not None:
             self.collector.upload.set_consent(False)
+        self.notes.finish("task_restart", final=True)
         self.notes.reset()
         self.session.reset()
         node = context.get_node_data("星塔_节点_选择潜能_agent") or {}
@@ -169,14 +177,11 @@ class ValueModelRuntime:
         if not self.select_model(options):
             return False
         upload_requested = options.get("research_upload") is True
-        self.collector.finish_at_boundary("task_restarted")
-        self.collector.enabled = (self.collection_enabled and self.requested(context)
-                                  and (upload_requested or options.get("research_recording", True)))
-        if self.collector.enabled and not self._collector_loaded:
-            self.collector.loaded()
-            self._collector_loaded = self.collector.enabled
-        self.collector.begin_task(self.language(context), node.get("attach", {}).get("handler"))
+        recording_enabled = bool(self.collection_enabled and self.requested(context)
+                                 and (upload_requested or options.get("research_recording", True)))
+        self.collector.begin_task(self.language(context), node.get("attach", {}).get("handler"),
                                   concerto_weight=self.concerto_weight, model_id=self.model.model_id,
+                                  recording_enabled=recording_enabled)
         if self.collector.enabled and upload_requested:
             try:
                 if self.collector.upload is None:
@@ -191,9 +196,10 @@ class ValueModelRuntime:
         self.tracker = None
         self.pending_take = None
         self.pending_potential_refresh = None
+        self.start_setup = None
         self.pending_start = None
         self.fresh_entry = False
-        self.bag_returned = True
+        return True
 
     @staticmethod
     def language(context):
@@ -201,78 +207,29 @@ class ValueModelRuntime:
         language = node.get("attach", {}).get("lang_type", "cn")
         return normalize_language(language)
 
-    @staticmethod
-    def _bag_task(context, node):
-        result = context.run_task(node, {node: {"timeout": 3500}})
-        return bool(result and result.status.succeeded)
-
-    def _returned_from_bag(self, context, page, *, returned_frame=None):
-        """A closing animation or a generic back button is not the original offer."""
-        result = wait_for(context,
-            lambda image: (image,) if classify(context, image, candidates={page}) == page else None,
-            timeout=3.0)
-        if result is not None and returned_frame is not None:
-            returned_frame[:] = result
-        return bool(result)
-
     def initialize_from_bag(self, context, *, returned_frame=None):
         """Initialize this fresh sweep at its blocking offer; only targets last across loops."""
-        from .bag_preset_reader import read_bag_party
-        from .preset_tool import compile_bag_preset, read
-
         page = "potential"
         language = self.language(context)
         preset = self.confirmed_preset
-        self.bag_returned = True
         if preset is None or self.notes.observing:
-            self.bag_returned = False
             if returned_frame is not None:
                 returned_frame[:] = [None]
-            if not self._bag_task(context, "星塔_打开背包界面_agent"):
-                self.bag_returned = self._returned_from_bag(context, page, returned_frame=returned_frame)
-                if context.tasker.stopping:
-                    return False
-                if preset is None:
-                    self.stop_model(context, "bag_not_opened", phase=page, missing=("confirmed_bag_preset",))
-                    return False
-                self.collector.emit("note_bag_setup_observed", complete=False, reason="bag_not_opened")
-            else:
-                if preset is None:
-                    try:
-                        party = read_bag_party(context, language)
-                        if context.tasker.stopping:
-                            return False
-                        preset = compile_bag_preset(party, language,
-                            read(data_path("potential_name_catalog.json", module_root=self.root)))
-                        if not any(card["target_level"] for member in preset["party"] for card in member["targets"]):
-                            self.stop_model(context, "bag_preset_empty", phase="bag", missing=("recommended_targets",))
-                            return False
-                    except (ValueError, RuntimeError, OSError) as exc:
-                        if not context.tasker.stopping:
-                            self.stop_model(context, "bag_preset_unconfirmed", phase="bag",
-                                missing=("confirmed_bag_preset",), observation_error=str(exc))
-                        return False
-                try:
-                    if not context.tasker.stopping and self.notes.observing:
-                        self.notes.read_bag_setup(context)
-                except (ValueError, RuntimeError, OSError) as exc:
-                    self.collector.emit("note_bag_setup_observed", complete=False, reason=str(exc))
-                finally:
-                    if not context.tasker.stopping and self._bag_task(context, "星塔_关闭背包界面_agent"):
-                        self.bag_returned = self._returned_from_bag(context, page, returned_frame=returned_frame)
-            if not self.bag_returned:
-                if not context.tasker.stopping:
-                    self.stop_model(context, "bag_return_unconfirmed", phase=page,
-                        missing=("original_potential_page",))
+            preset, returned_to_offer = self.bag_initializer.initialize(context, preset)
+            if context.tasker.stopping:
                 return False
+            if returned_to_offer is None:
+                self.stop_model(context, "bag_return_unconfirmed", phase=page,
+                    missing=("original_potential_page",))
+                return False
+            if returned_frame is not None:
+                returned_frame[:] = returned_to_offer
         try:
-            if self.model is None:
-                self.model = ValueModel(self.root)
-            tracker = ObservationTracker(preset, self.logger, self.model, self.collector,
+            tracker = ObservationTracker(preset, self.logger, self._load_model(), self.collector,
                                          session=self.session)
             tracker.initialize_bag_inventory()
             self.tracker, self.confirmed_preset = tracker, preset
-            self.collector.bind_preset(preset, tracker)
+            self.collector.bind_preset(preset, tracker.name_index)
             self.collector.initialize_bag_inventory(preset)
             field = catalog_name_field(language)
             targets = [sum(card["target_level"] for card in member["targets"]) for member in preset["party"]]
@@ -287,22 +244,26 @@ class ValueModelRuntime:
         self.fresh_entry = False
         return True
 
-    def start_clicked(self, node, setup_image, *, setup):
-        self.collector.start_intent(node)
-        self.pending_start = (setup_image, setup)
+    def start_clicked(self, node, prepared):
+        if self.pending_start is not None:
+            return
+        self.collector.finish_at_boundary("new_game_started")
+        run_id = self.session.prepare_run()
+        self.collector.start_intent(node, run_id)
+        self.pending_start = prepared
 
     def confirm_start(self, context, evidence):
         """Commit the saved setup only once a real tower screen confirms entry."""
         if self.pending_start is None:
             return
-        image, setup = self.pending_start
+        prepared = self.pending_start
         self.pending_start = None
         self.fresh_entry = True
         self.session.begin_run()
         if self.joint is not None:
             self.joint.reset()
         self.collector.confirm_start(evidence)
-        self.notes.start(context, image, setup=setup)
+        self.note_decisions.start(context, setup=prepared.setup)
 
     def ensure_tracker(self, context, page="tower", *, returned_frame=None):
         """Keep the callback frame, replacing it only after first-offer bag navigation."""
@@ -338,9 +299,9 @@ class ValueModelRuntime:
     def reset_run(self):
         self.pending_take = None
         self.pending_potential_refresh = None
+        self.start_setup = None
         self.pending_start = None
         self.fresh_entry = False
-        self.bag_returned = True
         self.notes.reset()
         if self.joint is not None:
             self.joint.reset()
@@ -348,35 +309,23 @@ class ValueModelRuntime:
         self.tracker = None
         self.collector.tracker = None
 
-    def finish_task(self):
+    def close_run_at_boundary(self, reason, archive_reason):
+        self.notes.finish(reason, final=True)
+        self.collector.finish_at_boundary(archive_reason)
+
     def finish_task(self, reason, *, task_status=None):
         """Keep only the loaded model and the recorder service between tasks."""
         if not self.task_open:
             return
+        collector = self.collector
+        if task_status is None:
+            self.close_run_at_boundary(reason, reason)
+        else:
             self.notes.finish(reason if collector.enabled else "task_restart", final=True)
+            if collector.enabled:
                 collector.finish_at_boundary("task_ended_without_settlement", task_status=task_status)
                 collector.emit("task_end", **task_status)
         self.task_open = False
         self.reset_run()
         self.confirmed_preset = None
-
-    def register(self):
-        from . import _lazy_callbacks, _register_task_sink
-        from . import agent_callbacks
-        from .sampling_events import TowerContextSink, TowerTaskSink
-
-        self.ui_logs.attach(get_logger("custom"))
-        bindings = json.loads((self.root / "agent_bindings.json").read_text(encoding="utf-8"))
-        self.callbacks = {}
-        for kind, register in (
-            ("actions", AgentServer.register_custom_action),
-            ("recognitions", AgentServer.register_custom_recognition),
-        ):
-            for binding in bindings[kind].values():
-                callback = getattr(agent_callbacks, binding["handler"])(self)
-                self.callbacks[binding["name"]] = callback
-                if binding["name"] not in _lazy_callbacks and not register(binding["name"], callback):
-                    raise RuntimeError(f"无法注册神经网络节点：{binding['name']}")
-        AgentServer.add_context_sink(TowerContextSink(self.collector))
-        _register_task_sink(TowerTaskSink(self.collector, self.notes, self))
-        self.logger.debug("[神经网络] 独立 Agent 节点已注册；每次任务读取一次游戏当前预设。")
+        collector.enabled = False

@@ -1,9 +1,13 @@
 """Normalize one purchase debit from linked, observed wallets.
 
-Live capture and exports pass the same chronological wallet observations here.
 The first complete wallet for the purchase operation precedes nested reward
 refreshes; the pipeline's last wallet is a separate observation.
 """
+
+from functools import cached_property
+
+
+PURCHASE_WALLET_BASIS = "linked_purchase_wallet_difference"
 
 
 def purchase_wallet_evidence(operation_id, price, wallets, *, before_wallet, pipeline_wallet):
@@ -22,13 +26,37 @@ def purchase_wallet_evidence(operation_id, price, wallets, *, before_wallet, pip
     return dict(coins_before=before, coins_after=after,
                 purchase_debit=debit, debit_confirmed=confirmed,
                 operation_confirmed=confirmed is True,
-                confirmation_basis="linked_purchase_wallet_difference",
+                confirmation_basis=PURCHASE_WALLET_BASIS,
                 confirmation_status=("wallet_missing" if confirmed is None else
                                      "confirmed" if confirmed else "amount_mismatch"),
                 wallet_before_observation_id=(before_wallet or {}).get("observation_id"),
-                wallet_before_recognition_record_id=(before_wallet or {}).get("recognition_record_id"),
                 wallet_observation_id=(after_wallet or {}).get("observation_id"),
                 wallet_recognition_record_id=(after_wallet or {}).get("recognition_record_id"),
                 pipeline_coins_after=amount(pipeline_wallet),
                 pipeline_wallet_observation_id=(pipeline_wallet or {}).get("observation_id"),
                 pipeline_wallet_recognition_record_id=(pipeline_wallet or {}).get("recognition_record_id"))
+                pipeline_wallet_observation_id=(pipeline_wallet or {}).get("observation_id"))
+
+
+class PurchaseCapture:
+    """Own one purchase's sampling and wallet result through exceptional exits."""
+    def __init__(self, runtime, item, transaction):
+        self.runtime = runtime
+        self.item = item
+        self.transaction = transaction
+        self.pipeline_succeeded = None
+        self.result = dict(success=False, reward_committed=False)
+
+    def run(self, context, override, *, entry="星塔_节点_商店_购物_购买道具_agent"):
+        result = context.run_task(entry, override)
+        self.pipeline_succeeded = bool(result and result.status.succeeded)
+        return self.pipeline_succeeded
+
+    @cached_property
+    def wallet_receipt(self):
+        return purchase_wallet_evidence(
+            self.transaction["operation_id"], self.item.price, self.wallets["wallets"],
+            before_wallet=self.wallets["before_wallet"],
+            pipeline_wallet=self.runtime.session.current_wallet_observation)
+
+

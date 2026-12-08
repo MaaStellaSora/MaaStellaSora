@@ -15,8 +15,6 @@ class TowerContextSink(ContextEventSink):
             collector.settlement_seen = True
             collector.emit("lifecycle_observed", lifecycle_type="settlement_save")
             return
-            if name == "星塔_节点_进行对话选择_agent":
-                collector.event_clicked(name)
         if msg != "Node.PipelineNode.Succeeded":
             return
         # The outer name is the node whose next list matched this result.
@@ -31,34 +29,20 @@ class TowerContextSink(ContextEventSink):
 
 
 class TowerTaskSink(TaskerEventSink):
-    def __init__(self, collector, notes=None, runtime=None):
-        self.collector = collector
+    def __init__(self, runtime):
         self.task_id = None
-        self.notes = notes
         self.runtime = runtime
 
     def on_raw_notification(self, tasker, msg, details):
         if msg == "Tasker.Task.Starting":
             if self.collector.upload and self.collector.upload.consent_enabled:
                 self.collector.upload.set_consent(False)
-            if self.runtime and self.runtime.task_open:
-                if self.notes:
-                    self.notes.finish("next_task_started")
-                self.collector.finish_at_boundary("next_task_started")
-                self.runtime.finish_task()
-                self.collector.enabled = False
+            self.runtime.finish_task("next_task_started")
             self.task_id = details["task_id"] if details.get("entry") == TASK_ENTRY else None
             return
         if (msg not in ("Tasker.Task.Succeeded", "Tasker.Task.Failed") or self.task_id is None
                 or details.get("task_id") != self.task_id):
             return
-        if self.collector.enabled:
-            if self.notes:
-                self.notes.finish("task_end")
-            self.collector.finish_at_boundary("task_ended_without_settlement")
-            self.collector.enabled = False
-        if self.runtime:
-            self.runtime.finish_task()
         framework_status = "succeeded" if msg.endswith("Succeeded") else "failed"
         cancelled = details.get("reason") == "cancelled" or tasker.stopping
         self.runtime.finish_task("task_end", task_status={

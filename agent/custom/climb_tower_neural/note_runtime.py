@@ -1,9 +1,8 @@
-"""Connect natural tower screens to the note inventory ledger."""
-from copy import deepcopy
-import re
+"""Apply observed note facts to the run ledger and publish its conclusions."""
 import uuid
 
-from .note_ledger import NoteLedger
+from .critic.rules import BATTLE_ROUTE
+from .note_catalog import MELODIES
 from .note_inventory import NoteReadAttempt
 from .note_boundary import NoteBoundaryOutcome, NoteBoundaryRead
 from .note_interval import ClosedNoteInterval, NoteEventChoice
@@ -14,12 +13,11 @@ class NoteRuntime:
     def __init__(self, runtime):
         self.runtime = runtime
         self.collector = runtime.collector
-        self.ledger = None
+        self.ledger = NoteLedger()
         self.setup = None
         self.floor = None
-        self.mode = "field"
-        self.bag_inventory = None
-        self.bag_inventory_revision = None
+        self.in_shop = False
+
     def input_status(self):
         """Latest read attempt, not the completeness of a retained ledger cache."""
         return self.ledger.inventory.latest_read.record()
@@ -68,8 +66,6 @@ class NoteRuntime:
         return tuple(melody for melody in MELODIES if counts.get(melody) is None)
 
     @property
-    def observing(self):
-        return self.collector.enabled and self.runtime.session.run_confirmed
     def observes_model_inventory(self):
         return bool(getattr(self.runtime, "requires_notes", False)) and self.ledger.started
 
@@ -88,13 +84,6 @@ class NoteRuntime:
         return self.enabled and self.runtime.session.run_confirmed
 
     def reset(self):
-        self.finish("task_restart")
-        self.ledger, self.setup, self.floor = None, None, None
-        self.mode = "field"
-        self.bag_inventory = None
-        self.bag_inventory_revision = None
-
-
     def _emit(self, rows):
         if not rows or not self.collector.enabled:
             return
@@ -113,16 +102,9 @@ class NoteRuntime:
                     "source": row["source_type"], "floor": row.get("floor", "?"),
                     "total": row.get("total"), "status": row.get("status"),
                 })
+        self.ledger, self.setup, self.floor = NoteLedger(), None, None
+        self.in_shop = False
 
-
-    def start(self, context, image, *, setup):
-        if not self.observing or setup is None:
-            return None
-        self.ledger = NoteLedger()
-        self.mode, self.floor = "field", 1
-        image = self._image(image)
-        self.bag_inventory = None
-        self.bag_inventory_revision = None
     def inventory_counts(self, *, carry_last_displayed=False):
         """Shared decision counts, carrying only still-valid off-tower facts."""
         if not self.ledger.started:
@@ -137,6 +119,13 @@ class NoteRuntime:
                 joint = getattr(self.runtime, "joint", None)
                 if joint is not None and observation.history_sources:
                     joint.observe_interval(observation)
+
+    def publish_inventory(self, observation, *, page, event_result=False, attempt=None, **fields):
+        operation = self.runtime.session.current_action_links["operation_id"] if self.in_shop else None
+        facts = self.ledger.observe(observation, page=page, event_result=event_result,
+                                    purchase_operation=operation, attempt=attempt)
+        self._publish(facts, **fields)
+
     def accept_start_setup(self, setup):
         self.ledger.inventory.record_attempt(dict(complete=setup["supply_complete"]),
                                              NoteReadAttempt("starting_supply_incomplete"))
@@ -146,17 +135,15 @@ class NoteRuntime:
         self.setup = setup
         supply = dict(counts=self.setup["starting_supply"], readings=self.setup["readings"],
                       conflicts=self.setup["conflicts"], complete=self.setup["supply_complete"])
-        self._emit(self.ledger.begin_run(supply, self._tower(context),
-            run_id=self._run_id(),
-            main_discs=self.setup["main_discs"], setup_complete=self.setup["complete"]))
         self._record("note_setup_observed", **self.setup,
         started = self.ledger.begin_run(supply, tower, run_id=self.runtime.session.run_id)
         joint = getattr(self.runtime, "joint", None)
         if joint is not None:
             joint.begin_inventory(self.ledger.initial_inventory())
+        self._publish(started)
                             probability_eligible=self.setup["complete"])
         # The first result compares starting supply with inventory after both rewards.
-        self._emit(self.ledger.begin_battle("battle_1", floor=1, floor_complete=True,
+        self._publish(*self.ledger.begin_battle("battle_1", floor=1, floor_complete=True,
             floor_source="new_run_start", opening_included=True, independently_observed=False,
             analysis_eligible=False, probability_eligible=False,
             analysis_exclusion_reason="opening_and_first_battle_not_separable"))
@@ -178,11 +165,6 @@ class NoteRuntime:
         if not inventory.restored:
             self.ledger.inventory.record_attempt(inventory.observation, attempt)
             raise ValueError("背包音符明细未关闭")
-        observed["inventory_complete"] = bool(inventory and inventory["complete"])
-        if inventory is not None:
-            self.ledger.cache_spend_extras(inventory, page=self._bag_page(inventory))
-        self.bag_inventory = inventory
-        self.bag_inventory_revision = self.ledger.revision
         self.ledger.stage_inventory(inventory.observation, opening_page=inventory.page, attempt=attempt)
         self.setup = dict(self.setup or {}, **{key: value for key, value in observed.items()
                                               if key not in {"inventory", "complete"}})
@@ -197,7 +179,6 @@ class NoteRuntime:
         """Read an action's confirmed route position without creating HUD evidence."""
         tracker = self.runtime.tracker
         return tracker.state.floor if tracker is not None and tracker.decision_route_ready else None
-
 
                 self._record("note_source_floor_confirmed",
                     operation_id=pending["operation_id"], source_type="battle", **metadata)
@@ -214,28 +195,24 @@ class NoteRuntime:
         if floor is not None:
             self.floor = floor
 
+    @property
+    def observes_inventory(self):
+        return self.observing and self.ledger.started
+
+    @property
+    def visible_melodies(self):
+        return self.ledger.visible_melodies
+
     def publish_hud_inventory(self, observation, layout):
         attempt = NoteReadAttempt("note_bar_incomplete")
         if not observation.get("bar_present", False):
                 self._record("note_inventory_skipped", page=layout,
                     reason=observation.get("bar_reason"), floor=None)
-        row = self.ledger.observe(observation, page=layout)
-        row.update(floor=floor, floor_complete=floor_observation["complete"],
-            floor_observation=floor_observation, last_confirmed_floor=self.floor)
         self._emit(row)
-        pending = self.ledger.pending
-        if restored and layout == "result" and pending and pending["source_type"] in {"event", "combined_interval"}:
-            restored, navigated = self.complete_event_inventory(context, page="stable_battle_reward",
-                close_interval=(pending["source_type"] == "combined_interval"
-                                or pending["metadata"].get("stable_event_result_confirmed", False)))
-            return observation, restored, navigated
-        return observation, restored, False
-
                 page_id = self._record("note_stable_page_observed", page="potential",
                     source_basis="main_pipeline_confirmed_potential_page")
             page_id = self._record("note_stable_page_observed", page="potential",
                 source_basis="main_pipeline_confirmed_potential_page")
-
             self.ledger.inventory.record_attempt(observation, attempt)
             return None
         if layout == "result" and not self.in_shop and self.ledger.opens_battle_on_result(observation):
@@ -255,10 +232,6 @@ class NoteRuntime:
     def take_result(self):
         return self.ledger.take_result() if self.ledger.started else None
 
-    @staticmethod
-    def _bag_page(observation):
-        return "bag_skill" if observation.get("layout") == "bag_skill" else "bag_detail"
-
     def needs_decision_inventory(self):
         return self.ledger.started and (not self.ledger.inventory.latest_read.complete or bool(self._unknown_melodies()))
 
@@ -270,12 +243,15 @@ class NoteRuntime:
             self._publish(outcome)
             return None
         return outcome
+
     def prepare_menu_boundary(self, kind):
         boundary = self.ledger.prepare_menu_boundary(kind)
         return self._boundary_read(boundary.outcome), boundary.read_menu_inventory
 
     def confirm_event_potential_reward(self):
         self._publish(self.ledger.confirm_event_potential_reward())
+
+
     def observe_natural_battle(self, battle_count, *, floor, source_basis):
         """Use the route position only for the battle at that position."""
         accounted = self.ledger.closed_battle_count + self.ledger.pending_battle_count()
@@ -308,9 +284,6 @@ class NoteRuntime:
         self._record("note_bag_inventory_read", phase=phase, operation_id=pending["operation_id"],
             complete=bool(observation and observation["complete"]), bag_closed=restored, page=page,
             inventory_page=self._bag_page(observation) if observation else None)
-        return observation, restored, True
-
-
             self.publish_inventory(
                 {"counts": {melody: None}, "scope_melodies": [melody],
                  "missing": [melody], "complete": False}, page="purchase_unread",
@@ -333,6 +306,7 @@ class NoteRuntime:
             independently_observed=True, analysis_eligible=floor is not None,
             probability_eligible=floor is not None,
             analysis_exclusion_reason=None if floor is not None else "source_identity_unconfirmed"))
+
     def battle_inventory_boundary(self, page):
         return self._boundary_read(self.ledger.battle_inventory_boundary(page))
 
@@ -363,15 +337,16 @@ class NoteRuntime:
 
     def enter_shop(self):
         self.finish("shop_entry")
-        self.mode = "shop"
+        self._shop_location(True)
 
     def after_shop(self):
         self.finish("shop_exit")
-        self.mode = "field"
+        self._shop_location(False)
 
-    def finish(self, reason="boundary"):
-        if self.ledger is not None:
-            self._emit(self.ledger.finish_pending(reason=reason))
+    def _shop_location(self, in_shop):
+        self.in_shop = in_shop
+        if self.ledger.started:
+            self.ledger.reset_reward()
 
     def finish(self, reason="boundary", *, final=False, reward=False, unchanged_by_rule=False):
         if not self.ledger.started:
@@ -380,16 +355,23 @@ class NoteRuntime:
                                             unchanged_by_rule=unchanged_by_rule)
         self._publish(closed)
         return closed
+
+    @property
+    def settlement_order(self):
+        return self.setup.get("concertos") if self.setup else None
+
+    def accept_settlement(self, inventory, actual):
+        if inventory is not None:
+            inventory = self.publish_hud_inventory(inventory, "settlement")
         actual["score_and_concertos_complete"] = actual["complete"]
-        actual["inventory_complete"] = bool(inventory and inventory["complete"] and self.ledger
-                                             and self.ledger.current_observation["complete"])
+        inventory_complete, scope = self.ledger.inventory_scope_status()
+        actual["inventory_complete"] = bool(inventory and inventory["complete"] and inventory_complete)
         actual["complete"] = actual["score_and_concertos_complete"] and actual["inventory_complete"]
-        self.finish("settlement")
         self._record("note_settlement_observed", **actual,
+        self.finish("settlement", final=True)
             counts=inventory["counts"] if inventory else None,
             scope_melodies=self.ledger.current_observation["scope_melodies"] if inventory else [])
         return actual
-
     def derived_concertos(self):
         inventory = self.current_inventory()
         if not self.setup or inventory is None:

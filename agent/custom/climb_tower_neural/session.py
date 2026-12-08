@@ -1,13 +1,22 @@
 """Observed run facts shared by callbacks, independent of research recording."""
+from __future__ import annotations
+
 from collections import Counter
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 import threading
+from typing import TYPE_CHECKING
 import uuid
 
 from .shop_ui.context import ShelfCompleteness, ShelfEntry, ShopParams
+
+if TYPE_CHECKING:
+    from .events import EventDecision
+    from .shop import EnhancementCheckout
+    from .shop_drink_purchase import DrinkPurchase
     from .shop_ui.context import Item
+
 
 LINK_FIELDS = {"operation_id", "origin_operation_id", "offer_id", "reward_chain_id",
                "stock_scan_id", "shop_visit_id", "event_id", "source_type"}
@@ -26,6 +35,13 @@ class ShelfView:
     def item(self, grid_num: int) -> ShelfEntry:
         return next(item for item in self.items if item.grid_num == grid_num)
 
+
+@dataclass(frozen=True, slots=True)
+class ConfirmedEventChoice:
+    decision: EventDecision
+    observation: dict | None
+
+
 class RunSession:
     def __init__(self):
         self.lock = threading.RLock()
@@ -33,10 +49,15 @@ class RunSession:
 
     def reset(self):
         with self.lock:
+            self.run_id = None
             self.run_confirmed = False
             self.current_wallet_observation = None
             self._operations = []
             self._purchase_wallets = {}
+            self.pending_drink_purchase: DrinkPurchase | None = None
+            self.pending_enhancement: EnhancementCheckout | None = None
+            self._event_occurrence = None
+            self._event_decision: EventDecision | None = None
             self.shelf_generation = 0
             self.shelf_generation_id = None
             self.shelf_cause = ""
@@ -47,20 +68,94 @@ class RunSession:
             self._shelf_slot_types = {}
             self._purchased_slots = set()
 
+    def prepare_run(self):
+        """Allocate identity at the sent start click, before optional recording."""
+        with self.lock:
+            if self.run_confirmed or self.run_id is None:
+                self.reset()
+                self.run_id = uuid.uuid4().hex
+            return self.run_id
+
     def begin_run(self):
         """A real tower screen has confirmed the pending start click."""
-        self.reset()
-        self.run_confirmed = True
+        with self.lock:
+            run_id = self.run_id or uuid.uuid4().hex
+            self.reset()
+            self.run_id = run_id
+            self.run_confirmed = True
 
     def observe_event_menu(self, page_key, choices, menu_identity=None):
+        """Correlate observed evidence independently of optional recording."""
+        with self.lock:
+            if not self.run_confirmed or not choices:
+                return None
+            question, options = page_key
+            menu = [dict(text=text, consequence=consequence, box=list(choice.box),
+                         observations=deepcopy(getattr(choice, "observations", {})))
+                    for (text, consequence), choice in zip(options, choices)]
+            observed = [dict(ui_index=index, text=choice["text"], consequence=choice["consequence"],
+                observations={
+                    field: {key: value for key, value in reading.items() if key == "complete"}
+                    for field, reading in choice["observations"].items()})
+                for index, choice in enumerate(menu)]
+            signature = page_key, tuple(choice["observations"] for choice in observed)
             identity = ((menu_identity[0], frozenset(menu_identity[1])) if menu_identity else None)
+            current = self._event_occurrence
             same_occurrence = bool(current and not current["clicked"] and (
                 current["signature"] == signature if identity is None else current["identity"] == identity))
             repeated = same_occurrence and current["signature"] == signature
             if not same_occurrence:
+                current = dict(event_id=uuid.uuid4().hex, clicked=False)
+                self._event_occurrence = current
             current.update(question=question, choices=menu, signature=signature, identity=identity)
             return dict(event_id=current["event_id"], repeated=repeated, reobserved=same_occurrence and not repeated,
                         question=question, choices=observed)
+
+    @property
+    def event_decision(self):
+        with self.lock:
+            return self._event_decision
+
+    def cache_event_decision(self, decision):
+        with self.lock:
+            self._event_decision = decision
+
+    def select_event_choice(self, event_id, box, choice):
+        """Keep the selected event's evidence available after its route commits."""
+        with self.lock:
+            current = self._event_occurrence
+            if not self.run_confirmed or current is None or current["event_id"] != event_id:
+                return None
+            matches = [index for index, option in enumerate(current["choices"]) if option["box"] == box]
+            choice = dict(choice, selected_ui_index=matches[0] if matches else None)
+            changed = current.get("choice") != choice
+            current["choice"] = deepcopy(choice)
+            current["selection"] = None
+            if len(matches) == 1:
+                selected = current["choices"][matches[0]]
+                current["selection"] = dict(selected_box=list(box), selected_text=selected["text"],
+                                            displayed_consequence=selected["consequence"])
+            return dict(event_id=event_id, changed=changed, choice=choice)
+
+    def confirm_event_click(self, decision: EventDecision) -> ConfirmedEventChoice | None:
+        """Claim a visible transition once for the staged menu occurrence."""
+        with self.lock:
+            if self._event_decision is not decision:
+                return None
+            current = self._event_occurrence
+            observation = None
+            if decision.event_id is not None:
+                if current is None or current["event_id"] != decision.event_id or current["clicked"]:
+                    return None
+                current["clicked"] = True
+                observation = deepcopy(current)
+            self._event_decision = None
+            return ConfirmedEventChoice(decision, observation)
+
+    def event_snapshot(self):
+        with self.lock:
+            return deepcopy(self._event_occurrence)
+
     def observe_shelf(self, items: list[Item], *, shop_visit_id, params=ShopParams, refreshed=False):
         """Publish one actual shelf; scans never manufacture a generation."""
         with self.lock:

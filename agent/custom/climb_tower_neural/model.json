@@ -1,6 +1,4 @@
 {
-    "checkpoint": "models/v2.npz",
-    "model_id": "v2",
     "file_sha256": "fddfdad9b82757e1c4f7bff367d2597517e0b4bfbe5b72332465719c9904d4dd",
     "source_checkpoint_sha256": "083f54d5408fe4d13d67e3d7c225ffa8db6a2555b88486e2d7f73c4855f64de4",
     "parameter_sha256": "98b28c751af6c564588ebc51c0e2481b36e6634c1043281a30cae55b3c392c1e",
@@ -26,8 +24,14 @@
             "integrated_r3/stella/vendor/stella_sim.py"
         ]
     },
+    "checkpoint": "models/compact.npz",
+    "model_id": "compact",
     "license": {
-        "applies_to": ["models/v2.npz", "critic/"],
+        "applies_to": [
+            "models/compact.npz",
+            "critic/",
+            "joint/"
+        ],
         "copyright": "Copyright (c) 2026 dango636",
         "spdx": "MIT",
         "text": "LICENSE at the project or installation root"

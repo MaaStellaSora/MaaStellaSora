@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 from utils.logger import translate
+from .critic.environment import sim
         if baseline.last_decision and baseline.last_decision.effective_concerto_weight != decision.effective_concerto_weight:
             previous_total = None
         if decision.fallback_reason:
             self.logger.debug("Pure potential scoring for this menu: %s", decision.fallback_reason)
+            record = dict(model_id=decision.model_id, concerto_weight=decision.concerto_weight,
+                effective_concerto_weight=decision.effective_concerto_weight, fallback_reason=decision.fallback_reason,
+                action_record=sim.to_jsonable(action))
+            self.collector.model_decision(record, decision_index=self.decision_index, pool_observation=pool_snapshot())
 
 
 def action_name(action):

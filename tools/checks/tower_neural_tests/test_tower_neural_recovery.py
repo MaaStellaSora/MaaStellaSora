@@ -23,8 +23,9 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
         self.app_dir = Path(temporary.name)
         self.first = sampling_data.SamplingCollector(self.app_dir, Mock())
         self.second = sampling_data.SamplingCollector(self.app_dir, Mock())
-        self.first.begin_task("cn", "test")
         self.run_id = self.first.start_intent("start")
+        (self.app_dir / "interface.json").write_text('{"version":"v1.10.0"}', encoding="utf-8")
+        self.first.begin_task("cn", "test", concerto_weight=1.5, model_id="compact")
         self.first.confirm_start("entered")
         self.wallet_id = self.first.emit("wallet_observed", coin=410, coin_complete=True)
         self.directory = self.first.directory
@@ -77,6 +78,9 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
             self.second.recover_interrupted()
         tables = export_payload(self.database, self.run_id)["tables"]
         records = {row["record_id"]: json.loads(row["payload_json"]) for row in tables["records"]}
+        start = next(records[row["record_id"]] for row in tables["records"] if row["event_type"] == "exploration_start")
+        self.assertEqual((start["model_id"], start["maa_version"], start["concerto_weight"]),
+                         ("compact", "v1.10.0", 1.5))
         self.assertEqual(records[self.wallet_id]["coin"], 410)
         self.assertEqual(records[inventory]["counts"], {"alpha": 5})
         self.assertEqual(records[menu]["ocr_missing"], ["question"])

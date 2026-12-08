@@ -11,6 +11,7 @@ from tower_temp_directory import TowerTempDirectory
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural import research_data
+from custom.climb_tower_neural.purchase_evidence import purchase_wallet_evidence
 
 
 def candidate(**overrides):
@@ -108,6 +109,43 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT quality_status,usable_for_draw_statistics FROM potential_draw_validity"),
                          [("suspect", 0)])
 
+    def test_only_fallback_evidence_survives_decision_compaction(self):
+        fallback = dict(model_id="joint", concerto_weight=2, effective_concerto_weight=0,
+                        fallback_reason="unknown_notes", decision_index=2,
+                        action_record={"kind": "SELECT", "index": 1})
+        records = self.payloads(self.project(
+            ("joint", "model_decision", dict(joint_replay={}, values=[])),
+            ("fallback", "model_decision", dict(fallback, joint_replay={}, values=[])),
+        ))
+        self.assertNotIn("joint", records)
+        self.assertEqual(records["fallback"], fallback)
+
+    def test_purchase_receipt_stays_authoritative_when_archived_wallets_disagree(self):
+        before = dict(observation_id="before", coin=1216, coin_complete=True)
+        after = dict(observation_id="after", operation_id="buy", coin=1171, coin_complete=True)
+        receipt = purchase_wallet_evidence("buy", 45, [after], before_wallet=before, pipeline_wallet=after)
+        attempt = dict(operation_id="buy", wallet_before_observation_id="before")
+        result = dict(operation_id="buy", item={"price": 45}, success=True, reward_committed=True)
+        for after_rows, evidence, issue_code in (
+            ([], receipt, "purchase_archive_wallet_missing"),
+            ([("after", "wallet_observed", dict(after, coin=1151))], receipt, "purchase_archive_wallet_conflict"),
+            ([("after", "wallet_observed", after)], {}, None),
+        ):
+            with self.subTest(issue_code=issue_code):
+                payload = self.project(
+                    ("before", "wallet_observed", before),
+                    ("attempt", "purchase_attempt", attempt),
+                    *after_rows,
+                    ("later", "wallet_observed", dict(after, observation_id="later", coin=1151)),
+                    ("result", "purchase_result", dict(result, **evidence)),
+                )
+                stored = self.payloads(payload)["result"]
+                self.assertEqual((stored["coins_before"], stored["coins_after"], stored["purchase_debit"]), (1216, 1171, 45))
+                self.assertIs(stored["operation_confirmed"], True)
+                self.assertEqual(stored["wallet_observation_id"], "after")
+                self.assertEqual(stored["pipeline_wallet_observation_id"], "after" if evidence else "later")
+                issues = [row["code"] for row in payload["tables"]["quality_issues"] if row["record_id"] == "result"]
+                self.assertEqual(issues, [issue_code] if issue_code else [])
 
 if __name__ == "__main__":
     unittest.main()

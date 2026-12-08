@@ -155,6 +155,7 @@ class SamplingCollector:
         self._journal_rollback = {}
         self._pending_journal_gap = None
         self._pending_archives = set()
+        self.run_metadata = {}
         self._finish_holds = 0
         self._deferred_finish = None
         self.settlement_seen = False
@@ -340,9 +341,9 @@ class SamplingCollector:
     def owned_fields(self):
         return self.inventory.fields()
 
-    def begin_task(self, language, strategy):
         self.finish_at_boundary("task_restarted")
         self.run_confirmed = self.start_pending = False
+    def begin_task(self, language, strategy, *, concerto_weight=0.0, model_id=None, recording_enabled=None):
         if not self.enabled:
             return
         if self.upload:
@@ -360,6 +361,14 @@ class SamplingCollector:
         self._pending_potential_floor = None
         self._potential_floor_reads.clear()
         self._last_pool_observation = None
+        self.run_metadata = {"concerto_weight": concerto_weight}
+        if model_id is not None:
+            self.run_metadata["model_id"] = model_id
+        interface = self.app_dir / "interface.json"
+        if interface.is_file():
+            version = json.loads(interface.read_text(encoding="utf-8-sig")).get("version")
+            if version:
+                self.run_metadata["maa_version"] = version
         self._initial_pool_order_evidence = []
         self._observations.clear()
         self.reward = self.pending_selection = self.event = None
@@ -473,6 +482,7 @@ class SamplingCollector:
         self.run["start_attempt_record_id"] = self.emit("exploration_start", full_run_start_observed=self.run["full_run_start_observed"],
                   observation_policy="stable_pages_only_v1",
                   resumed=False, boundary_evidence=evidence, start_status="awaiting_entry",
+                  resumed=False, boundary_evidence=evidence, start_status="awaiting_entry", **self.run_metadata,
                   original_preset=self.preset, target_vector=self.target_vector,
                   **self.owned_fields())
 

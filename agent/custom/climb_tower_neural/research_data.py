@@ -13,6 +13,7 @@ import sqlite3
 
 from .purchase_evidence import purchase_wallet_evidence
 from .language import catalog_name_fields
+from .purchase_evidence import PURCHASE_WALLET_BASIS, purchase_wallet_evidence
 from .settlement_counts import check_potential_counts
 from .sampling_evidence import planned_combined_interval, reused_interval_components, battle_floor_outside_route
 from .sampling_journal import DAMAGE_SUFFIX
@@ -412,6 +413,8 @@ def _normalize_wallet_attempts(rows):
                 row["event_type"] = row["record_type"] = "wallet_recognition_attempt"
                 row["wallet_observation_id"] = final["record_id"]
     for row in rows:
+        if row["event_type"] == "purchase_result" and _has_purchase_wallet_receipt(row):
+            continue
         for key, value in tuple(row.items()):
             if key.endswith("wallet_observation_id") or key == "wallet_before_observation_id":
                 row[key] = replacements.get(value, value)
@@ -420,6 +423,7 @@ def _normalize_wallet_attempts(rows):
             if wallet:
                 row.update(coin=wallet["coin"], coin_complete=wallet["coin_complete"],
                            complete=wallet["coin_complete"] and row.get("floor_complete", False))
+    return replacements
 
 
 def _normalize_event_choices(rows):
@@ -497,6 +501,9 @@ class _Builder:
         self.tables = {table: [] for table in TABLES}
         self.issues = {}
         self.record_quality = defaultdict(lambda: "valid")
+def _has_purchase_wallet_receipt(row):
+    return (row.get("confirmation_basis") == PURCHASE_WALLET_BASIS
+            and {"debit_confirmed", "operation_confirmed", "confirmation_status"} <= row.keys())
 
     def issue(self, record_id, path, code, severity, message, evidence=None):
         identity = [self.run_id, record_id, path, code]
@@ -622,6 +629,7 @@ def build_payload(run_path):
     run = _session_record_ids(run, session_ids)
     all_rows = sorted(session + run, key=lambda row: row.get("sequence") or 0)
     _normalize_wallet_attempts(all_rows)
+    wallet_aliases = _normalize_wallet_attempts(all_rows)
     _normalize_event_choices(run)
     start = next((row for row in run if row["event_type"] == "exploration_start"), run[0])
     start_confirmation = next((row for row in run if row["event_type"] == "exploration_start_confirmed"
@@ -665,12 +673,14 @@ def build_payload(run_path):
         if event == "note_source_floor_confirmed" and row.get("floor_source") == "confirmed_battle_route":
             battle_floors[row["operation_id"]] = row["floor"]
             continue
+        if not retains_record(event, row):
             continue
         if event == "lifecycle_observed" and row.get("lifecycle_type") == "pipeline_node_completed":
             continue
         semantic.append(row)
     wallets = [dict(row, observation_id=row["record_id"])
                for row in run if row["event_type"] == "wallet_observed"]
+    wallets_by_id = {wallet["observation_id"]: wallet for wallet in wallets}
     attempts = {row.get("operation_id"): row for row in run if row["event_type"] == "purchase_attempt"}
     action_attempts = {}
     results = defaultdict(list)
@@ -712,6 +722,9 @@ def build_payload(run_path):
                     "partial" if row["confirmation_status"] == "wallet_missing" else "suspect",
                     "购买首后钱包差额未确认；未使用价格反推余额。",
                     {key: value for key, value in evidence.items() if key.endswith("record_id") or key.endswith("observation_id")})
+            if not _has_purchase_wallet_receipt(row):
+                row.update(_legacy_purchase_evidence(row, attempts, wallets))
+            inspect_purchase_wallets(quality, row, wallets_by_id, wallet_aliases)
         if event in ("event_menu_observed", "event_menu_reobserved", "event_choice", "event_choice_click_observed"):
             row["event_identity_basis"] = "local_menu_correlation"
         if event == "settlement_observed":
@@ -740,6 +753,7 @@ def build_payload(run_path):
         if row.get("source_attribution") == "confirmed_event_choice_and_following_reward_page":
             row["source_basis"] = "confirmed_history_reconstruction"
         basis = ("local_log_recovery" if row.get("observer") == "local_log_recovery" else
+                 "model_inference" if event == "model_decision" else
                  "inventory_difference_derivation" if event == "note_delta" else
                  "confirmed_history_reconstruction" if event == "pool_observed" else "game_UI_observation")
         if event == "pool_observed" and any(any(flags) for flags in

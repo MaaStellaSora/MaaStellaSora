@@ -26,6 +26,7 @@ class TowerNeuralUploadTests(unittest.TestCase):
             run_id = "a" * 32
             events = [
                 dict(event_type="exploration_start", full_run_start_observed=True,
+                     maa_version="v1.10.0", model_id="compact", concerto_weight=1.5,
                      original_preset={"party": []}, owned=[], owned_complete=True),
                 dict(event_type="note_delta", operation_id="battle-1", source_type="battle",
                      floor=1, before={"alpha": 0}, after={"alpha": 2}, delta={"alpha": 2},
@@ -81,6 +82,10 @@ class TowerNeuralUploadTests(unittest.TestCase):
             self.assertEqual(sent_manifest["content_schema_version"], 2)
             self.assertEqual(sent_manifest["research_upload"], manifest["research_upload"])
             self.assertFalse(sent_manifest["images_included"])
+            start = next(json.loads(row["payload_json"]) for row in received["tables"]["records"]
+                         if row["event_type"] == "exploration_start")
+            self.assertEqual((start["model_id"], start["maa_version"], start["concerto_weight"]),
+                             ("compact", "v1.10.0", 1.5))
             for private in ("private-participant", "private-session", "private-task", "participant_id"):
                 self.assertNotIn(private, json.dumps(received))
             restored = app / "received.sqlite3"

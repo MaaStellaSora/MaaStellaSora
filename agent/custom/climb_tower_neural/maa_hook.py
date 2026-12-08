@@ -2,6 +2,7 @@
 from copy import deepcopy
 from pathlib import Path
 import json
+import math
 
 from maa.agent.agent_server import AgentServer
 from utils.logger import get_logger
@@ -69,6 +70,7 @@ class ValueModelRuntime:
         self.collector.enabled = False
         self._collector_loaded = False
         self.model = None
+        self.joint = None
         self.event_policy = EventPolicy()
         self.tracker = None
         self.confirmed_preset = None
@@ -80,8 +82,34 @@ class ValueModelRuntime:
         self.bag_returned = True
         self.notes = NoteRuntime(self)
     @property
+    def concerto_weight(self):
+        return self.model.concerto_weight if self.model is not None else 0.0
+    @property
     def requires_notes(self):
         return self.task_open
+    def select_model(self, options):
+        value = options.get("concerto_weight", "0")
+        if isinstance(value, str) and not value.strip():
+            value = "0"
+        try:
+            weight = float(value)
+            if isinstance(value, bool) or not math.isfinite(weight):
+                raise ValueError(value)
+        except (TypeError, ValueError):
+            self.logger.error("$agent.custom.action.climb_tower_neural.concerto_invalid", {"value": value})
+            return False
+        self.joint = None
+        self.logger.info("$agent.custom.action.climb_tower_neural.concerto_selected", {"weight": weight})
+        try:
+            from .joint.runtime import JointRuntime
+
+            model = self._load_model()
+            self.joint = JointRuntime(self)
+            model.configure_task(weight, self.joint)
+        except (ImportError, OSError, ValueError, RuntimeError) as error:
+            self.logger.error("$agent.custom.action.climb_tower_neural.joint_load_failed", {"error": str(error)})
+            return False
+        return True
 
     def observe_wallet(self, reading):
         """Publish the UI's final wallet result before optional research storage."""
@@ -138,6 +166,8 @@ class ValueModelRuntime:
         self.session.reset()
         node = context.get_node_data("星塔_节点_选择潜能_agent") or {}
         options = (context.get_node_data("星塔_神经网络_运行环境") or {}).get("attach", {})
+        if not self.select_model(options):
+            return False
         upload_requested = options.get("research_upload") is True
         self.collector.finish_at_boundary("task_restarted")
         self.collector.enabled = (self.collection_enabled and self.requested(context)
@@ -146,6 +176,7 @@ class ValueModelRuntime:
             self.collector.loaded()
             self._collector_loaded = self.collector.enabled
         self.collector.begin_task(self.language(context), node.get("attach", {}).get("handler"))
+                                  concerto_weight=self.concerto_weight, model_id=self.model.model_id,
         if self.collector.enabled and upload_requested:
             try:
                 if self.collector.upload is None:

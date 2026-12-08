@@ -17,6 +17,7 @@
             "option": [
                 "神经网络爬塔_爬塔次数",
                 "神经网络爬塔_属性塔",
+                "神经网络爬塔_协奏倍率",
                 "神经网络爬塔_上传对局数据"
             ],
             "pipeline_override": {
@@ -153,6 +154,7 @@
                 },
                 "星塔_神经网络_运行环境": {
                     "attach": {
+                        "concerto_weight": "0",
                         "research_recording": true,
                         "research_upload": false
                     }
@@ -271,6 +273,26 @@
                     }
                 }
             ]
+        },
+        "神经网络爬塔_协奏倍率": {
+            "type": "input",
+            "label": "$interface.tower_neural.concerto_weight.label",
+            "inputs": [
+                {
+                    "name": "协奏倍率",
+                    "label": "$interface.tower_neural.concerto_weight.label",
+                    "description": "$interface.tower_neural.concerto_weight.description",
+                    "pipeline_type": "string",
+                    "default": "0"
+                }
+            ],
+            "pipeline_override": {
+                "星塔_神经网络_运行环境": {
+                    "attach": {
+                        "concerto_weight": "{协奏倍率}"
+                    }
+                }
+            }
         },
         "神经网络爬塔_上传对局数据": {
             "type": "switch",

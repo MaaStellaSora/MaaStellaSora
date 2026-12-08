@@ -1,18 +1,12 @@
 """FP32 NumPy inference for the v2 value model and its final-shop policy."""
 from __future__ import annotations
 
-import hashlib
-import json
-
 import numpy as np
 
-from .features import FEATURE_DIM, FEATURE_VERSION, TARGET_SCALE
+from .features import FEATURE_DIM, TARGET_SCALE
 from ._projection import PublicProjector
 from ._tail_projection import tail_domain, tail_features
 
-MODEL_VERSION = "stella_structured_q_r1"
-TAIL_VERSION = "pure_final_shop_action_residual_v1"
-ARCHITECTURE = "dango_root_shared_4823042_r6_v1"
 CORE_PREFIX = "pure.structured_core.weights."
 
 
@@ -24,9 +18,8 @@ def silu(x):
 class QNetwork:
     """Shared potential encoder and the pure policy's final-shop head."""
 
-    def __init__(self, params, metadata):
+    def __init__(self, params):
         self.params = params
-        self.metadata = metadata
         self.projector = PublicProjector()
         self.max_coins = int(params["tail_action.max_coins_value"])
         for value in params.values():
@@ -92,26 +85,3 @@ class QNetwork:
                       + self.params["tail_action.out.bias"]).reshape(-1)
         actor_q = np.where(terminal, base_q, base_q + correction)
         return base_q, actor_q
-
-    def checksum(self) -> str:
-        digest = hashlib.sha256()
-        for key in sorted(self.params):
-            value = self.params[key]
-            digest.update(key.encode("ascii"))
-            digest.update(str(value.shape).encode("ascii"))
-            digest.update(value.astype("<f4", copy=False).tobytes(order="C"))
-        return digest.hexdigest()
-
-    @classmethod
-    def load(cls, path) -> "QNetwork":
-        with np.load(path, allow_pickle=False) as data:
-            metadata = json.loads(data["__metadata__"].item())
-            if (metadata["model_version"] != MODEL_VERSION or metadata["feature_version"] != FEATURE_VERSION
-                    or metadata["architecture"] != ARCHITECTURE or metadata["tail_version"] != TAIL_VERSION
-                    or metadata["target_scale"] != TARGET_SCALE):
-                raise ValueError("Unsupported v2 model or feature layout")
-            params = {name: data[name] for name in data.files if name != "__metadata__"}
-        model = cls(params, metadata)
-        if model.checksum() != metadata["parameter_sha256"]:
-            raise ValueError("Checkpoint parameter checksum mismatch")
-        return model

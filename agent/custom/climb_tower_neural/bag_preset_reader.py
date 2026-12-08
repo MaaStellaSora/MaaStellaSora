@@ -29,6 +29,7 @@ from .name_matching import BAG_HEADER_MIN_SCORE, clean_name
 from .note_bag import SKILLS_READY
 from .note_ocr import OCR_RULES, TEXT_NODE, read_text, valid_text
 from .ui_flow import READ_TIMEOUT, read_until, wait_for
+)
 
 
 HEADER_NODE = "星塔_背包_潜能标记_agent"
@@ -245,14 +246,15 @@ class _Reader:
         self.catalog["characters"] = read(data_path("character_name_catalog.json"))["characters"]
 
     def _known_member(self, member):
-        role = next(index for index, item in enumerate(self.members, 1) if item is member)
+        role = next(index for index, item in enumerate(self._members, 1) if item is member)
         observed = dict(role=role, name=member.get("name", ""), cards=[
             dict(name=card.name()[0], name_confirmed=card.name()[1], rarity_class=card.rarity)
             for card in member["cards"]])
         # Crop OCR can add a decisive character vote without advancing the frame.
         if member.get("known_observed") == observed:
             return member["known_member"]
-        member["known_member"] = bag_member_character_id(observed, self.language, self.catalog) is not None
+        character = bag_member_character_id(observed, self.language, self._catalog)
+        member["known_member"] = complete_character_catalogue(character_potentials(self._catalog, character, role))
         member["known_observed"] = observed
         return member["known_member"]
 
@@ -442,6 +444,24 @@ class _Reader:
              and re.fullmatch(pattern, row["text"])),
             ((row["text"], row["score"]) for row in rows))
         return value if value is not None and 0 <= value <= maximum else None, rows
+    def detail_target(self) -> DetailTarget | None:
+        if not self._missing or not all(isinstance(issue, _CardIssue) and issue.field == "name"
+                                        for issue in self._missing):
+            return None
+        targets = {_CardIssue(member["position"], index, "name"): (card, box)
+            for member, card, index, box in self._visible_cards()
+            if self._card_missing(member, card) == ["name"]
+            and (len(self._missing) == 1 or self._known_member(member))}
+        if not all(issue in targets for issue in self._missing):
+            return None
+        card, box = targets[self._missing[0]]
+        return DetailTarget(box, card)
+
+    def confirm_detail(self, target: DetailTarget, text, current):
+        target._card.name_evidence = dict(text=text, source="selected_detail_title",
+            source_frame=self._frame, source_roi=list(DETAIL_TITLE_ROI), card_box=list(target.box))
+        self._missing.pop(0)
+        self.remember_view(current)
 
     def feed(self, image):
         self._confirm_display(image)
@@ -590,14 +610,6 @@ class _Reader:
         if result is None:
             if self.context.tasker.stopping:
                 return None
-            if len(self.missing) == 1 and self.missing[0].endswith(":name"):
-                for member in self.members:
-                    for card in member["cards"]:
-                        if card.crop_frame == self.frame and self._card_missing(member, card) == ["name"]:
-                            detail = self._read_detail_name(last_frame, card)
-                            if detail is not None or self.context.tasker.stopping:
-                                return detail
-            raise ValueError("背包当前可见页未读全：" + ", ".join(self.missing))
         return result[0]
 
     def _visible_cards(self):

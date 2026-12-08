@@ -47,6 +47,24 @@ def is_anonymous_non_target(item):
     return item.get("potential_id") is None and item.get("target_level") == 0
 
 
+def catalogue_title_matches(name, items, field, *, closest_within_role=False):
+    """Rank one owner's cards, or recover a single omitted glyph from a four-glyph title."""
+    key = clean_name(name)
+    if not key:
+        return []
+    ranked = []
+    for item in items:
+        alias = clean_name(item.get(field))
+        if not alias:
+            continue
+        if closest_within_role:
+            ranked.append((SequenceMatcher(None, key, alias).ratio(), item))
+        elif len(key) == 3 and len(alias) == 4 and any(alias[:i] + alias[i + 1:] == key for i in range(4)):
+            ranked.append((1., item))
+    best = max((score for score, _ in ranked), default=0.)
+    return [item for score, item in ranked if score == best]
+
+
 def match_name(name, aliases, *, role=None, rarity=None, preferred=None, party_bound=False):
     """Prefer normalized aliases; bound approximate matches by lexical evidence.
 

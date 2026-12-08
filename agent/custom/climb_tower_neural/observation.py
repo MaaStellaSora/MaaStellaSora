@@ -390,6 +390,28 @@ class ObservationTracker:
         coins = int(data.current_coin)
         if coins < 0:
             raise PotentialObservationIncomplete("神经网络未读到当前金币")
+            self._remember_offer(data)
+            self._remember_offer(data)
+        purchase = drink if source_name in ("drink", "specified_drink") else None
+        if purchase is not None:
+            state = purchase.reward_state(source_name, state)
+            source_observation = dict(source_observation, purchase_operation_id=purchase.operation_id)
+        state = replace(self._offer_state(state, phase, source, cards), **holdings.projection())
+        self._current_cards = items
+        self.holdings = holdings
+        self._route = replace(self._route, state=state, pending_source=None,
+                              source_observation=MappingProxyType(dict(source_observation)),
+                              pending_source_observation=None, pending_event=None)
+        self._page_key, self.selected_page_index = page_key, None
+        self._remember_offer(data)
+        for key in retired:
+            self.provisional_matcher.display_names.pop(key, None)
+        if purchase is not None:
+            purchase.commit_reward()
+    def _remember_offer(self, data):
+        bindings = getattr(data, "offer_bindings", None)
+        if bindings is not None:
+            bindings.commit(self.trekkers, self.provisional_matcher)
         normalized = []
         observed_items = getattr(data, "resolved_items", ())
         for index, potential in enumerate(data.potentials):
@@ -520,19 +542,6 @@ class ObservationTracker:
         if phase == "ENHANCE_PAGE":
             bonus = shared_enhancement_bonus((card[4], card[5]) for card in cards)
             belief = sim._enhance_posterior(belief, bonus)
-        purchase = getattr(self, "pending_shop_purchase", None)
-        if source_name in ("drink", "specified_drink") and purchase is not None:
-            if purchase["source_type"] != source_name:
-                raise PotentialObservationIncomplete("饮品奖励来源与本次购买不一致")
-            from .potential_adapter import consume_drink_stock
-            if not purchase["committed"]:
-                item = purchase["item"]
-                next_state = consume_drink_stock(self.state, price=item.price,
-                                                trekker_specified=item.trekker_specified)
-                item.bought = True
-                purchase["committed"] = True
-                self.state = next_state
-            source_observation["purchase_operation_id"] = purchase["operation_id"]
         self.state = replace(self.state, phase=phase, source=source, offer=tuple(cards),
                              pools=pools.projection(), P=p, Q=q, eBel=belief,
                              eventId=0, eventOptions=())
@@ -661,15 +670,6 @@ class ObservationTracker:
         else:
             self.provisional_matcher.inferred_acquisitions.pop((item["role"], item["identity"]), None)
         self.selected_page_index = index
-        bucket = (item["role"], item["quality"], item["target_level"], int(potential.old_level))
-        if is_anonymous_non_target(item):
-            if potential.old_level > 0:
-                self.anonymous_held[bucket] -= 1
-            self.anonymous_held[item["role"], item["quality"], 0, int(potential.new_level)] += 1
-            return
-        if item["identity"] not in self.acquired and potential.old_level > 0 and self.anonymous_held[bucket]:
-            self.anonymous_held[bucket] -= 1
-        self.acquired[item["identity"]] = (item, int(potential.new_level))
 
     def _event_snapshot(self):
         fields = ("state", "route_candidates", "pending_event", "pending_source", "source_observation",

@@ -25,6 +25,7 @@ def pool_contract(party, language):
             supplied = member.get("catalogue_order", {}).get(quality)
             order = (dict(ids=supplied, basis="provided_catalogue_order") if supplied is not None else
                 next((row for row in ORDERS["orders"] if row["character_id"] == member.get("character_id")
+                      and not member.get("local_potential_catalogue")
                       and row["role_type"] == role_type and row["quality"] == quality
                       and language in row["regions"]), None))
             if order is not None:

@@ -94,8 +94,19 @@ class NeuralPotentialInteractor(Interactor, PotentialInteractor):
         rows = detail.filtered_results if detail and detail.hit else []
         rows = [row for row in rows if row.text.strip() and tuple(row.box) != tuple(roi)]
         if not rows or (potential.name and " ".join(row.text for row in rows) != potential.name):
+def rarity_anchors_by_slot(layouts, anchors):
+    """Locate rarity templates by their centers, even if a slot was missed."""
+    slots = {}
+    for rarity, box in anchors:
+        center_x = box[0] + box[2] / 2
+        slot = next((i for i, layout in enumerate(layouts)
+                     if layout.general_potential_roi[0] <= center_x
+                     < layout.general_potential_roi[0] + layout.general_potential_roi[2]), None)
+        if slot is None or slot in slots:
             return None
         return list(rows[0].box)
+        slots[slot] = rarity, box
+    return slots
 
     def select_potential(self, potential):
         box = self.get_card_box(potential)
@@ -117,10 +128,12 @@ class NeuralPotentialInteractor(Interactor, PotentialInteractor):
         return " ".join(row.text for row in self._recognize(NAME_NODE, roi=roi))
 
     def get_potential_level(self, roi):
-        marker = self._recognize("星塔_神经网络_潜能_定位等级上升图标", roi=roi)
+        marker_roi = [*roi[:3], roi[3] + RULES["level_marker_bottom_padding"]]
+        marker = self._recognize("星塔_神经网络_潜能_定位等级上升图标", roi=marker_roi)
         if marker and (width := marker[0].box[0] - roi[0]) > 0:
+            marker_roi[2] = width
             roi = [roi[0], roi[1], width, roi[3]]
-        transition = self._recognize("星塔_神经网络_潜能_定位等级过渡图标", roi=roi)
+        transition = self._recognize("星塔_神经网络_潜能_定位等级过渡图标", roi=marker_roi)
         if len(transition) == 1:
             box = transition[0].box
             right = box[0] + box[2]

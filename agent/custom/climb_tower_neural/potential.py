@@ -292,24 +292,6 @@ def _needs_trekker_portrait(tracker, role):
         for items in tracker.local_names.values() for item in items)
 
 
-def commit_potential_take(runtime):
-    """Commit inventory only after the Take callback has confirmed leaving its page."""
-    pending = runtime.pending_take
-    if pending is None:
-        return False
-    if not pending.committed:
-        pending.tracker.selected(pending.potential)
-        pending.committed = True
-        # A following reward can have similar cards and the same wallet.
-        # The confirmed exit, rather than the old signature, opens a new page.
-        if pending.tracker is not None:
-            pending.tracker.close_potential_page()
-            purchase = getattr(pending.tracker, "pending_shop_purchase", None)
-            confirmed_page = (pending.evidence or {}).get("take_confirmation")
-            if purchase is not None and confirmed_page in (BY_NAME["shop"].node, BY_NAME["shop_main"].node):
-                purchase["return_page"] = confirmed_page
-    runtime.pending_take = None
-    return True
 
 
 def read_potential_take_page(screen, pending, *, buttons=None, reuse_offer_levels=False, allow_unselected=False,
@@ -323,29 +305,12 @@ def read_potential_take_page(screen, pending, *, buttons=None, reuse_offer_level
     if len(buttons) != 1 and not (allow_unselected and not buttons):
         return PotentialTakePage(visible=bool(buttons))
     core = screen.check_core_potential()
-    rarity_hits = [] if core else sorted(
-        (result.box[0], rarity, result.box)
-        for rarity, node in (("common", "星塔_节点_选择潜能_识别普通潜能数量_agent"),
-                             ("rare", "星塔_节点_选择潜能_识别稀有潜能数量_agent"))
-        for result in screen._recognize(node))
-    rarities = ["core"] * 3 if core else [rarity for _, rarity, _ in rarity_hits]
-    if not 1 <= len(rarities) <= 3:
-        rarities = []
-    page = PotentialTakePage(visible=bool(buttons or rarities or core))
-    if not rarities:
-        return page
-    layouts = pending.layouts[len(rarities)]
     if buttons:
         page.button = buttons[0]
         page.selected_index = next((i for i, layout in enumerate(layouts)
             if layout.x_bound[0] <= page.button[0] <= layout.x_bound[1]), -1)
         if page.selected_index < 0:
             return page
-    if not core and len(rarity_hits) > 1:
-        # Take can appear before the selected card has finished rising. Align
-        # the existing rarity anchors by the same offset used for text ROIs.
-        tops = [box[1] + (pending.selected_offset if i == page.selected_index else 0)
-                for i, (_, _, box) in enumerate(rarity_hits)]
         if max(tops) - min(tops) > 3:
             return page
     potentials = []
@@ -364,19 +329,6 @@ def read_potential_take_page(screen, pending, *, buttons=None, reuse_offer_level
     # source. A following reward can instead be a mixed enhancement page.
     single_role = (before_take and not core and pending.data is not None
                    and pending.data.params.potential_source != "enhance")
-    identities = None
-    if pending.tracker.provisional_items:
-        try:
-            _read_recommendations(screen, potentials)
-        except PotentialObservationIncomplete:
-            return page
-    if reuse_offer_levels and not any(
-            item.get("provisional") for item in getattr(pending.data, "resolved_items", ())):
-        try:
-            identities = _resolve_potential_items(screen, pending.tracker, potentials,
-                pending.selected_offset, single_role=single_role, pending=pending)
-        except PotentialObservationIncomplete:
-            pass
     # Selecting a card changes its pose, not the already observed offer.
     # Before our first Take, verify every live identity/rarity and the target
     # Take slot, then reuse the complete offer levels instead of OCRing the
@@ -395,19 +347,6 @@ def read_potential_take_page(screen, pending, *, buttons=None, reuse_offer_level
                 roi = list(potential.layout.general_potential_level_roi)
                 roi[1] -= pending.selected_offset if i == page.selected_index else 0
                 old, new = screen.get_potential_level(roi)
-                if not 0 <= old < new <= MAX_POTENTIAL_LEVEL:
-                    return page
-        potential.old_level, potential.new_level = old, new
-    original_items = getattr(pending.data, "resolved_items", ())
-    has_estimates = any(item.get("identity_runtime_status") == "inferred" for item in original_items)
-    if has_estimates:
-        old_values = tuple(card[2:] for card in pending.page_signature)
-        values = tuple((p.rarity, p.old_level, p.new_level) for p in potentials)
-        if values != old_values:
-            page.visible_offer = "changed"
-        elif all(clean_name(p.name) == clean_name(original.name) and _same_badge(p, original)
-                 for p, original in zip(potentials, pending.data.potentials)):
-            page.visible_offer = "same"
     if before_take and has_estimates:
         # A guess belongs to the accepted offer. OCR changes while selecting
         # must not permute its slots or fabricate a different reward page.
@@ -432,12 +371,6 @@ def read_potential_take_page(screen, pending, *, buttons=None, reuse_offer_level
         item.get("identity_runtime_status") == "inferred" for item in identities)
     page.signature = tuple(_card_signature(item, p.rarity, p.old_level, p.new_level)
                            for p, item in zip(potentials, identities))
-    if has_estimates:
-        page.identity_observed = page.identity_observed and any(
-            current != original and (
-                item.get("identity_runtime_status") != "inferred"
-                or (isinstance(current[0], int) and current[1] != original[1]))
-            for current, original, item in zip(page.signature, pending.page_signature, original_items))
     return page
 
 
@@ -476,23 +409,6 @@ def _confirm_potential_take(screen, pending, logger, *, timeout, max_clicks, tak
             page_left = page_left or absent_frames >= 2
             return None
         absent_frames = 0
-        page = read_potential_take_page(screen, pending, buttons=buttons)
-        if page.visible_offer == "changed":
-            return "page", page.signature or "changed_card_values"
-        if page.signature is not None:
-            incomplete_frames = 0
-            if page_left and not page.identity_observed:
-                return "next_take", page.selected_index
-            if page.identity_observed and page.signature != pending.page_signature:
-                return "page", page.signature
-            page_left = False
-        elif page_left and page.selected_index >= 0:
-            incomplete_frames += 1
-            if incomplete_frames >= 3:
-                return "next_take", page.selected_index
-        else:
-            incomplete_frames = 0
-        return None
 
     def retry(image):
         nonlocal take_sent
@@ -692,33 +608,10 @@ class ModelPotentialHandler(NeuralRecommendationHandler):
                     potential.old_level, potential.new_level, self.data.params.potential_source):
                 raise PotentialObservationIncomplete(
                     f"本帧潜能等级未完整识别：{potential.name} {potential.old_level}→{potential.new_level}")
-        identities = _resolve_potential_items(self.screen, tracker, self.data.potentials,
+        self.data.offer_bindings = bind_offer_cards(self.screen, tracker, self.data.potentials,
             self.data.params.selected_potential_offset,
             single_role=not self.data.core_potential and self.data.params.potential_source != "enhance")
-        keys = [(item["role"], item["identity"]) for item in identities]
-        if len(set(keys)) != len(keys):
-            raise PotentialObservationIncomplete("本帧候选包含重复潜能身份，等待下一帧识别")
-        if not self.data.core_potential and any(tracker.identity_levels.get(
-                (item["role"], item.get("identity_reassigned_from", item["identity"])), 0) != potential.old_level
-                for item, potential in zip(identities, self.data.potentials)):
-            raise PotentialObservationIncomplete("本帧潜能等级与已确认持有尚未一致，等待下一帧识别")
-        for potential, item in zip(self.data.potentials, identities):
-            self._set_trekker(tracker, potential, item["role"])
-            if item.get("provisional"):
-                tracker.provisional_matcher.remember(potential.name, item,
-                    estimated=item.get("identity_runtime_status") == "inferred")
-        self.data.resolved_items = tuple(identities)
 
-    def _set_trekker(self, tracker, potential, role):
-        if role not in tracker.trekkers:
-            tracker.trekkers[role] = Trekker(index=role - 1, image=np.array([]), is_main=role == 1)
-        trekker = tracker.trekkers[role]
-        # A local slot may learn a shared-name alias only on a later page.
-        # Keep each resolved role's portrait now, while its identity is clear.
-        if not trekker.image.size and _needs_trekker_portrait(tracker, role):
-            trekker.image = self.screen.crop_screenshot(
-                _trekker_roi(potential, self.data.params.selected_potential_offset)).copy()
-        potential.trekker = trekker
 
     def choose_potential(self):
         tracker = self.runtime.require_tracker()

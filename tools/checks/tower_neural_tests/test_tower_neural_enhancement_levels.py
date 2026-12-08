@@ -69,7 +69,17 @@ class TowerNeuralEnhancementLevelTests(unittest.TestCase):
 
                 handler.cache_potential_data(selected)
                 self.assertEqual(tracker.identity_levels, before)
-                self.assertTrue(commit_potential_take(handler.runtime))
+                pending = handler.runtime.pending_take
+                checkout = SimpleNamespace(reward_taken=False)
+                tracker.session.pending_enhancement = checkout
+                handler.runtime.collector = Mock()
+                self.assertFalse(commit_potential_take(handler.runtime, pending))
+                self.assertFalse(checkout.reward_taken)
+                pending.evidence["take_confirmation"] = "potential_cards_changed"
+                self.assertTrue(commit_potential_take(handler.runtime, pending))
+                self.assertFalse(commit_potential_take(handler.runtime, pending))
+                self.assertTrue(checkout.reward_taken)
+                handler.runtime.collector.selection_confirmed.assert_called_once_with("potential_page_transition")
                 item = tracker.identify(selected.name, role=selected.trekker.index + 1, rarity=selected.rarity)
                 expected = before.copy()
                 expected[item["role"], item["identity"]] = levels[selected.index][1]

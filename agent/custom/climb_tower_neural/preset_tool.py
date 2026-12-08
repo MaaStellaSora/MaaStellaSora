@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .critic.rules import MAX_POTENTIAL_LEVEL
 from .name_matching import (
-    BAG_HEADER_MIN_SCORE, clean_name, identity_key, is_anonymous_non_target, match_name,
+    BAG_HEADER_MIN_SCORE, catalogue_title_matches, clean_name, identity_key, is_anonymous_non_target, match_name,
 )
 from .pool_identity import pool_contract
 from .paths import data_path
@@ -26,6 +26,11 @@ def catalog_rows(catalog):
             key = (row["potential_id"], tuple(row["roles"]))
             rows.setdefault(key, {}).update({k: v for k, v in row.items() if v is not None})
     return list(rows.values())
+def character_id_from_name(name, language, characters=()):
+    """Resolve a header independently of whether its potential catalogue exists."""
+    field, key = catalog_name_field(language), clean_name(name)
+    return next((row["character_id"] for row in (*characters, *_character_names())
+        if row.get(field) and clean_name(row[field]) == key), None)
 
 
 def bag_member_character_id(member, language, catalog):
@@ -36,11 +41,7 @@ def bag_member_character_id(member, language, catalog):
     The reader uses the same vote before deciding which names need strict OCR.
     """
     name_field = catalog_name_field(language)
-    characters = catalog.get("characters")
-    if characters is None:
-        characters = read(data_path("character_name_catalog.json"))["characters"]
-    character_id = next((row["character_id"] for row in characters
-        if row.get(name_field) and clean_name(row[name_field]) == clean_name(member.get("name"))), None)
+    character_id = character_id_from_name(member.get("name"), language, catalog.get("characters", ()))
     if character_id is not None:
         return character_id
     role_type = "master" if member["role"] == 1 else "assist"
@@ -89,7 +90,9 @@ def compile_bag_preset(party, language, catalog):
             if rarity(row) == kind and row.get(name_field):
                 aliases[clean_name(row[name_field])].append(dict(row, role=1, rarity_class=kind))
         result = match_name(name, aliases, rarity=kind, party_bound=True)
-        return result.items[0] if len(result.items) == 1 else None
+        matches = result.items or catalogue_title_matches(
+            name, (item for items in aliases.values() for item in items), name_field)
+        return matches[0] if len(matches) == 1 else None
 
     def raw_names(value):
         if isinstance(value, list):

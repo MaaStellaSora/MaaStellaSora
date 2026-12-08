@@ -7,9 +7,10 @@ Guessed display names break ties but never become trusted aliases.
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import product
+from typing import Literal
 
 from .language import catalog_name_fields
-from .name_matching import clean_name, identity_key
+from .name_matching import NameMatch, clean_name, identity_key
 
 
 def matches_target(observed, target):
@@ -32,6 +33,8 @@ class CardBinding:
     items: tuple
     estimated: bool = False
     method: str = "known_catalogue"
+    runtime_status: Literal["confirmed", "inferred"] | None = None
+    catalogue_match: NameMatch | None = None
 
     @property
     def item(self):

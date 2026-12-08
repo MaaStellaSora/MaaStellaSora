@@ -29,6 +29,40 @@
         "action": {
             "type": "Click"
         },
+        "post_delay": 1500,
+        "next": [
+            "星塔_出发_主界面",
+            "星塔_出发_补点等待_agent"
+        ]
+    },
+    "星塔_出发_补点等待_agent": {
+        "description": "首点后仍在首页时等待转场，重新截图先确认成功页，再检查是否仍需补点。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_主页_出发"
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "星塔_出发_主界面",
+            "星塔_出发_补点_agent"
+        ]
+    },
+    "星塔_出发_补点_agent": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_主页_出发"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "星塔_出发_主界面"
         ]

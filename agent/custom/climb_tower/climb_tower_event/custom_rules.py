@@ -1,3 +1,4 @@
+import re
 from typing import Callable
 from maa.context import Context
 
@@ -7,6 +8,36 @@ from .models import EventInfo, Choice
 CustomFunction = Callable[[Context, dict, EventInfo, list[Choice]], Choice | None]
 
 CUSTOM_RULE_REGISTRY: dict[str, CustomFunction] = {}
+
+def _match_regex(actual: str, pattern: str | list | tuple | None) -> bool:
+    if pattern is None or actual is None:
+        return False
+
+    if isinstance(pattern, (list, tuple)):
+        return any(_match_regex(actual, item) for item in pattern)
+
+    expr = str(pattern).strip()
+    text = str(actual).strip()
+    if not expr or not text:
+        return False
+
+    try:
+        return re.search(expr, text, flags=re.IGNORECASE) is not None
+    except re.error:
+        return re.search(re.escape(expr), text, flags=re.IGNORECASE) is not None
+
+
+def matching_choices(rule: dict, event_info: EventInfo) -> list[Choice]:
+    question = rule.get("question")
+    choices, consequences = rule.get("choices"), rule.get("consequences")
+    if question and not _match_regex(event_info.question, question):
+        return []
+    if not (choices or consequences or rule.get("custom")):
+        return []
+    return [choice for choice in event_info.choices
+            if (not choices or _match_regex(choice.text, choices))
+            and (not consequences or _match_regex(choice.consequence, consequences))]
+
 
 def custom_rule(name: str):
     """注册自定义状态判断函数的装饰器"""

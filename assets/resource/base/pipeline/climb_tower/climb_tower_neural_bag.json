@@ -1,2 +1,732 @@
+{
+    "星塔_神经网络_背包预设_准备显示": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_背包预设_显示就绪",
+            "星塔_神经网络_背包预设_切换"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_显示就绪": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_检查置顶"
+        ]
+    },
+    "星塔_神经网络_背包预设_切换": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "post_wait_freezes": {
+            "time": 100,
+            "timeout": 1500
+        },
+        "rate_limit": 100,
+        "timeout": 1500,
+        "next": [
+            "星塔_神经网络_背包预设_切换完成",
+            "星塔_神经网络_背包预设_等待切换"
+        ]
+    },
+    "星塔_神经网络_背包预设_切换完成": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_准备显示"
+        ]
+    },
+    "星塔_神经网络_背包预设_等待切换": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 1500,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_切换完成",
+            "星塔_神经网络_背包预设_复核切换"
+        ]
+    },
+    "星塔_神经网络_背包预设_复核切换": {
+        "action": {
+            "type": "DoNothing"
+        },
         "post_delay": 3000,
+        "rate_limit": 100,
+        "timeout": 1000,
+        "next": [
+            "星塔_神经网络_背包预设_切换完成",
+            "星塔_神经网络_背包预设_切换补点",
+            "星塔_神经网络_背包预设_切换不补点"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ],
         "description": "首轮复核后仍未切换，等待三秒再用新截图优先验收；仅能确认原控件时补点一次。"
+    },
+    "星塔_神经网络_背包预设_切换补点": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "post_wait_freezes": {
+            "time": 100,
+            "timeout": 1500
+        },
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_切换完成"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_切换不补点": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_背包预设_检查置顶": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_已置顶",
+            "星塔_神经网络_背包潜能_置顶"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_已置顶": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_采集页面"
+        ]
+    },
+    "星塔_神经网络_背包预设_采集页面": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_背包预设_读取页面"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_补读详情"
+        ]
+    },
+    "星塔_神经网络_背包预设_读取页面": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_页后"
+        ]
+    },
+    "星塔_神经网络_背包预设_页后": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_扫描完成",
+            "星塔_神经网络_背包潜能_向下"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_扫描完成": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_背包预设_滚动完成": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_采集页面"
+        ]
+    },
+    "星塔_神经网络_背包预设_补读详情": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 1000,
+        "next": [
+            "星塔_神经网络_背包预设_页面完整",
+            "星塔_神经网络_背包预设_详情目标"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_页面完整": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_页后"
+        ]
+    },
+    "星塔_神经网络_背包预设_详情目标": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "post_wait_freezes": {
+            "time": 100,
+            "timeout": 1500
+        },
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_详情名称"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_选择替代"
+        ]
+    },
+    "星塔_神经网络_背包预设_详情名称": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_补读详情"
+        ]
+    },
+    "星塔_神经网络_背包预设_选择替代": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 1000,
+        "next": [
+            "星塔_神经网络_背包预设_另选卡片"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_另选卡片": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "post_wait_freezes": {
+            "time": 100,
+            "timeout": 1500
+        },
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_返回目标卡"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_返回目标卡": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "post_wait_freezes": {
+            "time": 100,
+            "timeout": 1500
+        },
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包预设_详情名称"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包预设_扫描失败"
+        ]
+    },
+    "星塔_神经网络_背包预设_扫描失败": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_背包音符_采集技能": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_背包音符_技能数量"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包音符_检查技能结果"
+        ]
+    },
+    "星塔_神经网络_背包音符_技能数量": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_需要详情",
+            "星塔_神经网络_背包音符_离开详情"
+        ]
+    },
+    "星塔_神经网络_背包音符_检查技能结果": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_需要详情",
+            "星塔_神经网络_背包音符_离开详情"
+        ]
+    },
+    "星塔_神经网络_背包音符_需要详情": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_打开音符详情"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包音符_离开详情"
+        ]
+    },
+    "星塔_神经网络_背包音符_采集详情": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_背包音符_详情数量"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包音符_合并入口"
+        ]
+    },
+    "星塔_神经网络_背包音符_详情数量": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_合并入口"
+        ]
+    },
+    "星塔_神经网络_背包音符_合并入口": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_合并详情"
+        ]
+    },
+    "星塔_神经网络_背包音符_合并详情": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_详情完成",
+            "星塔_神经网络_音符详情向下"
+        ]
+    },
+    "星塔_神经网络_背包音符_详情完成": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_离开详情"
+        ]
+    },
+    "星塔_神经网络_背包音符_离开详情": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_可离开",
+            "[JumpBack]星塔_背包_关闭音符效果窗口_agent"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包音符_返回"
+        ]
+    },
+    "星塔_神经网络_背包音符_返回": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_背包音符_可离开": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_背包_秘纹技能界面_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_返回",
+            "星塔_神经网络_背包音符_关闭背包"
+        ]
+    },
+    "星塔_神经网络_背包初始化_打开": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3500,
+        "next": [
+            "星塔_神经网络_背包初始化_已打开",
+            "[JumpBack]星塔_点击背包按钮_agent"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包初始化_未打开"
+        ]
+    },
+    "星塔_神经网络_背包初始化_已打开": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_背包_核实背包界面_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_value_pipeline_action"
+            }
+        },
+        "post_delay": 0,
+        "next": [
+            "星塔_神经网络_背包初始化_读音符"
+        ]
+    },
+    "星塔_神经网络_背包初始化_读音符": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_value_pipeline_action"
+            }
+        },
+        "post_delay": 0,
+        "next": [
+            "星塔_神经网络_背包初始化_关闭背包"
+        ]
+    },
+    "星塔_神经网络_背包初始化_未打开": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_value_pipeline_action"
+            }
+        },
+        "post_delay": 0,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包初始化_原页"
+        ]
+    },
+    "星塔_神经网络_背包初始化_原页": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_背包音符_盘中": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_已开包",
+            "[JumpBack]星塔_背包_扫描音符_打开背包界面_agent"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包音符_返回"
+        ]
+    },
+    "星塔_神经网络_背包音符_已开包": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_背包_核实背包界面_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_首局"
+        ]
+    },
+    "星塔_神经网络_背包音符_首局": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_技能页",
+            "[JumpBack]星塔_背包_打开秘纹技能_agent"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包音符_离开详情"
+        ]
+    },
+    "星塔_神经网络_背包音符_技能页": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_背包_秘纹技能界面_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_采集技能"
+        ]
+    },
+    "星塔_神经网络_背包音符_关闭背包": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3000,
+        "next": [
+            "星塔_神经网络_背包音符_返回",
+            "[JumpBack]星塔_背包_点击退出按钮_agent"
+        ]
+    },
+    "星塔_神经网络_背包初始化_关闭背包": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 3500,
+        "next": [
+            "星塔_神经网络_背包初始化_原页",
+            "[JumpBack]星塔_背包_点击退出按钮_agent"
+        ]
+    }
+}

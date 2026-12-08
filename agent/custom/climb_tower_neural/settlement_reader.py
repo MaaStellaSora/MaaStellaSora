@@ -1,5 +1,4 @@
 """Neural settlement observations, followed by the existing note-tab scan."""
-from contextvars import ContextVar
 from copy import deepcopy
 
 from maa.custom_action import CustomAction
@@ -9,132 +8,85 @@ from custom.climb_tower.climb_tower_record_scan import (
     LEVEL_NODE, LOOP_NODE, POTENTIAL_LOCATION_NODE, POTENTIAL_RECOGNITION_NODE, RecordScanAction,
 )
 from .interactor import Interactor
+from .note_bag import OPEN_SKILLS
 from .ocr_number import assess_ocr_number
 from .settlement_counts import check_potential_counts
 from .ui_flow import read_until
+
+
+def configure_settlement_tab(context):
+    """Keep the settlement ROI while reusing the active resource's skill-tab label."""
+    expected = context.get_node_data(OPEN_SKILLS)["recognition"]["param"]["expected"]
+    context.override_pipeline({
+        "星塔_神经网络_结算切秘纹页": {"recognition": {"param": {"expected": expected}}},
+    })
 
 
 class SettlementReader(CustomAction):
     def __init__(self, runtime):
         super().__init__()
         self.runtime = runtime
-        self._observed = ContextVar("record_scan_observations", default=None)
 
     def run(self, context, argv):
         collector = self.runtime.collector
         context = collector.context(context)
         observed = {}
-        token = self._observed.set(observed)
-        try:
             with collector.capture("settlement") as read:
-                image = Interactor.capture(context)
-                if context.tasker.stopping:
-                    return False
-                level, parts = -1, []
-                first, count_conflicts = True, []
+            image = Interactor.capture(context)
+            if context.tasker.stopping:
+                return False
+            level, parts = -1, []
+            first, count_conflicts = True, []
 
-                def observe(frame):
-                    nonlocal image, level, parts, first
-                    if not first:
-                        ready = context.run_recognition("星塔_记录界面_读取数值_agent", frame)
-                        if not ready or not ready.hit:
-                            return None
-                    first = False
-                    image = frame
-                    level = self._read_record_level(context, image, LEVEL_NODE)
-                    parts = self._read_potential_counts(context, image,
-                        POTENTIAL_LOCATION_NODE, POTENTIAL_RECOGNITION_NODE, warn=False)
-                    for conflict in observed["potential_counts_conflicts"]:
-                        if conflict not in count_conflicts:
-                            count_conflicts.append(conflict)
-                    if count_conflicts:
-                        observed["potential_counts_conflicts"] = list(count_conflicts)
-                        observed["potential_counts_complete"] = False
-                        for conflict in count_conflicts:
-                            observed["potential_counts"][conflict["ui_position"] - 1] = None
-                        parts = []
-                    return True if level >= 0 and parts else None
+            def observe(context, frame):
+                nonlocal level, parts, first
+                if not first:
+                    ready = context.run_recognition("星塔_记录界面_读取数值_agent", frame)
+                    if not ready or not ready.hit:
+                        return None
+                first = False
+                screen = Interactor(context)
+                screen.image = frame
+                level = screen._read_number(LEVEL_NODE)
+                observed.update(record_level=level if level >= 0 else None, record_level_complete=level >= 0,
+                                **self._read_potential_counts(context, frame))
+                for conflict in observed["potential_counts_conflicts"]:
+                    if conflict not in count_conflicts:
+                        count_conflicts.append(conflict)
+                if count_conflicts:
+                    observed["potential_counts_conflicts"] = list(count_conflicts)
+                    observed["potential_counts_complete"] = False
+                    for conflict in count_conflicts:
+                        observed["potential_counts"][conflict["ui_position"] - 1] = None
+                parts = observed["potential_counts"] if observed["potential_counts_complete"] else []
+                return True if level >= 0 and parts else None
 
-                read_until(context, observe, initial_image=image)
-                if context.tasker.stopping:
-                    return False
-                if not observed["potential_counts_complete"]:
-                    collector.logger.warning(
-                        "$agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed")
                 observed["read_id"] = read.read_id
-                if RecordScanAction._is_options_active(context, LOOP_NODE):
-                    attach = (context.get_node_data(LOOP_NODE) or {}).get("attach", {})
-                    attach.update(record_level=level, potential_count=sum(parts) if parts else -1)
-                    context.override_pipeline({LOOP_NODE: {"attach": attach}})
         finally:
             self._observed.reset(token)
+            read_until(context, observe, initial_image=image)
+            if context.tasker.stopping:
+                return False
+            if not observed["potential_counts_complete"]:
+                collector.logger.warning(
+                    "$agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed")
+            if RecordScanAction._is_options_active(context, LOOP_NODE):
+                attach = (context.get_node_data(LOOP_NODE) or {}).get("attach", {})
+                attach.update(record_level=level, potential_count=sum(parts) if parts else -1)
+                context.override_pipeline({LOOP_NODE: {"attach": attach}})
         collector.settlement_result = observed
         collector.emit("settlement_observed", **observed)
-        self._read_note_settlement(context, image)
         return True
 
-    @staticmethod
-    def _prepare_save_recognition(context):
-        save_node = "星塔_保存记录_agent"
-        recognition = (context.get_node_data(save_node) or {}).get("recognition", {})
-        if recognition.get("type") != "OCR":
-            return
-        # Copy the current server's original dictionary. The ordinary task
-        # keeps that node unchanged; only this neural task adds a fallback.
-        text_node = "星塔_神经网络_结算保存文字"
-        context.override_pipeline({
-            text_node: {"recognition": deepcopy(recognition)},
-            save_node: {"recognition": {"type": "Or", "param": {"any_of": [
-                text_node, "星塔_神经网络_结算保存图形",
-            ]}}},
-        })
-
-    def _read_note_settlement(self, context, image=None):
-        if image is None:
-            image = Interactor.capture(context)
-        # Reuse the current server's official tab OCR, in the settlement header.
-        # The former random target extended below the tab and could miss it.
-        tab_node = "星塔_背包_打开秘纹技能_agent"
-        def locate(frame):
-            nonlocal image
-            image = frame
-            tab = context.run_recognition(tab_node, image, {
-                tab_node: {"recognition": {"param": {"roi": [835, 45, 400, 60]}}}})
-            return tab if tab and tab.hit else None
-
-        tab = read_until(context, locate, initial_image=image)
-        if context.tasker.stopping:
-            return
-        if tab and tab.hit:
-            click_node = "星塔_音符采集_结算秘纹页"
-            switched = context.run_task(click_node, {
-                click_node: {"action": {"param": {"target": list(tab.best_result.box)}}}})
-            if not switched or not switched.status.succeeded:
-                if not context.tasker.stopping:
-                    self.runtime.notes.settlement(context, Interactor.capture(context))
-                return
-            image = Interactor.capture(context)
-            if not context.tasker.stopping:
-                self.runtime.notes.settlement(context, image)
-        else:
-            # Keep the actually missing final observation visible in the data.
-            self.runtime.notes.settlement(context, image)
-
-    def _read_record_level(self, context, image, node):
-        screen = Interactor(context)
-        screen.image = image
-        level = screen._read_number(node)
         if (observed := self._observed.get()) is not None:
             observed.update(record_level=level if level >= 0 else None, record_level_complete=level >= 0)
-        return level
-
-    def _read_potential_counts(self, context, image, location_node, recognition_node, *, warn=True):
+    def _read_potential_counts(self, context, image):
         # Detect text inside Maa's anchored numeric ROIs first. Decoding the
         # entire narrow ROI as one line can lower confidence on clear digits.
-        location = context.run_recognition(location_node, image)
+        location = context.run_recognition(POTENTIAL_LOCATION_NODE, image)
         anchors = sorted((item for item in location.filtered_results
                           if isinstance(item, BoxAndScoreResult)), key=lambda item: item.box[0]) if location else []
-        params = (context.get_node_data(recognition_node) or {}).get("recognition", {}).get("param", {})
+        params = (context.get_node_data(POTENTIAL_RECOGNITION_NODE) or {}).get("recognition", {}).get("param", {})
         fields = self.runtime.collector.owned_fields()
         parts, ocr_conflicts = [None, None, None], {}
         if len(anchors) == 3:
@@ -147,7 +99,7 @@ class SettlementReader(CustomAction):
                 left = max(roi[0], anchor.box[0] + anchor.box[2] + 2)
                 rois.append([left, roi[1], roi[0] + roi[2] - left, roi[3]])
             for index, roi in enumerate(rois):
-                parts[index], _, conflicts = self._read_settlement_number(context, image, recognition_node, params, roi)
+                parts[index], _, conflicts = self._read_settlement_number(context, image, params, roi)
                 if conflicts:
                     ocr_conflicts[index] = conflicts
             checked = check_potential_counts(parts, fields)
@@ -157,7 +109,7 @@ class SettlementReader(CustomAction):
                 if context.tasker.stopping:
                     break
                 value, _, conflicts = self._read_settlement_number(
-                    context, image, recognition_node, params, rois[index], detect=False)
+                    context, image, params, rois[index], detect=False)
                 readings = {v for v in (parts[index], value, *conflicts) if v is not None}
                 if len(readings) > 1:
                     ocr_conflicts[index] = sorted(readings)
@@ -170,24 +122,30 @@ class SettlementReader(CustomAction):
                 dict(ui_position=index + 1, observed_values=list(values), reason="independent_ocr_conflict")
                 for index, values in sorted(ocr_conflicts.items()))
             checked["potential_counts_complete"] = False
-        if (observed := self._observed.get()) is not None:
-            observed.update(checked)
-            observed["potential_counts_order"] = "ui_position_order"
-            observed["potential_count_roles"] = None
-        if not checked["potential_counts_complete"]:
-            if warn:
-                self.runtime.collector.logger.warning(
-                    "$agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed")
-            return []
-        return checked["potential_counts"]
+        return dict(checked, potential_counts_order="ui_position_order", potential_count_roles=None)
 
     @staticmethod
-    def _read_settlement_number(context, image, source_node, params, roi, *, detect=True):
-        node = source_node + ("__结算数字" if detect else "__结算数字重读")
+    def _read_settlement_number(context, image, params, roi, *, detect=True):
+        node = POTENTIAL_RECOGNITION_NODE + ("__结算数字" if detect else "__结算数字重读")
         params = dict(deepcopy(params), roi=list(roi), roi_offset=[0, 0, 0, 0],
                       only_rec=not detect, replace=[], expected=["^[0-9]+$"], threshold=.85)
         result = context.run_recognition(node, image, {
             node: {"recognition": {"type": "OCR", "param": params},
-                   "attach": dict(source_node=source_node, source_roi=list(roi),
+                   "attach": dict(source_node=POTENTIAL_RECOGNITION_NODE, source_roi=list(roi),
                                   preprocessing="text_detection" if detect else "single_line")}})
         return assess_ocr_number(result)
+
+
+class SettlementNotes(CustomAction):
+    """Read the tab selected by Pipeline; saving remains in the original graph."""
+
+    def __init__(self, runtime):
+        super().__init__()
+        self.runtime = runtime
+
+    def run(self, context, argv):
+        if context.tasker.stopping:
+            return False
+        if self.runtime.session.run_confirmed:
+            self.runtime.note_decisions.settlement(context, Interactor.capture(context))
+        return not context.tasker.stopping

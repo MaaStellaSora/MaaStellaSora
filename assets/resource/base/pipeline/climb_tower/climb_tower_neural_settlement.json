@@ -1,3 +1,29 @@
+{
+    "星塔_神经网络_结算切秘纹页": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    835,
+                    45,
+                    400,
+                    60
+                ],
+                "threshold": 0.6
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "星塔_神经网络_结算等待秘纹验收"
+        ],
+        "on_error": [
+            "星塔_神经网络_结算等待秘纹验收"
+        ],
+        "description": "沿用背包秘纹标签文字。点击动作报错时也尝试验收当前页面，以便保存结算。"
+    },
     "星塔_神经网络_结算等待秘纹验收": {
         "description": "连续验收六秒，让慢转场留在正常后继。",
         "action": {
@@ -9,3 +35,50 @@
             "星塔_神经网络_结算秘纹验收"
         ]
     },
+    "星塔_神经网络_结算保存可见": {
+        "recognition": {
+            "type": "Or",
+            "param": {
+                "any_of": [
+                    "星塔_保存记录_agent",
+                    "星塔_神经网络_结算保存图形"
+                ]
+            }
+        }
+    },
+    "星塔_神经网络_结算秘纹验收": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_结算保存可见"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_note_settlement"
+            }
+        },
+        "next": [
+            "星塔_神经网络_结算保存"
+        ]
+    },
+    "星塔_神经网络_结算保存": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_结算保存可见"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "星塔_循环用节点_agent"
+        ]
+    }
+}

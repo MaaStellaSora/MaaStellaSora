@@ -1,5 +1,8 @@
 """Model event choices and matched official quiz answers."""
-from dataclasses import dataclass, field
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
 from maa.custom_recognition import CustomRecognition
 from .interactor import Interactor
@@ -10,6 +13,9 @@ from .event_mapping import match_event
 from .event_reader import EVENT_MENU_NODE, read_menu_text
 from .event_rules import QUIZZES, quiz_correct_option
 from .language import normalize_language
+
+if TYPE_CHECKING:
+    from .route_state import RouteState
 
 
 def _read_event_coins(context, image, *, on_wallet=None):
@@ -29,8 +35,6 @@ def _read_event_coins(context, image, *, on_wallet=None):
     return amount if amount >= 0 else None
 
 
-
-
 @dataclass
 class EventMenuRead:
     image: object = None
@@ -40,6 +44,7 @@ class EventMenuRead:
     missing: list = field(default_factory=list)
     attempts: int = 0
     menu: object = None
+
     @property
     def quiz_id(self):
         if self.menu is not None and self.menu.event_id in QUIZZES:
@@ -57,23 +62,24 @@ class EventMenuRead:
         # A matched quiz answer does not depend on the wallet.
         return [name for name in self.missing if self.quiz_id is None or name != "coin"]
 
+
     @property
     def note_payment_visible(self):
         return self.menu is not None and any((row.get("note_effect") or {}).get("operation") == "spend"
             for row in self.menu.visible_options)
 
-def _read_event_menu(recognizer, context, argv, runtime):
-    node = context.get_node_data(argv.node_name) or {}
-    lang = normalize_language(node.get("attach", {}).get("lang_type", "cn"))
-    latest = EventMenuRead(image=argv.image, missing=["question", "choices", "coin"])
 
-    def observe(image):
+def read_event_menu(context, image, runtime):
+    node = context.get_node_data(EVENT_MENU_NODE) or {}
+    lang = normalize_language(node.get("attach", {}).get("lang_type", "cn"))
+    latest = EventMenuRead(image=image, missing=["choices", "coin"])
+
+    def observe(context, image):
         nonlocal latest
         if context.tasker.stopping:
             return None
-        question = recognizer._get_question_text(context, image, lang)
-        choices = recognizer._get_choice_texts(context, image, lang)
         with runtime.collector.capture("event_wallet"):
+        question, choices = read_menu_text(context, image, lang)
             coins = _read_event_coins(context, image, on_wallet=runtime.observe_wallet)
         matched = match_event(choices, question=question, language=lang)
         missing = [] if matched else ["event_mapping" if choices else "choices"]
@@ -83,7 +89,7 @@ def _read_event_menu(recognizer, context, argv, runtime):
                                menu=runtime.event_policy.menu(choices, matched) if matched else None)
         return latest if not latest.required_missing else None
 
-    read_until(context, observe, initial_image=argv.image)
+    read_until(context, observe, initial_image=image)
     return latest
 
 
@@ -144,6 +150,15 @@ def stop_on_incomplete_menu(context, runtime, reading):
     missing = reading.required_missing
     reason = "event_mapping_unavailable" if "event_mapping" in missing else "event_observation_incomplete"
     return _stop_event(context, runtime, reason, missing, ocr_attempts=reading.attempts, question=reading.question)
+
+
+def _publish_choice(context, question, choice):
+    """Preserve the event text expected by the shared potential reader."""
+    context.override_pipeline({EVENT_MENU_NODE: {"attach": {
+        "last_question": question, "last_choice": choice.text, "last_consequence": choice.consequence
+    }}})
+
+
 def analyze_model_event(context, runtime, reading, *, event_id, page_key):
     tracker = runtime.require_tracker()
     session = runtime.session

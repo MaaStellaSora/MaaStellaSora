@@ -3,13 +3,7 @@ from copy import deepcopy
 import re
 import uuid
 
-from .interactor import Interactor
-
-from .note_bag import OPEN_SKILLS, SKILLS_READY, _retain_conflicts, _run, read_full_inventory
 from .note_ledger import NoteLedger
-from .note_ocr import TOWER_ELEMENTS, locate_inventory_bar, normalize_image, read_inventory, text_rules
-from .note_setup_reader import load_rules, read_bag_skill_page, read_setup, read_settlement
-from .ui_flow import read_until
 from .note_inventory import NoteReadAttempt
 from .note_boundary import NoteBoundaryOutcome, NoteBoundaryRead
 from .note_interval import ClosedNoteInterval, NoteEventChoice
@@ -120,44 +114,6 @@ class NoteRuntime:
                     "total": row.get("total"), "status": row.get("status"),
                 })
 
-    def _tower(self, context):
-        node = context.get_node_data("星塔_属性塔选择_agent") or {}
-        elements = tuple(node.get("attach", {}).get("active_melodies", ()))
-        return next(name for name, pair in TOWER_ELEMENTS.items() if set(pair) == set(elements))
-
-    def _image(self, image):
-        return image if image.shape[:2] == (720, 1280) else normalize_image(image)
-
-    def read_start_setup(self, context, image, node, box):
-        """Read supply while the recognized start button still holds this page."""
-        image = self._image(image)
-        observed, first = None, True
-        current_box = list(box)
-
-        def observe(frame):
-            nonlocal image, observed, first, current_box
-            if not first:
-                button = context.run_recognition(node, frame)
-                current_box = list(button.best_result.box) if button and button.hit else None
-                if current_box is None:
-                    return None
-            first = False
-            image = self._image(frame)
-            current = read_setup(context, image, read_discs=False)
-            if observed and observed["conflicts"]:
-                supply = _retain_conflicts(
-                    dict(counts=observed["starting_supply"], readings=observed["readings"],
-                         conflicts=observed["conflicts"]),
-                    dict(counts=current["starting_supply"], readings=current["readings"],
-                         conflicts=current["conflicts"], complete=current["supply_complete"]))
-                current.update(starting_supply=supply["counts"], readings=supply["readings"],
-                               conflicts=supply["conflicts"], supply_complete=False, complete=False)
-                current["raw"] = dict(current.get("raw", {}), starting_supply=current["readings"])
-            observed = current
-            return observed if observed["supply_complete"] else None
-
-        read_until(context, observe, initial_image=image)
-        return image, observed, current_box
 
     def start(self, context, image, *, setup):
         if not self.observing or setup is None:
@@ -209,58 +165,19 @@ class NoteRuntime:
         })
         return self.setup
 
-    def read_bag_setup(self, context):
-        """Read an already open bag; leave closing it to the caller.
     def opening_inventory_scope(self):
         return self.inventory_read_scope(self.ledger.opening_inventory_scope())
 
-        The first core offer precedes the first note-result animation. This
-        snapshot may inform the model, but must not replace the frozen supply
-        baseline or advance the pending battle's accounting revision.
-        """
-        if not self.observing or self.ledger is None:
-            return None
-        if not _run(context, OPEN_SKILLS):
-            raise ValueError("背包秘纹技能页未打开")
-        image = self._image(Interactor.capture(context))
-        observed = bar_inventory = None
-        first = True
-
-        def observe(frame):
-            nonlocal image, observed, bar_inventory, first
-            if not first:
-                ready = context.run_recognition(SKILLS_READY, frame)
-                if not ready or not ready.hit:
-                    return None
-            first = False
-            image = self._image(frame)
-            observed = read_bag_skill_page(context, image)
-            bar_inventory = _retain_conflicts(bar_inventory,
-                read_inventory(context, image, "bag", tower=self._tower(context)))
-            if observed["complete"] and bar_inventory["complete"]:
-                return True
-
-        read_until(context, observe, initial_image=image)
-        if context.tasker.stopping or observed is None:
     def accept_bag_setup(self, read, *, stopping):
         # Keep the first core offer's snapshot separate from the opening supply.
         observed, inventory = read.setup, read.inventory
         if stopping or observed is None:
             self.read_unavailable("note_setup_incomplete")
             return None
-        requirements = observed.pop("requirement_readings")
-        # The first battle adds tower drops only. A confirmed off-tower supply
-        # remains valid; it is not an extra row that must be found in the bag.
-        scope = (*self.ledger.visible_melodies, *self.ledger.unresolved_spend_extras())
-        inventory, restored = read_full_inventory(context, scope,
-            bag_open=True, close_bag=False, requirement_readings=requirements,
-            bar_observation=bar_inventory, reread_skill_page=False)
-        if not restored:
         attempt = NoteReadAttempt("note_inventory_incomplete", bag_restored=inventory.restored)
         if not inventory.restored:
             self.ledger.inventory.record_attempt(inventory.observation, attempt)
             raise ValueError("背包音符明细未关闭")
-        observed["inventory"] = inventory
         observed["inventory_complete"] = bool(inventory and inventory["complete"])
         if inventory is not None:
             self.ledger.cache_spend_extras(inventory, page=self._bag_page(inventory))
@@ -297,43 +214,11 @@ class NoteRuntime:
         if floor is not None:
             self.floor = floor
 
-    def capture(self, context, image, layout="result", floor=None, observation=None, *, continue_box=None):
-        """Read the route HUD and requested notes; rereads refresh the click box."""
-        if not self.runtime.session.run_confirmed:
-            return None, True, False
-        collect_notes = self.observing and self.ledger is not None
-        image = self._image(image)
-        supplied = observation is not None
-        read_page = read_inventory if collect_notes else locate_inventory_bar
-        observation = observation or read_page(context, image, layout)
-            if continue_box is not None:
-                continue_box.clear()
-
-            def observe(frame):
-                nonlocal image, observation, floor_observation
-                anchor = context.run_recognition(anchors[layout], frame)
-                if continue_box is not None:
-                    continue_box[:] = anchor.best_result.box if anchor and anchor.hit else ()
-                if not anchor or not anchor.hit:
-                    return None
-                image = self._image(frame)
-                current = read_page(context, image, layout)
-                observation = _retain_conflicts(observation, current) if collect_notes else current
-                    return True
-
-            read_until(context, observe)
-        if context.tasker.stopping:
-            return None, True, False
-        restored = continue_box is None or bool(continue_box)
     def publish_hud_inventory(self, observation, layout):
         attempt = NoteReadAttempt("note_bar_incomplete")
         if not observation.get("bar_present", False):
-            if collect_notes:
                 self._record("note_inventory_skipped", page=layout,
                     reason=observation.get("bar_reason"), floor=None)
-            return None, restored, False
-        if not collect_notes:
-            return None, restored, False
         row = self.ledger.observe(observation, page=layout)
         row.update(floor=floor, floor_complete=floor_observation["complete"],
             floor_observation=floor_observation, last_confirmed_floor=self.floor)
@@ -351,11 +236,6 @@ class NoteRuntime:
             page_id = self._record("note_stable_page_observed", page="potential",
                 source_basis="main_pipeline_confirmed_potential_page")
 
-    def observe_event(self, context, image):
-        """Read the already visible event inventory before the model scores it."""
-        if not self.observing:
-            return
-        self.capture(context, image, "event")
             self.ledger.inventory.record_attempt(observation, attempt)
             return None
         if layout == "result" and not self.in_shop and self.ledger.opens_battle_on_result(observation):
@@ -431,18 +311,6 @@ class NoteRuntime:
         return observation, restored, True
 
 
-    def complete_potential_reward_inventory(self, screen, *, source_event_id):
-        """Complete this event's pending notes; re-locate controls only after navigation."""
-        pending = self.ledger.pending if self.ledger is not None else None
-        if (source_event_id is None or not pending or pending["source_type"] != "event"
-                or source_event_id != pending["operation_id"]):
-            return True, False
-        restored, navigated = self.complete_event_inventory(screen.context, page="stable_event_potential")
-        if restored and navigated:
-            screen.screenshot()
-            result = screen.context.run_recognition("星塔_节点_进入潜能选择_agent", screen.image)
-            restored = bool(result and result.hit)
-        return restored, navigated
             self.publish_inventory(
                 {"counts": {melody: None}, "scope_melodies": [melody],
                  "missing": [melody], "complete": False}, page="purchase_unread",
@@ -505,39 +373,9 @@ class NoteRuntime:
         if self.ledger is not None:
             self._emit(self.ledger.finish_pending(reason=reason))
 
-    def settlement(self, context, image):
-        if not self.observing or self.ledger is None:
-            return None
-        image = self._image(image)
-        # A missed tab switch leaves the potential list at these same ROIs.
-        # Without the skill-page inventory, those words/digits are not results.
-        order = self.setup.get("concertos") if self.setup else None
-        inventory = None
-        actual = None
-        first = True
-
-        def observe(frame):
-            nonlocal image, inventory, actual, first
-            if not first:
-                ready = context.run_recognition("星塔_记录界面_读取数值_agent", frame)
-                if not ready or not ready.hit:
-                    return None
-            image = self._image(frame)
-            current = read_inventory(context, image, "settlement")
-            first = False
-            inventory = _retain_conflicts(inventory, current)
-            actual = (read_settlement(context, image, order) if inventory.get("bar_present") else
-                dict(actual_concertos=[], score=None, score_raw=[], complete=False,
-                     reason="settlement_page_not_confirmed"))
-            if inventory["complete"] and actual["complete"]:
-                return True
-
-        read_until(context, observe, initial_image=image)
-        if context.tasker.stopping or actual is None:
     def finish(self, reason="boundary", *, final=False, reward=False, unchanged_by_rule=False):
         if not self.ledger.started:
             return None
-        inventory, _, _ = self.capture(context, image, "settlement", observation=inventory)
         closed = self.ledger.finish_pending(reason=reason, final=final, reward=reward,
                                             unchanged_by_rule=unchanged_by_rule)
         self._publish(closed)

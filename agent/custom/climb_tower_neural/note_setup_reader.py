@@ -2,31 +2,23 @@
 from collections import defaultdict
 from difflib import SequenceMatcher
 from functools import lru_cache
-import json
 import re
 from statistics import median
 import unicodedata
 
 from .image_ops import bgr_to_hsv, in_range
 from .name_matching import clean_name, match_name
-from .paths import data_path
+from .note_catalog import load_rules
 from .note_cross_checks import collect_cross_checks
 from .note_ocr import (OCR_RULES, TEXT_RULE_NODES, find_icons, read_text, text_rules,
                        valid_text, white_glyph_image)
 
 
 SETUP_RULES, CONCERTO_RULES = OCR_RULES["setup"], OCR_RULES["concerto"]
-MAIN_NAME_REGIONS = tuple(map(tuple, SETUP_RULES["main_name_regions"]))
 SUPPLY_REGION = tuple(SETUP_RULES["supply_region"])
 SETTLEMENT_CARD_REGIONS = tuple(map(tuple, CONCERTO_RULES["settlement_card_regions"]))
 BAG_MAIN_NAME_REGIONS = tuple(map(tuple, CONCERTO_RULES["main_name_regions"]))
 BAG_CONCERTO_REGIONS = tuple(map(tuple, CONCERTO_RULES["card_regions"]))
-
-
-@lru_cache(maxsize=1)
-def load_rules():
-    """The shipped catalogue links CN/JP disc names to local concerto needs."""
-    return json.loads(data_path("note_rules.json").read_text(encoding="utf-8"))
 
 
 @lru_cache(maxsize=1)
@@ -121,14 +113,12 @@ def _supply_rows(image, readings):
     return rows, skipped
 
 
-def read_setup(context, image, *, read_discs=True):
-    """Read a 1280x720 setup image without inspecting auxiliary disc cards.
+def read_setup(context, image):
+    """Read supply from the 1280x720 setup page; disc identities come from the bag.
 
     ``starting_supply`` contains only displayed rows. Initial zeros for absent
     rows belong to the new-run initialization rule, outside this OCR reader.
     """
-    main_discs = ([_read_main_disc(context, image, slot, roi)
-                   for slot, roi in enumerate(MAIN_NAME_REGIONS, 1)] if read_discs else [])
     readings = []
     for icon in find_icons(context, image, SUPPLY_REGION,
                            scales=SETUP_RULES["icon_scales"], threshold=SETUP_RULES["icon_threshold"]):
@@ -147,13 +137,11 @@ def read_setup(context, image, *, read_discs=True):
                      for row in readings if row["melody"] == melody)]
     starting_supply = {melody: values[0] if melody not in conflicts else None
                        for melody, values in by_melody.items()}
-    unknown_slots = [row["slot"] for row in main_discs if row["id"] is None]
     supply_complete = bool(readings) and all(row["current"] is not None for row in readings) and not conflicts
-    return {"main_discs": main_discs, "starting_supply": starting_supply,
-            "readings": readings, "raw": {"main_discs": [row["raw"] for row in main_discs],
-                                            "starting_supply": readings},
-            "unknown_slots": unknown_slots, "conflicts": conflicts, "skipped_regions": skipped,
-            "supply_complete": supply_complete, "complete": supply_complete and not unknown_slots}
+    return {"starting_supply": starting_supply,
+            "readings": readings, "raw": {"starting_supply": readings},
+            "conflicts": conflicts, "skipped_regions": skipped,
+            "supply_complete": supply_complete, "complete": supply_complete}
 
 
 def _concerto_level(raw, context=None):

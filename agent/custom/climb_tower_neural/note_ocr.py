@@ -15,6 +15,7 @@ from .image_ops import (
     resize_cubic, resize_cubic_for_roi, resize_linear,
 )
 from .paths import data_path
+from .note_catalog import COMMON_MELODIES, MELODIES, tower_from_melodies, visible_melodies_for_tower
 
 
 ICON_NODE = "星塔_背包_识别音符_agent"
@@ -36,23 +37,6 @@ def text_rules(context, kind):
     return node.get("attach", {}).get("text_rules", OCR_RULES["text_rules"][kind])
 
 
-MELODIES = tuple("melody_of_" + name for name in (
-    "pummel", "luck", "burst", "stamina", "focus", "skill", "ultimate",
-    "ignis", "umbra", "aqua", "ventus", "lux", "terra",
-))
-COMMON_MELODIES = MELODIES[:7]
-TOWER_ELEMENTS = {
-    "光土": ("melody_of_lux", "melody_of_terra"),
-    "水风": ("melody_of_aqua", "melody_of_ventus"),
-    "火暗": ("melody_of_ignis", "melody_of_umbra"),
-}
-
-
-def visible_melodies_for_tower(tower):
-    """The tower selects seven common notes and its two element identities."""
-    return COMMON_MELODIES + TOWER_ELEMENTS[tower]
-
-
 # Regions describe layouts, while individual digits remain anchored to icons.
 INVENTORY_RULES = OCR_RULES["inventory"]
 INVENTORY_REGIONS = {key: tuple(value) for key, value in INVENTORY_RULES["regions"].items()}
@@ -61,6 +45,22 @@ INVENTORY_REGIONS = {key: tuple(value) for key, value in INVENTORY_RULES["region
 def normalize_image(image):
     """Resize a Maa client-area image to the pipeline coordinates."""
     return resize_cubic(image, (1280, 720))
+
+
+def retain_read_conflicts(previous, current):
+    """Keep explicit conflicts when rereading the same unchanged page."""
+    conflicts = set((previous or {}).get("conflicts", ()))
+    if not conflicts:
+        return current
+    current = dict(current, counts=dict(current["counts"]), readings=list(current["readings"]))
+    for row in previous.get("readings", ()):
+        if row.get("melody") in conflicts and row not in current["readings"]:
+            current["readings"].append(row)
+    current["conflicts"] = sorted(conflicts | set(current.get("conflicts", ())))
+    for melody in current["conflicts"]:
+        current["counts"][melody] = None
+    current["complete"] = False
+    return current
 
 
 def _records(detail):
@@ -274,16 +274,20 @@ def _read_count(context, image, icon, layout):
     return (next(iter(values)) if len(values) == 1 else None), records
 
 
+def configured_tower_melodies(context):
+    node = context.get_node_data("星塔_属性塔选择_agent") or {}
+    return tuple(node.get("attach", {}).get("active_melodies", ()))
+
+
 def locate_inventory_bar(context, image, layout, *, tower=None):
     """Locate a clear note inventory row without reading its count digits."""
     visible_melodies = ()
     if tower is not None:
         visible_melodies = visible_melodies_for_tower(tower)
     else:
-        node = context.get_node_data("星塔_属性塔选择_agent") or {}
-        elements = tuple(node.get("attach", {}).get("active_melodies", ()))
+        elements = configured_tower_melodies(context)
         if elements:
-            tower = next((name for name, pair in TOWER_ELEMENTS.items() if set(pair) == set(elements)), None)
+            tower = tower_from_melodies(elements)
             visible_melodies = visible_melodies_for_tower(tower) if tower else COMMON_MELODIES + elements
     icons = []
     region = INVENTORY_REGIONS.get(layout)

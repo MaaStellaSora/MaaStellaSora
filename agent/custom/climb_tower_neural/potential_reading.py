@@ -7,13 +7,15 @@ import unicodedata
 
 from custom.climb_tower.climb_tower_potential.context import PotentialContext
 from custom.climb_tower.climb_tower_potential.interactor import PotentialInteractor
-from custom.climb_tower.climb_tower_potential.main import ChoosePotentialRecognition
 from utils import logger as logger_module
 
 from .critic.rules import MAX_POTENTIAL_LEVEL
 from .interactor import Interactor
+from .observation import PotentialObservationIncomplete
 from .ocr_number import assess_amount
 from .paths import data_path
+from .potential_identity import OfferBindings
+from .provisional_cards import CardBinding
 
 
 logger = logger_module.get_logger(__name__)
@@ -23,11 +25,22 @@ RECOMMEND_LEVEL_ROW = re.compile(RULES["recommend_level_row_pattern"])
 LEVEL_NODE = "星塔_神经网络_潜能_识别潜能等级"
 RECOMMEND_NODE = "星塔_神经网络_潜能_识别推荐等级"
 NAME_NODE = "星塔_神经网络_潜能_识别潜能名称"
+POTENTIAL_NODE = "星塔_神经网络_潜能_"
+OBSERVED = [0, 0, 1, 1]
 
 
 @dataclass(slots=True)
 class NeuralPotentialContext(PotentialContext):
-    resolved_items: tuple = ()
+    offer_bindings: OfferBindings = OfferBindings()
+
+    @property
+    def bindings(self) -> tuple[CardBinding, ...]:
+        return self.offer_bindings.cards
+
+    @property
+    def resolved_items(self):
+        """Catalogue rows and provenance consumed by the tracker."""
+        return tuple(binding.item for binding in self.bindings)
 
     def __post_init__(self):
         layouts = deepcopy(self.params.potential_layouts)
@@ -53,47 +66,21 @@ class NeuralPotentialContext(PotentialContext):
         return min(self.params.max_refresh_count, affordable)
 
 
-class NeuralPotentialRecognition(ChoosePotentialRecognition):
-    @staticmethod
-    def _preload_data(interactor, data):
-        data.initial_coin = interactor.get_current_coin()
-        data.current_coin = data.initial_coin
-        data.core_potential = interactor.check_core_potential()
-        data.refresh_cost = (-1 if data.core_potential or data.params.potential_source == "enhance"
-                             else interactor.get_refresh_cost())
-        data.potential_rarities = interactor.get_potentials_rarity(data.core_potential)
-        if data.params.potential_source != "enhance":
-            data.team_level = interactor.get_team_level()
+def preload_potential_offer(interactor, data):
+    data.initial_coin = interactor.get_current_coin()
+    data.current_coin = data.initial_coin
+    data.core_potential = interactor.check_core_potential()
+    data.refresh_cost = (-1 if data.core_potential or data.params.potential_source == "enhance"
+                         else interactor.get_refresh_cost())
+    data.potential_rarities = interactor.get_potentials_rarity(data.core_potential)
+    if data.params.potential_source != "enhance":
+        data.team_level = interactor.get_team_level()
 
 
-class NeuralPotentialInteractor(Interactor, PotentialInteractor):
-    def refresh(self):
-        result = self.context.run_task("星塔_神经网络_潜能_点击刷新")
-        if not result or not result.status.succeeded:
-            logger.error("$agent.custom.reco.climb_tower_potential.interactor.refresh.click_failed")
-            return False
-        self.screenshot()
-        return True
+def card_signature(item, rarity, old_level, new_level):
+    return item["identity"], item["role"], rarity, old_level, new_level
 
-    def get_card_box(self, potential):
-        node = {
-            "core": "星塔_节点_选择潜能_识别核心潜能_agent",
-            "common": "星塔_节点_选择潜能_识别普通潜能数量_agent",
-            "rare": "星塔_节点_选择潜能_识别稀有潜能数量_agent",
-        }[potential.rarity]
-        matches = self._recognize(node, roi=potential.potential_roi)
-        if len(matches) == 1:
-            return list(matches[0].box)
-        matches = self.get_recommended_potential(potential.potential_roi)
-        if len(matches) == 1:
-            return list(matches[0])
-        roi = potential.core_potential_name_roi if potential.core else potential.general_potential_name_roi
-        detail = self.context.run_recognition(NAME_NODE, self.image, {
-            NAME_NODE: {"recognition": {"param": {
-                "roi": list(roi), "roi_offset": [0, 0, 0, 0], "only_rec": False}}}})
-        rows = detail.filtered_results if detail and detail.hit else []
-        rows = [row for row in rows if row.text.strip() and tuple(row.box) != tuple(roi)]
-        if not rows or (potential.name and " ".join(row.text for row in rows) != potential.name):
+
 def rarity_anchors_by_slot(layouts, anchors):
     """Locate rarity templates by their centers, even if a slot was missed."""
     slots = {}
@@ -104,14 +91,24 @@ def rarity_anchors_by_slot(layouts, anchors):
                      < layout.general_potential_roi[0] + layout.general_potential_roi[2]), None)
         if slot is None or slot in slots:
             return None
-        return list(rows[0].box)
         slots[slot] = rarity, box
     return slots
 
-    def select_potential(self, potential):
-        box = self.get_card_box(potential)
-        return box is not None and self.click_potential(box)
 
+def read_recommendations(screen, potentials):
+    boxes = screen.get_recommended_potential()
+    for card in potentials:
+        card.recommended, card.recommended_level = False, 0
+    for box in boxes:
+        card = next((p for p in potentials if p.x_bound[0] <= box[0] <= p.x_bound[1]), None)
+        if card is None:
+            raise PotentialObservationIncomplete("推荐图标未对应实际潜能卡片")
+        card.recommended = True
+        card.recommended_level = 1 if card.core else screen.get_recommend_level(box)
+    return boxes
+
+
+class NeuralPotentialInteractor(Interactor, PotentialInteractor):
     def get_refresh_cost(self):
         return self._read_number("星塔_神经网络_识别刷新花费")
 
@@ -168,13 +165,17 @@ def rarity_anchors_by_slot(layouts, anchors):
             ((amount(row), row.score) for row in result.all_results) if result else ())
         return value if value is not None and 1 <= value <= MAX_POTENTIAL_LEVEL else -1
 
+    def get_rarity_anchors(self):
+        anchors = [(kind, hit.box) for kind, node in (
+            ("common", "星塔_节点_选择潜能_识别普通潜能数量_agent"),
+            ("rare", "星塔_节点_选择潜能_识别稀有潜能数量_agent")) for hit in self._recognize(node)]
+        return sorted(anchors, key=lambda anchor: anchor[1][0])
+
     def get_potentials_rarity(self, core_potential=False):
         if core_potential:
             return ["core"] * 3 if self.check_core_potential() else []
-        rows = [(hit.box[0], kind) for kind, node in (
-            ("common", "星塔_节点_选择潜能_识别普通潜能数量_agent"),
-            ("rare", "星塔_节点_选择潜能_识别稀有潜能数量_agent")) for hit in self._recognize(node)]
-        return [kind for _, kind in sorted(rows)] if 1 <= len(rows) <= 3 else []
+        anchors = self.get_rarity_anchors()
+        return [kind for kind, _ in anchors] if 1 <= len(anchors) <= 3 else []
 
     def get_selected_potential_index(self, bounds):
         boxes = self.get_select_button()

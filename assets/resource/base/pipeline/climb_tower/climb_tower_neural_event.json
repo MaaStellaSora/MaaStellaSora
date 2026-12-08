@@ -1,3 +1,17 @@
+{
+    "星塔_神经网络_事件_点击": {
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 1500,
+        "rate_limit": 100,
+        "timeout": 28500,
+        "next": [
+            "星塔_神经网络_事件_结束等待",
+            "星塔_神经网络_事件_检查补点",
+            "星塔_神经网络_事件_继续等待"
+        ]
+    },
     "星塔_神经网络_事件_检查补点": {
         "description": "仍在原事件菜单时等待三秒，再用新截图优先验收转场。",
         "recognition": {
@@ -33,3 +47,40 @@
             "星塔_神经网络_事件_继续等待"
         ]
     },
+    "星塔_神经网络_事件_结束等待": {
+        "description": "连续两帧确认同一转场结果；时限由父级 Pipeline 阶段负责。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_事件_继续等待": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 25500,
+        "next": [
+            "星塔_神经网络_事件_结束等待"
+        ]
+    },
+    "星塔_神经网络_事件决策": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_event"
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_note_event_click"
+            }
+        },
+        "post_delay": 500
+    }
+}

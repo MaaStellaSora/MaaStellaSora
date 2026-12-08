@@ -2,8 +2,7 @@
     "ocr": {
         "threshold": 0.6,
         "numeric_confidence": 0.85,
-        "numeric_pattern": "\\d+",
-        "whitespace_pattern": "\\s+"
+        "numeric_pattern": "\\d+"
     },
     "icons": {
         "template": "ClimbTower_agent/melodies/{melody}.png",
@@ -150,7 +149,6 @@
                 65,
                 26
             ]
-
         ],
         "count_retry_scale": 2,
         "title_count_offset": [
@@ -162,27 +160,6 @@
         "maximum_pages": 4
     },
     "setup": {
-        "main_name_regions": [
-            [
-                30,
-                502,
-                280,
-                34
-            ],
-            [
-                320,
-                502,
-                280,
-                34
-            ],
-            [
-                615,
-                502,
-                280,
-                34
-            ]
-
-        ],
         "supply_region": [
             1178,
             244,
@@ -222,7 +199,6 @@
                 135,
                 31
             ]
-
         ],
         "card_regions": [
             [
@@ -261,7 +237,6 @@
                 280,
                 72
             ]
-
         ],
         "level_offset": [
             206,
@@ -320,7 +295,6 @@
                 302,
                 65
             ]
-
         ],
         "settlement_title_height": 33,
         "settlement_level_offset_y": 34,
@@ -364,7 +338,6 @@
                     90,
                     42
                 ]
-
             ],
             "settlement": [
                 [

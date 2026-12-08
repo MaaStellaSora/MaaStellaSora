@@ -1,4 +1,12 @@
+"""Read tower pages and prepare note evidence for rewards and decisions."""
+from .critic.rules import ROUTE
+from .note_bag import read_full_inventory, read_setup_inventory
+from .note_catalog import tower_from_melodies
 from .note_interval import NoteEffect
+from .note_ocr import configured_tower_melodies
+from .note_page_reader import read_inventory_page, read_settlement_page, read_starting_supply
+
+
 def observe_potential_reward(runtime, screen, *, core=False):
     """Apply the Tracker's source evidence before asking notes to close rewards."""
     notes = runtime.notes
@@ -14,6 +22,65 @@ def observe_potential_reward(runtime, screen, *, core=False):
         battle = battles, tracker.state.floor, source_basis or "observed_natural_reward_route"
     restored, navigated = runtime.note_decisions.prepare_potential_reward(screen.context, screen.image,
         event_reward=tracker.event_reward_page, natural_battle=battle, core=core)
+    if navigated:
+        screen.screenshot()
+        result = screen.context.run_recognition("星塔_节点_进入潜能选择_agent", screen.image)
+        restored = bool(result and result.hit)
+    return restored, navigated
+
+
+class NoteDecisionInventory:
+    """Close known sources and prepare missing stock without owning the ledger."""
+
+    def __init__(self, notes, logger):
+        self.notes = notes
+        self.logger = logger
+
+    @staticmethod
+    def _tower(context):
+        tower = tower_from_melodies(configured_tower_melodies(context))
+        if tower is None:
+            raise StopIteration
+        return tower
+
+    def read_start_setup(self, context, image, node):
+        setup = read_starting_supply(context, image, node, self.logger)
+        self.notes.accept_start_setup(setup)
+        return setup
+
+    def start(self, context, *, setup):
+        if self.notes.observing and setup is not None:
+            return self.notes.start(self._tower(context), setup=setup)
+
+    def read_bag_setup(self, context):
+        """Read the open bag and let the caller close it."""
+        if not self.notes.observes_inventory:
+            return None
+        read = read_setup_inventory(context, self.notes.opening_inventory_scope(), tower=self._tower(context))
+        return self.notes.accept_bag_setup(read, stopping=context.tasker.stopping)
+
+    def _read_full_inventory(self, context, scope):
+        return read_full_inventory(context, self.notes.inventory_read_scope(scope), logger=self.logger)
+
+    def read_bag_inventory(self, context, scope=None, *, page=None):
+        read = self._read_full_inventory(context, scope)
+        return self.notes.accept_bag_inventory(read, page=page)
+
+    def _read_boundary(self, context, request):
+        if request is None:
+            return True, False
+        read = self._read_full_inventory(context, request.scope)
+        self.notes.accept_boundary_inventory(request, read)
+        return read.restored, True
+
+    def read_hud_inventory(self, context, image, layout, observation=None):
+        if not self.notes.observes_inventory:
+            return None
+        observation = read_inventory_page(context, image, layout, observation, self.notes.visible_melodies, self.logger)
+        if context.tasker.stopping:
+            return None
+        return observation
+
     def before_event(self, context, *, choice="", consequence="", note_effect=None, **source):
         if not self.notes.observes_inventory:
             return
@@ -28,6 +95,32 @@ def observe_potential_reward(runtime, screen, *, core=False):
         restored, navigated = self._read_boundary(context, request)
         self.notes.prepare_event_payment()
         return restored, navigated
+
+    def settlement(self, context, image):
+        if not self.notes.observes_inventory:
+            return None
+        image, inventory, actual = read_settlement_page(context, image, self.notes.settlement_order)
+        if context.tasker.stopping or actual is None:
+            return None
+        inventory = self.read_hud_inventory(context, image, "settlement", observation=inventory)
+        return self.notes.accept_settlement(inventory, actual)
+
+    def observe_result(self, context, image, *, observation=None):
+        observation = self.read_hud_inventory(context, image, "result", observation)
+        self.notes.observe_result(observation)
+
+    def finish_result(self, context):
+        """Settle the reward before the Pipeline leaves its result page."""
+        result = self.notes.take_result()
+        if result is None:
+            return True
+        if result.source == "battle":
+            restored, _ = self.complete_battle_inventory(context, page="stable_battle_reward")
+            return restored
+        restored, _ = self.complete_event_inventory(context, page="stable_battle_reward",
+                                                     close_interval=result.closes_interval)
+        return restored
+
     def prepare_decision_inventory(self, context, image, kind, *, payment_visible=False, items=None):
         restored, navigated = self._prepare_menu_inventory(
             context, image, kind, payment_visible=payment_visible, items=items)

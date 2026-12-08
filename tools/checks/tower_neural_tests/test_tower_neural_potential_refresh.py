@@ -1,15 +1,25 @@
-"""A confirmed refresh updates the model once across callback reentry."""
+"""Confirm potential page changes before committing a refresh or a take."""
+from contextlib import nullcontext
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+
+from test_tower_neural_wallet_state import tracker_at_quiz
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural import potential
+from custom.climb_tower.climb_tower_potential.context import Potential, PotentialLayouts
+from custom.climb_tower_neural import potential, potential_take
 from custom.climb_tower_neural.agent_callbacks import PotentialRefresh
-from custom.climb_tower_neural.critic.environment import sim
+from custom.climb_tower_neural.interactor import Interactor
+from custom.climb_tower_neural.potential_reading import NeuralPotentialInteractor
+from custom.climb_tower_neural.sampling_evidence import ReadEvidence
+from custom.climb_tower_neural.tower_sampling_collector import record_potential_selection
+
+
+SUCCEEDED = SimpleNamespace(status=SimpleNamespace(succeeded=True))
 
 
 class TowerNeuralPotentialRefreshTests(unittest.TestCase):
@@ -20,29 +30,62 @@ class TowerNeuralPotentialRefreshTests(unittest.TestCase):
             core_potential=False, potential_count=1, potential_rarities=["rare"])
         self.screen = Mock(context=self.context, image="before")
         self.handler = potential.ModelPotentialHandler(self.screen, self.data, SimpleNamespace())
-        self.screen.refresh.side_effect = self.refresh
         self.screen.get_current_coin.side_effect = lambda: self.state().get("coin", 1230)
         self.screen.get_potentials_rarity.side_effect = lambda core: self.state().get("rarities", ["rare"])
+        self.screen._recognize.return_value = [SimpleNamespace(box=[1199, 609, 45, 41])]
 
     def state(self):
         return self.states.get(self.screen.image, {})
 
-    def refresh(self):
-        self.screen.image = "first"
-        return True
-
     def test_successful_callback_syncs_wallet_once_and_reentry_does_not_refresh_again(self):
-        tracker = SimpleNamespace(state=sim.initial_843())
-        runtime = SimpleNamespace(pending_potential_refresh=(self.handler, tracker, False),
+        tracker = tracker_at_quiz()
+        pending = potential.PotentialRefreshRequest(self.handler, tracker)
+        runtime = SimpleNamespace(pending_potential_refresh=pending,
             collector=SimpleNamespace(context=lambda context: context), stop_model=Mock())
         self.states["first"] = dict(coin=1190)
         callback = PotentialRefresh(runtime)
-        self.assertTrue(callback.run(self.context, None))
-        self.assertTrue(callback.run(self.context, None))
+        def pipeline(context, entry, observers, **kwargs):
+            self.assertEqual(entry, potential.POTENTIAL_NODE + "点击刷新")
+            self.assertIsNotNone(observers[potential.POTENTIAL_NODE + "确认刷新"](context, "first"))
+            return SUCCEEDED
+
+        with patch.object(Interactor, "run_observed_task", side_effect=pipeline) as run:
+            self.assertTrue(callback.run(self.context, None))
+            self.assertTrue(callback.run(self.context, None))
+            run.assert_called_once()
         self.assertEqual((tracker.state.coins, self.data.refresh_count), (1190, 3))
-        self.screen.refresh.assert_called_once_with()
+        self.assertIs(pending.restored_offer(tracker), self.data)
+        self.assertIsNone(pending.restored_offer(SimpleNamespace(state=tracker.state)))
         runtime.stop_model.assert_not_called()
 
+        for recaptured_coin, layout_complete, retry, intervening_debit in (
+                (1230, True, True, False), (1190, True, False, False),
+                (1190, False, False, False), (1230, False, False, True)):
+            with self.subTest(recaptured_coin=recaptured_coin, layout_complete=layout_complete):
+                self.setUp()
+                self.states["after_three_seconds"] = dict(coin=recaptured_coin, rarities=[])
+                self.states["new"] = dict(coin=1190, rarities=["common"] if layout_complete else [])
+
+                def replay(context, entry, observers, **kwargs):
+
+                    def observe(node, frame):
+                        return observers[potential.POTENTIAL_NODE + node](context, frame)
+
+                    self.assertIsNone(observe("确认刷新", "first"))
+                    self.assertIsNotNone(observe("刷新补点等待", "first"))
+                    if intervening_debit:
+                        self.assertIsNone(observe("确认刷新", "new"))
+                    self.assertIsNone(observe("确认刷新", "after_three_seconds"))
+                    self.assertEqual(observe("刷新补点", "after_three_seconds"),
+                                     self.screen._recognize.return_value[0].box if retry else None)
+                    observe("确认刷新", "new")
+                    self.assertIsNone(observe("刷新补点", "first"))
+                    return SUCCEEDED
+
+                with patch.object(Interactor, "run_observed_task", side_effect=replay):
+                    self.assertEqual(self.handler.refresh(), layout_complete)
+                self.assertEqual(self.data.current_coin, 1190)
+                self.assertEqual(self.data.refresh_count, 3 if layout_complete else 2)
 
 
 class TowerNeuralPotentialTakeTests(unittest.TestCase):

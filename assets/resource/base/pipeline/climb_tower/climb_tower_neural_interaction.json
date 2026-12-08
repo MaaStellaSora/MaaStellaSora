@@ -1,9 +1,53 @@
 {
-    "星塔_神经网络_交互_点击": {
+    "星塔_神经网络_开始战斗点击": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["星塔_编队秘纹_agent"]
+            }
+        },
         "action": {
             "type": "Click"
         },
-        "post_delay": 0
+        "post_delay": 0,
+        "next": ["星塔_神经网络_开始战斗已点击"]
+    },
+    "星塔_神经网络_开始战斗已点击": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_note_start_sent"
+            }
+        },
+        "next": ["星塔_开始爬塔_agent"]
+    },
+    "星塔_神经网络_结果音符验收": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["星塔_点击空白处关闭_agent"]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "stella_note_finish_result"
+            }
+        },
+        "post_delay": 0,
+        "next": ["星塔_神经网络_结果继续点击"]
+    },
+    "星塔_神经网络_结果继续点击": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["星塔_点击空白处关闭_agent"]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 500
     },
     "星塔_神经网络_交互_等待": {
         "action": {
@@ -12,6 +56,17 @@
         "post_delay": 0,
         "rate_limit": 100,
         "timeout": 3000,
+        "next": [
+            "星塔_神经网络_交互_观察"
+        ]
+    },
+    "星塔_神经网络_交互_重读": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
         "next": [
             "星塔_神经网络_交互_观察"
         ]

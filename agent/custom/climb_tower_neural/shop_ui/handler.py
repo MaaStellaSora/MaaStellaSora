@@ -1,16 +1,27 @@
 """Neural shelf reading, refresh confirmation and enhancement operations."""
+from dataclasses import dataclass
+import uuid
+
 from custom.climb_tower.climb_tower_shop.handler import ShopHandler as NativeShopHandler
 
-from .context import Item, ShopContext
+from .context import Item, ShelfCompleteness, ShopContext
 from .interactor import ShopInteractor
 from .price import price_key
 from ..critic.rules import MAX_SHOP_RESTOCKS
-from ..ui_flow import read_until
+from ..session import ShelfView
+from ..ui_flow import read_until, with_frame_context
 from utils import logger as logger_module
 
 logger = logger_module.get_logger(__name__)
 
 
+@dataclass(frozen=True)
+class ConfirmedShelfRefresh:
+    shelf: ShelfView | None
+    remaining: int
+
+
+@dataclass(frozen=True)
 class RefreshQuote:
     coin: int
     price: int
@@ -19,6 +30,19 @@ class RefreshQuote:
         if self.coin >= 0 and self.price > 0 and observed_coin >= 0 and self.coin - observed_coin == self.price:
             return observed_coin
         return None
+
+
+@dataclass(frozen=True)
+class ShopRefreshResult:
+    """Accepted shelf and its observed debit, independent of task status."""
+    accepted: ConfirmedShelfRefresh | None = None
+    debit_coin: int | None = None
+
+    @property
+    def confirmed(self) -> bool:
+        return self.accepted is not None
+
+
 class ShopHandler:
     _get_item_name_and_quantity = NativeShopHandler._get_item_name_and_quantity
     _parse_item_name = NativeShopHandler._parse_item_name
@@ -26,10 +50,20 @@ class ShopHandler:
     _update_enhancement_cost = NativeShopHandler._update_enhancement_cost
     _update_shop_type = NativeShopHandler._update_shop_type
 
-    def __init__(self, interactor: ShopInteractor, data: ShopContext):
+    def __init__(self, interactor: ShopInteractor, data: ShopContext, session):
         self.interactor = interactor
         self.data = data
-        self.refresh_attempted = False
+        self.session = session
+        self.shop_visit_id = uuid.uuid4().hex
+        self._scan_items: list[Item] = []
+
+    @property
+    def stock_generation_id(self):
+        return self.session.shelf_generation_for(self.shop_visit_id)
+
+    @property
+    def scan_completeness(self):
+        return ShelfCompleteness.inspect(self._scan_items, self.data.params)
 
     def read_main_page_info(self, *, read_coin=False):
         """确认商店主页，顺带读取强化费；交易后还需读到新的钱包。"""
@@ -53,12 +87,12 @@ class ShopHandler:
                 coin_read = self.data.current_coin >= 0
             return True if self.data.shop_type and coin_read else None
 
-        return read_until(self.interactor.context, observe, initial_image=self.interactor.image) is not None
+        return read_until(self.interactor.context, with_frame_context(self.interactor, observe),
+                          initial_image=self.interactor.image) is not None
 
-    def read_goods_page_info(self, *, enter_shopping: bool = True, refresh_exhausted: bool = False):
-        """同一稳定货架只补缺项，导航和交易不在重读中重复。"""
-        if enter_shopping:
-            self.interactor.enter_shopping()
+    def read_goods_page_info(self, *, refresh_exhausted: bool = False):
+        """从已确认的货架补齐缺项。"""
+        purchased = self.session.purchased_slots(self.shop_visit_id)
         if refresh_exhausted:
             self.data.refresh_remaining = 0
             self.data.refresh_remaining_observed = -1
@@ -72,26 +106,25 @@ class ShopHandler:
             self.interactor.image = image
             if not self.interactor.is_shopping():
                 return None
-            self._update_refresh_info(missing_only=True)
+            self._update_refresh_info()
             if not coin_read:
                 self.update_coin()
                 coin_read = self.data.current_coin >= 0
-            self._update_goods_info(missing_only=True)
-            complete = (coin_read and not self.data.goods_missing
+            self._read_shelf(purchased=purchased)
+            complete = (coin_read and self.scan_completeness.fields_complete
                         and 0 <= self.data.refresh_remaining <= MAX_SHOP_RESTOCKS
                         and (self.data.refresh_remaining == 0 or self.data.refresh_cost > 0))
             return True if complete else None
 
-        return read_until(self.interactor.context, observe, initial_image=self.interactor.image) is not None
+        complete = read_until(self.interactor.context, with_frame_context(self.interactor, observe),
+                          initial_image=self.interactor.image) is not None
+        self._publish_shelf()
+        return complete
 
-    def refresh(self, *, frame_capture=None) -> bool:
+    def _confirm_refresh(self, *, frame_capture=None) -> ShopRefreshResult:
         """以次数减少或实付费用与完整货架确认刷新，包括末次控件消失。"""
-        self.refresh_attempted = False
         if self.interactor.context.tasker.stopping:
-            return False
-        # 确保处于商店购物界面
-        self.interactor.enter_shopping()
-
+            return ShopRefreshResult()
         listed_quote = RefreshQuote(self.data.current_coin, self.data.refresh_cost)
         current_refresh_remaining = self.data.refresh_remaining
         coin_read, cost_read = False, False
@@ -108,17 +141,13 @@ class ShopHandler:
                 self.data.refresh_cost = self.interactor.get_refresh_cost()
                 cost_read = self.data.refresh_cost > 0
             if coin_read and cost_read:
-                return self.data.current_coin, self.data.refresh_cost
+                return RefreshQuote(self.data.current_coin, self.data.refresh_cost)
             return None
 
-        before = read_until(self.interactor.context, before_refresh, initial_image=self.interactor.image)
-        if before is None:
-            return False
-        coin_before, price = before
-        self.refresh_attempted = True
-        self.interactor.context.run_task("星塔_节点_商店_点击刷新_agent")
-        if self.interactor.context.tasker.stopping:
-            return False
+        checkout_quote = read_until(self.interactor.context, with_frame_context(self.interactor, before_refresh),
+                                    initial_image=self.interactor.image)
+        if checkout_quote is None:
+            return ShopRefreshResult()
 
         previous = None
         new_scan = True
@@ -132,15 +161,15 @@ class ShopHandler:
             nonlocal result_coin
             self.update_coin()
             result_coin = self.data.current_coin
+
         def observed(image):
-            nonlocal previous, new_scan, stable, basis
+            nonlocal previous, new_scan, stable, basis, partial
             self.interactor.image = image
             if not self.interactor.is_shopping():
                 partial = None
                 return None
             if stable:
                 if self.data.current_coin < 0:
-                    self.update_coin()
                     read_result_wallet()
                 if self.data.refresh_cost <= 0 and current_refresh_remaining > 1:
                     self.data.refresh_cost = self.interactor.get_refresh_cost()
@@ -160,9 +189,9 @@ class ShopHandler:
                 partial = None
                 return None
             if new_scan:
-                self.data.items = []
+                self._scan_items = []
                 new_scan = False
-            self._update_goods_info(missing_only=True, preserve_bought=False)
+            self._read_shelf()
             completeness = self.scan_completeness
             complete = (len(self._scan_items) == len(self.data.params.item_rois)
                         and {item.grid_num for item in self._scan_items}
@@ -172,7 +201,7 @@ class ShopHandler:
                 partial = None
                 return None
             stock = tuple(sorted((item.grid_num, item.internal_name, item.quantity,
-                                  item.price, item.trekker_specified) for item in self.data.items))
+                                  item.price, item.trekker_specified) for item in self._scan_items))
             basis = ("ocr_after_refresh" if count_confirmed else
                      "confirmed_refresh_debit_and_new_stock")
             result = basis, current_refresh_remaining - 1, stock
@@ -194,7 +223,17 @@ class ShopHandler:
             return (observed(image) if frame_capture is None else
                     frame_capture(observed, image, new_scan=new_scan and not stable))
 
-        confirmed = read_until(self.interactor.context, observe_frame)
+        confirmed = None
+
+        def confirm_frame(image):
+            nonlocal confirmed
+            confirmed = observe_frame(image)
+            return [0, 0, 1, 1] if confirmed is not None else None
+
+        prefix = "星塔_神经网络_商店_刷新"
+        ShopInteractor.run_observed_task(self.interactor.context, prefix + "首点", {
+            prefix + "结果": with_frame_context(self.interactor, confirm_frame),
+        })
         if confirmed is None and not self.interactor.context.tasker.stopping:
             confirmed = partial
         # The ledger and research anchor the action to the quote on the menu
@@ -213,27 +252,23 @@ class ShopHandler:
             logger.debug("商店刷新读数或操作确认仍缺失")
         return ShopRefreshResult(debit_coin=debit_coin)
 
-    def _enhance(self) -> bool:
-        """进行一次强化"""
-        # 确保在商店层主界面
-        self.interactor.back_to_main_page()
 
-        # 开始强化
+    def _enhance(self) -> bool:
+        """从已确认的商店主页执行一次强化。"""
         if not self.interactor.enhance():
             return False
 
         # 更新强化费用与辉光币数量
         self.interactor.update_image()
-        self.read_main_page_info(read_coin=True)
-        return True
+        return self.read_main_page_info(read_coin=True)
 
-    def _update_goods_info(self, *, missing_only=False, preserve_bought=True):
+    def _read_shelf(self, *, purchased=frozenset()):
         """识别购物界面 8 个格子的道具信息。
 
         每格保留名称、数量、实价及缺失字段；补读只填缺口。
         同架保留已确认的购买，刷新则重新读取全部格子。
         """
-        previous = {item.grid_num: item for item in self.data.items}
+        previous = {item.grid_num: item for item in self._scan_items}
         items = []
         lang = self.data.params.lang
 
@@ -242,10 +277,10 @@ class ShopHandler:
                 break
             logger.debug(f"正在识别第 {i + 1} 个格子")
             item = previous.get(i + 1)
-            if item is not None and (preserve_bought and item.bought or missing_only and not item.missing):
+            if item is not None and (i + 1 in purchased or not item.missing):
                 items.append(item)
                 continue
-            if not missing_only or item is None:
+            if item is None:
                 item = Item(grid_num=i + 1, price=-1, missing=["name", "quantity", "price"])
             if "name" in item.missing or "quantity" in item.missing:
                 name, quantity = self._get_item_name_and_quantity(item_roi)
@@ -268,7 +303,7 @@ class ShopHandler:
                              f"name={item.internal_name!r}, quantity={item.quantity}, price={item.price}")
 
         logger.debug(f"道具列表: {items}")
-        self.data.items = items
+        self._scan_items = items
 
     def _get_item_price(self, item_roi: dict[str, list[int]], item_name: str, quantity: int) -> int:
         """通过识别获得商品价格"""
@@ -277,11 +312,11 @@ class ShopHandler:
         item_price, _ = self.interactor.read_item_price(roi, standard_price)
         return item_price
 
-    def _update_refresh_info(self, *, missing_only=False):
+    def _update_refresh_info(self):
         """更新刷新相关信息"""
-        if not missing_only or not 0 <= self.data.refresh_remaining <= MAX_SHOP_RESTOCKS:
+        if not 0 <= self.data.refresh_remaining <= MAX_SHOP_RESTOCKS:
             self.data.refresh_remaining = self.interactor.get_refresh_remaining()
             self.data.refresh_remaining_observed = self.data.refresh_remaining
             self.data.refresh_remaining_basis = "ocr" if self.data.refresh_remaining >= 0 else "unconfirmed"
-        if (not missing_only or self.data.refresh_cost <= 0) and self.data.refresh_remaining != 0:
+        if self.data.refresh_cost <= 0 and self.data.refresh_remaining != 0:
             self.data.refresh_cost = self.interactor.get_refresh_cost()

@@ -657,10 +657,14 @@ def build_payload(run_path):
                            "exploration_end" if end else "task_end" if task_end else "no_end_observed"),
         full_run_start_observed=full_start, completion_observed=completed, quality_status="valid"))
 
+    battle_floors = {}
     semantic = []
     for row in all_rows:
         event = row["event_type"]
         if event in _DISCARD_EVENTS:
+        if event == "note_source_floor_confirmed" and row.get("floor_source") == "confirmed_battle_route":
+            battle_floors[row["operation_id"]] = row["floor"]
+            continue
             continue
         if event == "lifecycle_observed" and row.get("lifecycle_type") == "pipeline_node_completed":
             continue
@@ -682,6 +686,12 @@ def build_payload(run_path):
     for source in semantic:
         row = _normalize_floor(source)
         event, rid = row["event_type"], row["record_id"]
+        if event == "note_delta" and row.get("floor") is None and row.get("source_type") == "battle":
+            floor = battle_floors.get(row.get("operation_id"))
+            if floor is not None:
+                row.update(floor=floor, floor_complete=True, floor_source="confirmed_battle_route",
+                    probability_eligible=bool(row.get("complete") and row.get("independently_observed", True)
+                                              and row.get("analysis_eligible", True)))
         if event == "purchase_result":
             attempt = attempts.get(row.get("operation_id"))
             before_seq = (attempt or row).get("sequence", 0)

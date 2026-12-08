@@ -80,6 +80,11 @@ class DeferredFinishTests(unittest.TestCase):
                     runtime.pending_take = SimpleNamespace(potential=SimpleNamespace(name="test"),
                         tracker=tracker, committed=False, evidence={})
                     with patch.object(agent_callbacks, "finish_potential_take", return_value=nested == "confirmed"):
+                    def finish_take(screen, pending, **kwargs):
+                        if nested == "confirmed":
+                            pending.evidence["take_confirmation"] = "potential_cards_changed"
+                            return True
+                        return False
                         self.assertIs(agent_callbacks.PotentialTake(runtime).run(context, SimpleNamespace()),
                                       nested == "confirmed")
                     if nested == "confirmed":

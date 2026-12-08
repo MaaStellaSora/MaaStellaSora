@@ -95,43 +95,26 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         self.assertEqual((tracker.state.node, tracker.state.k, tracker.state.seen), (7, 1, (105,)))
         self.assertEqual((tracker.state.P, tracker.state.Q, tracker.state.h), (False, False, 10))
 
-    def test_hidden_floor_after_reward_uses_live_anchor_without_requiring_a_record(self):
+    def test_unexplained_wallet_keeps_unique_next_route_usable(self):
         states = []
-        for recording in ("enabled", "disabled", "write_failed"):
+        for recording in (True, False):
             with self.subTest(recording=recording), TowerTempDirectory() as directory:
                 collector = sampling_data.SamplingCollector(Path(directory), Mock())
-                collector.enabled = recording != "disabled"
+                collector.enabled = recording
                 collector.begin_task("cn", "state-test")
-                collector.start_intent("start")
+                collector.start_intent("start", collector.session.prepare_run())
                 collector.confirm_start("entered")
                 tracker = tracker_at_quiz(collector=collector)
                 finish_quiz_reward(tracker)
-                notes = NoteRuntime(SimpleNamespace(session=tracker.session, collector=collector,
-                                                    tracker=tracker, logger=Mock()))
-                failure = OSError("journal unavailable") if recording == "write_failed" else None
-                with patch.object(sampling_data, "append_record", wraps=sampling_data.append_record,
-                                  side_effect=failure) as write:
-                    notes._read_floor(None, None, "result", observation=dict(
-                        complete=True, source="floor_hud", floor=3))
-                    hidden = notes._read_floor(None, None, "potential", observation=dict(
-                        complete=False, source="floor_hud", floor=None, reason="floor_hud_obscured"))
-                if recording == "disabled":
-                    write.assert_not_called()
-                else:
-                    self.assertTrue(write.called)
-                if recording == "write_failed":
-                    collector.logger.error.assert_called()
-                # An unexplained wallet difference leaves the route estimated;
-                # the clear result HUD still anchors the next obscured draw.
-                tracker.open_page(page(570, "common"), observed_floor=hidden)
-                self.assertIsNone(tracker.session.current_floor_observation["floor"])
-                self.assertFalse(tracker.session.current_floor_observation["complete"])
+                tracker.open_page(page(570, "common"))
                 self.assertEqual((tracker.state.floor, tracker.state.node, tracker.state.coins), (3, 7, 570))
-                self.assertTrue(tracker.route_estimated)
+                self.assertFalse(tracker.route.estimated)
                 self.assertTrue(tracker.decision_route_ready)
-                states.append((tracker.state, tracker.route_candidates))
+                self.assertEqual(tracker.route.source_observation["basis"], "route_recovery_estimate")
+                self.assertFalse(tracker.route.source_observation["complete"])
+                self.assertEqual(tracker.state.cBel, ((0, 2, Fraction(41, 101)), (1, 0, Fraction(60, 101))))
+                states.append((tracker.state, tracker.route.candidates))
         self.assertEqual(states[0], states[1])
-        self.assertEqual(states[0], states[2])
 
     def test_drink_reward_commits_stock_once_and_holding_only_after_take(self):
         tracker = tracker_at_quiz()
@@ -140,14 +123,34 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         item = Item(grid_num=1, internal_name="potential_drink", price=100)
         purchase = dict(operation_id="buy", source_type="drink", item=item, committed=False)
         tracker.pending_shop_purchase = purchase
+        invalid.params.potential_source = "drink"
+        invalid.potentials[0].name = ""
+        with self.assertRaises(PotentialObservationIncomplete):
+            tracker.open_page(invalid, drink=purchase)
+        self.assertFalse(session.shelf_snapshot().item(1).bought)
+        self.assertFalse(purchase.committed)
+        self.assertEqual(tracker.state.stock, ((2, 0, 0), (0, 0, 0)))
+
         reward = page(310, "rare")
         reward.params.potential_source = "drink"
         tracker.open_page(reward)
+        tracker._route = replace(tracker.route, state=replace(tracker.state, stock=sim.EMPTY_STOCK))
+        with self.assertRaisesRegex(ValueError, "没有对应的在售库存"):
+            tracker.open_page(reward, drink=purchase)
+        self.assertEqual((tracker.state.coins, tracker.state.phase, tracker.state.offer), (310, "SHOP", ()))
+        self.assertFalse(purchase.committed)
+        self.assertFalse(session.shelf_snapshot().item(1).bought)
+        self.assertFalse(tracker.holdings.levels())
+
+        tracker._route = replace(tracker.route, state=replace(tracker.state, stock=((2, 0, 0), (0, 0, 0))))
+        tracker.open_page(reward, drink=purchase)
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
         self.assertTrue(item.bought)
         self.assertTrue(purchase["committed"])
         self.assertFalse(tracker.identity_levels)
         self.assertFalse(tracker.acquired)
+        self.assertTrue(purchase.committed)
+        self.assertTrue(session.shelf_snapshot().item(1).bought)
 
         # A changed wallet bypasses page-key deduplication and exercises the
         # purchase guard when a later reward refresh is read completely.
@@ -162,13 +165,24 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
 
         return_page = BY_NAME["shop_main"].node
         runtime = SimpleNamespace(pending_take=PendingPotentialTake(
+        pending = PendingPotentialTake(
             potential=refreshed.potentials[0], selected_offset=0, layouts=None,
             tracker=tracker, page_signature=(), evidence=dict(take_confirmation=return_page)))
         self.assertTrue(commit_potential_take(runtime))
         self.assertEqual(list(tracker.identity_levels.values()), [1])
         self.assertEqual(len(tracker.acquired), 1)
+            tracker=tracker, page_signature=(), data=refreshed, evidence=dict(take_confirmation=return_page))
+        enhancement = SimpleNamespace(reward_taken=False)
+        session.pending_enhancement = enhancement
+        runtime = SimpleNamespace(session=session, pending_take=pending, collector=Mock())
+        self.assertTrue(commit_potential_take(runtime, pending))
+        self.assertFalse(commit_potential_take(runtime, pending))
+        runtime.collector.selection_confirmed.assert_called_once_with("potential_page_transition")
+        self.assertEqual(list(tracker.holdings.levels().values()), [1])
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
         self.assertEqual(purchase["return_page"], return_page)
+        self.assertEqual(purchase.return_page, return_page)
+        self.assertFalse(enhancement.reward_taken)
         self.assertIsNone(runtime.pending_take)
 
 

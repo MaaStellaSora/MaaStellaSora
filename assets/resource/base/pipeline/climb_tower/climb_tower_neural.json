@@ -16,6 +16,42 @@
             "星塔_入口_agent"
         ]
     },
+    "星塔_神经网络_星塔探索补点等待": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_星塔探索补点"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 3000,
+        "next": [
+            "星塔_属性塔选择_agent",
+            "星塔_神经网络_星塔探索补点"
+        ]
+    },
+    "星塔_神经网络_星塔探索补点": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_出发_主界面",
+                    "星塔_星塔探索按钮_agent"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "星塔_属性塔选择_agent"
+        ]
+    },
     "星塔_神经网络_清晰场景标记": {
         "recognition": {
             "type": "TemplateMatch",

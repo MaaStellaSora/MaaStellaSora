@@ -111,10 +111,6 @@ class ObservationTracker:
     @property
     def decision_route_ready(self):
         """Whether the current observations identify one route position."""
-        positions = {(node, k) for node, k, _belief, _probability in self.route_candidates}
-        observed = self.session.last_confirmed_floor
-        anchored = isinstance(observed, dict) and observed.get("floor") == self.state.floor
-        return len(positions) == 1 and (not self.route_estimated or anchored)
 
     def event_location(self):
         floors = sorted({sim.ROUTE[node - 2][1] for node, *_ in self.route_candidates})
@@ -184,28 +180,12 @@ class ObservationTracker:
             result[delta] += Fraction(n, d)
         return tuple(result.items())
 
-    def _route_observations(self, phase, coins, observed_floor=None, observed_event=None):
-        """Match the page, crossing missed boundaries only when needed."""
-        observed = self.session.last_confirmed_floor
-        floor_minimum = observed.get("floor") if isinstance(observed, dict) else None
-        floor_exact = observed_floor.get("floor") if observed_floor else None
         frontier = defaultdict(Fraction)
         for node, k, c_belief, route_probability in self.route_candidates:
             for g, f, prior in c_belief:
                 frontier[node, k, g, f] += route_probability * prior
         skipped = 0
         cold_event = phase == "EVENT_DRAW" and self.state.floor == 0 and self.coins_uncertain
-        event_nodes = None
-        if cold_event and floor_minimum is not None:
-            # A real result HUD bounds the next NPC to this battle's optional
-            # event or the following fixed event, before another battle.
-            battle = next((i for i, (kind, floor, _arg) in enumerate(sim.ROUTE)
-                           if kind == "BATTLE" and floor == floor_minimum), None)
-            if battle is not None:
-                stop = next((i for i in range(battle + 1, len(sim.ROUTE))
-                             if sim.ROUTE[i][0] == "BATTLE"), len(sim.ROUTE))
-                event_nodes = {i + 2 for i in range(battle + 1, stop)
-                               if sim.ROUTE[i][0] in {"EVENT", "EXTRA"}}
         cold_positions = defaultdict(lambda: defaultdict(Fraction))
         cold_skipped = None
         while frontier:
@@ -219,10 +199,6 @@ class ObservationTracker:
                     # floor 5. Its observed menu rules out all later events.
                     if observed_event == 105 and desc[1] >= 5:
                         continue
-                    wrong_floor = (desc[1] != floor_exact if floor_exact is not None else
-                                   floor_minimum is not None and desc[1] < floor_minimum)
-                    wrong_floor |= event_nodes is not None and desc[3] == phase and desc[0] not in event_nodes
-                    if desc[3] != phase or wrong_floor:
                         if desc[3] != "END":
                             following[(desc[0], desc[2], *latent)] += mass
                         continue
@@ -251,25 +227,6 @@ class ObservationTracker:
             return cold_positions, "route_observation_gap", cold_skipped
         return {}, None, skipped
 
-    def _route_at_observed_floor(self, phase, observed_floor=None):
-        """Recover an over-advanced tracker using the latest real floor HUD."""
-        observed = observed_floor or self.session.last_confirmed_floor
-        if not isinstance(observed, dict) or observed.get("floor") is None:
-            return {}, None
-        kinds = {"CORE": {"CORE"}, "DRAW": {"DRAW"},
-                 "EVENT_DRAW": {"EVENT", "EXTRA"}, "SHOP_UNSEEN": {"SHOP"}}
-        positions = [(i + 2, kind, floor, arg) for i, (kind, floor, arg) in enumerate(sim.ROUTE)
-                     if kind in kinds.get(phase, ()) and floor == observed["floor"]
-                     and i + 2 <= self.state.node]
-        if not positions:
-            return {}, None
-        masses = {(g, f): prior for g, f, prior in self.state.cBel}
-        result = {}
-        for node, kind, floor, arg in positions:
-            k = 0 if kind == "EXTRA" else self.state.k
-            desc = (node, floor, k, phase, 0, arg if kind == "SHOP" else 0)
-            result[desc] = masses
-        return result, observed
 
     def observe_route(self, phase, coins, *, observed_floor=None, observed_event=None):
         """Align an observed page; None keeps the wallet explicitly unknown."""
@@ -280,15 +237,6 @@ class ObservationTracker:
                 self.state = replace(self.state, coins=int(coins))
                 self.coins_uncertain = False
             return
-        if not (observed_floor and observed_floor.get("complete") and observed_floor.get("source") == "floor_hud"):
-            observed_floor = None
-        current = self.state
-        candidates, recovery_reason, skipped = self._route_observations(phase, coins, observed_floor, observed_event)
-        floor_anchor = None
-        if not candidates:
-            candidates, floor_anchor = self._route_at_observed_floor(phase, observed_floor)
-            if candidates:
-                recovery_reason, skipped = "route_observation_gap", None
         if not candidates:
             raise ValueError(f"神经网络已尝试重新定位路线，仍无法对应当前页面：{phase}，route node={current.node}")
         if coins is None and recovery_reason == "wallet_delta_unattributed":
@@ -306,7 +254,6 @@ class ObservationTracker:
             for position, rows in sorted(candidates.items())
         )
         positions = {(row[0], row[1]) for row in self.route_candidates}
-        self.route_estimated = recovery_reason is not None or len(positions) != 1
         total = sum(masses.values())
         belief = tuple((*key, p/total) for key, p in sorted(masses.items()))
         node, floor, k, _phase, _delta, shop = desc
@@ -331,7 +278,6 @@ class ObservationTracker:
         self.coins_uncertain = coins is None
             self.decision_output.expected_total = self.model.initial_expected_total(self.state, self.preset)
         if recovery_reason:
-            self.route_estimated = True
             if recovery_reason == "route_observation_gap":
                 self.logger.debug("Route observation: %(before)s -> %(after)s floor=%(floor)s coins=%(coins)s", {
                     "before": current.node, "after": node, "floor": floor, "coins": coins,

@@ -22,11 +22,6 @@ class SettlementReader(CustomAction):
 
     def run(self, context, argv):
         collector = self.runtime.collector
-        requested = self.runtime.requested(context)
-        if requested:
-            self._prepare_save_recognition(context)
-        if not requested or not collector.enabled or not collector.run_confirmed:
-            return RecordScanAction().run(context, argv)
         context = collector.context(context)
         observed = {}
         token = self._observed.set(observed)

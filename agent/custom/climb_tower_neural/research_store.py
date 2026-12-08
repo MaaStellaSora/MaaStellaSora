@@ -45,6 +45,11 @@ class ResearchStore:
     def __init__(self, directory):
         self.directory = Path(directory)
         self.database_path = self.directory / DATABASE_FILE
+            if closed.terminal_record_id is None:
+                # Retry only when the durable marker proves this writer closed the run.
+                if preserve_open_run_marker(self.directory, manifest, self.logger):
+                    self._pending_archives.add(marker)
+                return
 
     def run_status(self, run_id):
         """Distinguish a committed final archive from an active checkpoint."""

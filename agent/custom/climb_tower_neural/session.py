@@ -34,8 +34,6 @@ class RunSession:
     def reset(self):
         with self.lock:
             self.run_confirmed = False
-            self.current_floor_observation = None
-            self.last_confirmed_floor = None
             self.current_wallet_observation = None
             self._operations = []
             self._purchase_wallets = {}
@@ -54,18 +52,6 @@ class RunSession:
         self.reset()
         self.run_confirmed = True
 
-    def observe_floor(self, page, observation):
-        """Keep this read, including unknowns, separately from the last clear HUD.
-
-        A hidden plaque is not a new exact floor observation. Its previous
-        confirmed value can still bound the route after a reward page closes.
-        Recording IDs and write success do not determine either fact.
-        """
-        current = dict(deepcopy(observation), page=page)
-        self.current_floor_observation = current
-        if current.get("complete") and current.get("source") == "floor_hud" and current.get("floor") is not None:
-            self.last_confirmed_floor = current
-        return current
     def observe_event_menu(self, page_key, choices, menu_identity=None):
             identity = ((menu_identity[0], frozenset(menu_identity[1])) if menu_identity else None)
             same_occurrence = bool(current and not current["clicked"] and (

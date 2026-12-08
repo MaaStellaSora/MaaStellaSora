@@ -70,7 +70,34 @@ def run_model_shop(action_handler, context, argv, runtime):
     refresh_before = None
 
     def stop_for_missing(missing, *, reason="shop_observation_incomplete", **observed):
+class EnhancementCheckout:
+    before: sim.PublicState
+    source: sim.Source
+    model_wallet: int | None = None
+    reward_observed: bool = False
+    reward_taken: bool = False
+
+    @classmethod
+    def begin(cls, tracker, decision: ShopDecision):
+        before, source = tracker.stage_shop_enhancement(decision.enhancement_cost, decision.paid_index)
+        return cls(before, source)
+
+    def observe_reward(self, tracker, data):
+        before_coin = tracker.state.coins
+        try:
+            tracker.open_page(data)
+        finally:
+            # The tracker's wallet update can survive rejection of the card offer.
+            if tracker.state.coins != before_coin:
+                self.model_wallet = tracker.state.coins
+        if tracker.state.phase == "ENHANCE_PAGE":
+            self.reward_observed = True
+
+    def finish(self, tracker, *, shop_returned):
+        if not (shop_returned or self.model_wallet is not None or self.reward_observed or self.reward_taken):
+            tracker.restore_shop_enhancement(self.before, self.source)
         self.unread_note_slots = set()
+        self.terminal_departure = False
         if not context.tasker.stopping:
             runtime.stop_model(context, reason, phase="shop", missing=missing,
                 observed_coins=data.current_coin if data.current_coin >= 0 else None,
@@ -202,21 +229,6 @@ def run_model_shop(action_handler, context, argv, runtime):
             shopping_page = True
             continue
         if action.kind == "ENHANCE":
-            before_enhance = tracker.state
-            staged_enhance = replace(before_enhance, freeEnhance=False,
-                                    paidIndex=paid_index if cost == 0 else min(len(sim.PRICES) - 1, paid_index + 1),
-                                    source=sim.Source("regular", "any", 0, "SHOP", False))
-            tracker.state = staged_enhance
-            try:
-                enhanced = handler._enhance()
-            except ShopNavigationFailed as error:
-                if tracker.state == staged_enhance:
-                    tracker.state = before_enhance
-                return stop_after_failed_action("ENHANCE_NAVIGATION", navigation=error)
-            if not enhanced:
-                if tracker.state == staged_enhance:
-                    tracker.state = before_enhance
-                return stop_after_failed_action("ENHANCE")
             # Enhancement keeps the shelf unchanged and updates coin/cost on the main page.
             shopping_page = False
             continue
@@ -290,4 +302,20 @@ def run_model_shop(action_handler, context, argv, runtime):
             if purchased is None:
                 self.unread_note_slots.add(decision.item.grid_num)
                 return True
+    def terminal_departure_sent(self):
+        self.terminal_departure = True
+        return True
+class ShopTerminalDeparture(CustomRecognition):
+    def __init__(self, runtime):
+        super().__init__()
+        self.runtime = runtime
+
+    def analyze(self, context, argv):
+        if context.tasker.stopping:
+            return None
+        return [0, 0, 1, 1] if self.runtime.shop_terminal_departure else None
+    runtime.shop_terminal_departure = False
+        "末店离塔已点击": flow.terminal_departure_sent,
+        "末店离塔已确认": flow.confirm_leave,
         "选择购买": ("BUY", "BUY_NOTE"), "选择刷新": ("RESTOCK",),
+    runtime.shop_terminal_departure = flow.departed and flow.terminal_departure

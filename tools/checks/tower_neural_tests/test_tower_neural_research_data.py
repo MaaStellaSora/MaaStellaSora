@@ -80,7 +80,10 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
 
     def test_ambiguous_candidates_and_quality_ranges_survive_compaction(self):
         payload = self.project(
-            ("prefix", "note_delta", note_delta()),
+            ("prefix", "note_delta", note_delta(operation_id="battle-before-event", floor=None,
+                floor_complete=False, probability_eligible=False)),
+            ("route", "note_source_floor_confirmed", dict(operation_id="battle-before-event",
+                source_type="battle", floor=14, floor_source="confirmed_battle_route")),
             ("attempt", "selection_result_attempt", dict(operation_id="unconfirmed-selection")),
             ("offer", "offer_observed", offer(candidates=[candidate(potential_id=None,
                 name="ambiguous name", id_candidates=[101, 102], recognition_status="conflict",
@@ -88,6 +91,8 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
             ("after", "note_delta", note_delta(operation_id="battle-4", floor=4)),
         )
         records = self.payloads(payload)
+        self.assertEqual((records["prefix"]["floor"], records["prefix"]["floor_source"]),
+                         (14, "confirmed_battle_route"))
         ambiguous, = records["offer"]["candidates"]
         self.assertEqual(ambiguous["id_candidates"], [101, 102])
         self.assertEqual(ambiguous["parsed_values"], [1, 2])

@@ -67,6 +67,27 @@ class TowerNeuralShopStateTests(unittest.TestCase):
         self.assertEqual(len({action.key for action in buys}), len(items))
         self.assertEqual([menu.purchase_item(action).grid_num for action in buys],
                          [item.grid_num for item in items])
+    def test_enhancement_restores_only_the_unconsumed_checkout_state(self):
+        cases = (
+            (False, None, False, False, False),
+            (False, 410, True, False, False),
+            (False, 350, True, False, True),
+            (False, 410, False, False, True),
+            (True, 350, False, False, True),
+            (False, None, False, True, False),
+            (False, 350, False, True, True),
+        )
+        for returned, balance, rejected, throws, spent in cases:
+            with self.subTest(returned=returned, balance=balance, rejected=rejected, throws=throws):
+                tracker = tracker_at_quiz()
+                held = tracker.identify("card_1_0", role=1, rarity="rare")
+                tracker.preset_data["initial_inventory"] = [dict(held, level=1)]
+                tracker.initialize_bag_inventory()
+                before = replace(tracker.state, phase="SHOP", coins=410, freeEnhance=False, paidIndex=0,
+                                 eBel=((5, 0, Fraction(1)),))
+                tracker._route = replace(tracker.route, state=before)
+                decision = ShopDecision(sim.Action("ENHANCE", price=60), 60, 0)
+                stop = Mock(return_value=False)
 
     def test_final_shop_actor_changes_choice_but_keeps_value_forecast(self):
         model = ValueModel()
@@ -92,7 +113,41 @@ class TowerNeuralShopStateTests(unittest.TestCase):
             self.assertEqual(any(row["predicted_value"] != row["policy_score"] for row in rows), active)
             leave = next(row for row in rows if row["action_record"]["kind"] == "LEAVE")
             self.assertEqual((leave["predicted_value"], leave["policy_score"]), (0, 0))
+                def run_enhancement():
+                    state = tracker.state
+                    self.assertEqual((state.paidIndex, state.source.returnPhase), (1, "SHOP"))
+                    if balance is not None:
+                        reward = page(balance, "rare")
+                        reward.params.potential_source = "enhance"
+                        reward.potentials[0].old_level = 1
+                        reward.potentials[0].new_level = 3 if rejected else 2
+                        checkout = tracker.session.pending_enhancement
+                        if rejected:
+                            with self.assertRaises(sim.InvalidState):
+                                checkout.observe_reward(tracker, reward)
+                        else:
+                            checkout.observe_reward(tracker, reward)
+                    if throws:
+                        raise RuntimeError("nested shop error")
+                    return returned
 
+                flow = SimpleNamespace(tracker=tracker, decision=decision,
+                    runtime=SimpleNamespace(session=tracker.session),
+                    handler=SimpleNamespace(_enhance=run_enhancement), stop_after_failed_action=stop)
+                if throws:
+                    with self.assertRaisesRegex(RuntimeError, "nested shop error"):
+                        ShopFlow.enhance(flow)
+                else:
+                    self.assertEqual(ShopFlow.enhance(flow), returned)
+                if returned or throws:
+                    stop.assert_not_called()
+                else:
+                    stop.assert_called_once_with("ENHANCE")
+                self.assertIsNone(tracker.session.pending_enhancement)
+                self.assertEqual(tracker.state.paidIndex, int(spent))
+                self.assertEqual(tracker.state.coins, balance if balance is not None else 410)
+                if not spent:
+                    self.assertEqual(tracker.state, before)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,4 @@
+from .critic.rules import BATTLE_ROUTE
 def combined_interval_basis(kinds):
     kinds = tuple(kinds)
     if all(kind == "event" for kind in kinds):
@@ -34,3 +35,18 @@ def combined_interval_basis(kinds):
             independently_observed=False, analysis_eligible=False,
             probability_eligible=False,
             analysis_exclusion_reason="inventory_preserved_by_event_rule")
+        self.unlocated_battles = {}
+    def clear(self):
+        self.unlocated_battles.clear()
+    def publish(self, facts, closed_battle_count, **observed_fields):
+            if (event == "note_delta" and fields["source_type"] == "battle"
+                    and fields.get("complete") and fields.get("floor") is None):
+                self.unlocated_battles[closed_battle_count] = fields["operation_id"]
+    def confirm_battle_route(self, battle_count, closed_battle_count):
+        if battle_count != closed_battle_count:
+            return
+        for ordinal, operation_id in self.unlocated_battles.items():
+            self.emit("note_source_floor_confirmed", operation_id=operation_id,
+                source_type="battle", floor=BATTLE_ROUTE[ordinal - 1], floor_complete=True,
+                floor_source="confirmed_battle_route")
+        self.clear()

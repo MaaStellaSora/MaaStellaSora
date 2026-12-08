@@ -5,12 +5,10 @@ import uuid
 
 from .interactor import Interactor
 
-from .note_floor import read_floor_observation
 from .note_bag import OPEN_SKILLS, SKILLS_READY, _retain_conflicts, _run, read_full_inventory
 from .note_ledger import NoteLedger
 from .note_ocr import TOWER_ELEMENTS, locate_inventory_bar, normalize_image, read_inventory, text_rules
 from .note_setup_reader import load_rules, read_bag_skill_page, read_setup, read_settlement
-from .critic.rules import BATTLE_FLOORS, LAST_FLOOR, ROUTE
 from .ui_flow import read_until
 from .note_inventory import NoteReadAttempt
 from .note_boundary import NoteBoundaryOutcome, NoteBoundaryRead
@@ -278,67 +276,24 @@ class NoteRuntime:
             self.read_unavailable("note_setup_incomplete")
         return observed
 
-    def _expected_floors(self, page):
-        """Use the shared tower route as a prior, never as an OCR replacement."""
-        expected = []
+    def _tracker_floor(self):
+        """Read an action's confirmed route position without creating HUD evidence."""
         tracker = self.runtime.tracker
-        floor = (self.runtime.session.last_confirmed_floor or {}).get("floor")
-        hint = tracker.state.floor if tracker is not None else None
-        if hint and 1 <= hint <= LAST_FLOOR and (floor is None or hint >= floor):
-            expected.append(hint)
-        if page in {"field", "result"} and tracker is not None and tracker.pending_event is not None:
-            expected.extend(tracker.event_location()["floor_candidates"])
-        if floor is not None:
-            next_battle = next((value for kind, value, _ in ROUTE
-                                if kind == "BATTLE" and value > floor), None)
-            expected.append(floor)
-            if page == "event":
-                next_event = next((value for kind, value, _ in ROUTE
-                                   if kind == "EVENT" and value > floor), None)
-                if next_event:
-                    expected.append(next_event)
-            # Shop entry/exit updates this UI mode even when recording is off.
-            elif self.mode != "shop" and next_battle:
-                expected.append(next_battle)
-        return tuple(dict.fromkeys(expected))
+        return tracker.state.floor if tracker is not None and tracker.decision_route_ready else None
 
-    def _floor_observation(self, context, image, page, provided=None):
-        expected = self._expected_floors(page)
-        if provided is not None:
-            observation = dict(floor=provided, complete=True, source="provided_context", raw=[])
-        elif page == "potential":
-            # Potential selection blurs the scene, including the floor plaque.
-            # Read it from the clear reward screen before attributing its stock.
-            observation = dict(floor=None, observed_floor=None, observed_floors=[],
-                complete=False, source="floor_hud", reason="floor_hud_obscured",
-                alternative="result_floor_hud", raw=[], conflicts=[])
-        elif page in {"event", "settlement"}:
-            # These full-screen pages replace the floor plaque. The same
-            # coordinates can contain a concerto requirement such as 15/15.
-            # Read the floor when the operation's result exposes it again.
-            observation = dict(floor=None, observed_floor=None, observed_floors=[],
-                complete=False, source="floor_hud", reason="floor_hud_not_displayed",
-                raw=[], conflicts=[])
-        else:
-            observation = read_floor_observation(context, image, expected_floors=expected)
-        observation.setdefault("expected_floors", list(expected))
-        observation.setdefault("sequence_consistent",
-            observation["floor"] in expected if observation["floor"] is not None and expected else None)
-        return observation
-
-    def _read_floor(self, context, image, page, provided=None, *, observation=None):
-        if observation is None:
-            observation = self._floor_observation(context, image, page, provided)
-        current = self.runtime.session.observe_floor(page, observation)
-        floor_id = self._record("note_floor_observed", page=page, **observation)
-        if floor_id:
-            # emit may return an earlier row for an identical observation.
-            current["floor_observation_id"] = floor_id
-            observation = dict(observation, floor_observation_id=floor_id)
-        return observation
 
                 self._record("note_source_floor_confirmed",
                     operation_id=pending["operation_id"], source_type="battle", **metadata)
+    @staticmethod
+    def _route_metadata(floor, floor_source):
+        return dict(floor=floor, floor_complete=floor is not None, floor_source=floor_source)
+
+    def _battle(self, floor, *, source_basis=None):
+        metadata = self._route_metadata(floor, source_basis or "floor_pending_route_confirmation")
+        metadata.update(source_basis=source_basis or "natural_reward_result", independently_observed=True)
+        operation_id = f"battle_{floor}" if floor is not None else f"battle_unknown_{uuid.uuid4().hex}"
+        self._publish(*self.ledger.begin_battle(operation_id, natural=True, **metadata))
+        self.in_shop = False
         if floor is not None:
             self.floor = floor
 
@@ -351,13 +306,6 @@ class NoteRuntime:
         supplied = observation is not None
         read_page = read_inventory if collect_notes else locate_inventory_bar
         observation = observation or read_page(context, image, layout)
-        floor_observation = (self._floor_observation(context, image, layout, floor)
-                             if observation.get("bar_present") else None)
-        anchors = {"result": "星塔_点击空白处关闭_agent", "event": "星塔_节点_进入对话选择_agent"}
-        needs_floor = layout == "result" and floor is None
-        if (observation.get("bar_present") and layout in anchors
-                and ((collect_notes and not supplied and not observation["complete"])
-                     or (needs_floor and not floor_observation["complete"]))):
             if continue_box is not None:
                 continue_box.clear()
 
@@ -371,10 +319,6 @@ class NoteRuntime:
                 image = self._image(frame)
                 current = read_page(context, image, layout)
                 observation = _retain_conflicts(observation, current) if collect_notes else current
-                floor_observation = (self._floor_observation(context, image, layout, floor)
-                                     if observation.get("bar_present") else None)
-                if (observation.get("bar_present") and (not collect_notes or observation["complete"])
-                        and (not needs_floor or (floor_observation and floor_observation["complete"]))):
                     return True
 
             read_until(context, observe)
@@ -384,49 +328,12 @@ class NoteRuntime:
     def publish_hud_inventory(self, observation, layout):
         attempt = NoteReadAttempt("note_bar_incomplete")
         if not observation.get("bar_present", False):
-            self.runtime.session.observe_floor(layout, dict(floor=None, complete=False,
-                source="floor_hud", reason=observation.get("bar_reason")))
             if collect_notes:
                 self._record("note_inventory_skipped", page=layout,
                     reason=observation.get("bar_reason"), floor=None)
             return None, restored, False
-        floor_observation = self._read_floor(context, image, layout, floor, observation=floor_observation)
         if not collect_notes:
             return None, restored, False
-        floor = floor_observation["floor"]
-        pending = self.ledger.pending
-        if layout == "event":
-            if floor is not None:
-                self.floor = floor
-        elif pending and pending["source_type"] == "event" and layout == "result":
-            candidates = pending["metadata"].get("event_floor_candidates", [])
-            if floor is not None and (floor == self.floor or floor in candidates):
-                self.floor = floor
-                self.ledger.update_pending_metadata(stable_event_result_confirmed=True,
-                    floor=floor, floor_complete=True, floor_source="stable_event_reward_page",
-                    floor_observation=floor_observation, independently_observed=True,
-                    analysis_eligible=True, analysis_exclusion_reason=None)
-            elif (floor is not None and (self.floor is None or floor > self.floor)
-                    and floor in BATTLE_FLOORS):
-                self._battle(floor, floor_observation)
-            else:
-                self.ledger.update_pending_metadata(independently_observed=False,
-                    analysis_eligible=False, probability_eligible=False,
-                    analysis_exclusion_reason="source_identity_unconfirmed")
-        elif pending and pending["source_type"] == "combined_interval":
-            if (floor is not None and (self.floor is None or floor > self.floor)
-                    and not any(source["source_type"] == "battle" for source in pending["mixed_sources"])
-                    and floor in BATTLE_FLOORS):
-                self._battle(floor, floor_observation)
-            if floor is not None:
-                self.floor = floor
-        elif self.mode == "combined_complete" and self.floor is None:
-            self.floor = floor
-        elif floor is not None and (floor != self.floor or (pending is None and self.mode not in {
-                "shop", "event_complete", "combined_complete"})):
-            self._battle(floor, floor_observation)
-        elif floor is None and pending is None and layout == "result" and self.mode != "combined_complete":
-            self._battle(None, floor_observation)
         row = self.ledger.observe(observation, page=layout)
         row.update(floor=floor, floor_complete=floor_observation["complete"],
             floor_observation=floor_observation, last_confirmed_floor=self.floor)
@@ -439,8 +346,6 @@ class NoteRuntime:
             return observation, restored, navigated
         return observation, restored, False
 
-        floor_observation = self._read_floor(context, self._image(image), "potential")
-        floor = floor_observation["floor"]
                 page_id = self._record("note_stable_page_observed", page="potential",
                     source_basis="main_pipeline_confirmed_potential_page")
             page_id = self._record("note_stable_page_observed", page="potential",
@@ -456,37 +361,17 @@ class NoteRuntime:
         if layout == "result" and not self.in_shop and self.ledger.opens_battle_on_result(observation):
             # The Tracker still holds the previous floor when the reward appears.
             self._battle(None)
+        self.publish_inventory(observation, page=layout, attempt=attempt, **self.ledger.pending_floor(),
+                               last_confirmed_floor=self.floor)
         return observation
 
     def observe_result(self, observation):
         if not self.ledger.started:
             return
-                floor_observation = self.runtime.session.current_floor_observation or {}
-                candidates = self._event_floor_candidates()
-                preceding = self.runtime.session.last_confirmed_floor or {}
-                if (not floor_observation.get("complete") and len(candidates) == 1
-                        and preceding.get("floor") in candidates):
-                    floor_observation = dict(preceding, source="previous_clear_floor_hud")
-                metadata = dict(
-                    floor=floor_observation.get("floor"),
-                    floor_complete=bool(floor_observation.get("complete")),
-                    floor_source=floor_observation.get("source"), floor_observation=floor_observation,
-                    independently_observed=True, analysis_eligible=bool(floor_observation.get("complete")),
-                    probability_eligible=bool(floor_observation.get("complete")),
-                    analysis_exclusion_reason=None if floor_observation.get("complete") else "source_identity_unconfirmed",
-                    event_floor_candidates=candidates, **selection)
         if observation is not None:
             observation = self.publish_hud_inventory(observation, "result")
         self.ledger.record_result(observed=observation is not None)
 
-    def _event_floor_candidates(self):
-        """Limit a hidden event to the route segment before the next battle."""
-        if self.floor is None:
-            return []
-        next_battle = next((floor for kind, floor, _ in ROUTE
-                            if kind == "BATTLE" and floor > self.floor), LAST_FLOOR + 1)
-        return sorted({floor for kind, floor, _ in ROUTE
-                       if kind in {"EVENT", "EXTRA"} and self.floor <= floor < next_battle})
     def take_result(self):
         return self.ledger.take_result() if self.ledger.started else None
 

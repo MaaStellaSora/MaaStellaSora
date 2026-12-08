@@ -136,8 +136,6 @@ class SamplingCollector:
         self.inventory = ObservedInventory()
         self.offer_index = 0
         self.last_wallet = None
-        self._pending_potential_floor = None
-        self._potential_floor_reads = {}
         self._last_pool_observation = None
         self._initial_pool_order_evidence = []
         self._observations = {}
@@ -217,11 +215,7 @@ class SamplingCollector:
                     payload.update(header)
                 key = event_type, payload.get("page")
                 previous = self._observations.get(key)
-                signature = (observation_signature(payload) if event_type in {
-                    "note_floor_observed", "note_inventory_observed", "note_inventory_skipped"} else None)
                 if previous and signature == previous["signature"] and not self._pending_journal_gap:
-                    if event_type == "note_floor_observed":
-                        self._remember_floor(payload, previous["record_id"], previous["timestamp"])
                     return previous["record_id"]
                 sequence = self.sequence + 1
                 run_id = self.run["run_id"] if self.run else None
@@ -278,8 +272,6 @@ class SamplingCollector:
                 self._pending_journal_gap = None
                 if signature is not None:
                     self._observations[key] = dict(signature=signature, record_id=row["record_id"], timestamp=row["timestamp"])
-                if event_type == "note_floor_observed":
-                    self._remember_floor(payload, row["record_id"], row["timestamp"])
                 try:
                     if not self.run and event_type == "task_end":
                         self.research_store.release_session(self.session_id)
@@ -289,13 +281,6 @@ class SamplingCollector:
         except (OSError, TypeError, ValueError) as error:
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_record_failed", {"error": str(error)})
 
-    def _remember_floor(self, payload, record_id, observed_at):
-        floor = (dict(floor=payload["floor"], record_id=record_id, page=payload.get("page"),
-                      source="floor_hud", timestamp=observed_at)
-                 if payload.get("complete") and payload.get("source") == "floor_hud"
-                 and payload.get("floor") is not None else None)
-        if payload.get("page") == "potential":
-            self._pending_potential_floor = floor
 
     def new_read(self, kind, **links):
         parent = self._read.get()
@@ -303,9 +288,6 @@ class SamplingCollector:
         inherited.update(self.session.current_action_links)
         inherited.update({key: value for key, value in links.items() if key in LINK_FIELDS})
         read = ReadEvidence(kind, inherited)
-        if kind == "potential_callback":
-            self._potential_floor_reads[read.read_id] = self._pending_potential_floor
-        self._pending_potential_floor = None
         return read
 
     @property
@@ -320,8 +302,6 @@ class SamplingCollector:
             yield read
         finally:
             self._read.reset(token)
-            if read.kind == "potential_callback":
-                self._potential_floor_reads.pop(read.read_id, None)
 
     def record_recognition(self, entry, args, kwargs, result):
         if not self.enabled or not self.run_confirmed:
@@ -480,8 +460,6 @@ class SamplingCollector:
         self.inventory = ObservedInventory()
         self.offer_index = 0
         self.last_wallet = None
-        self._pending_potential_floor = None
-        self._potential_floor_reads.clear()
         self._last_pool_observation = None
         self._observations.clear()
         self.reward = self.pending_selection = self.event = None
@@ -585,19 +563,21 @@ class SamplingCollector:
             if pending is not None:
                 self.finish_run(**pending)
 
-    def finish_at_boundary(self, reason):
         with self.lock:
             for marker in tuple(self._pending_archives):
                 self._try_recover_marker(marker)
+    def finish_at_boundary(self, reason, *, task_status=None):
+        self._finish_boundary_run(reason, task_status=task_status)
+    def _finish_boundary_run(self, reason, *, task_status=None):
         self.finish_run("settlement_saved" if self.settlement_seen else reason,
-                        completion_observed=self.settlement_seen, settlement=self.settlement_result)
+                        task_status=task_status)
 
-    def finish_run(self, reason, *, completion_observed, settlement=None):
+    def finish_run(self, reason, *, completion_observed, settlement=None, task_status=None):
         with self.lock:
             if self._finish_holds:
                 if self._deferred_finish is None:
                     self._deferred_finish = dict(reason=reason, completion_observed=completion_observed,
-                                                 settlement=settlement)
+                                                 settlement=settlement, task_status=task_status)
                 return
         if not self.enabled or not self.run:
             self.run_confirmed = self.start_pending = False
@@ -610,12 +590,12 @@ class SamplingCollector:
                 self.inventory.uncertain("take_not_confirmed", offer_id=self.pending_selection["offer_id"])
             final_inventory = self.owned_fields()
             final_inventory["final_owned"] = final_inventory.pop("owned")
+            terminal = {"task_status": task_status} if task_status is not None else {}
             end_record = self.emit("exploration_end", completion_observed=completion_observed, reason=reason,
                       **final_inventory,
                       settlement=settlement,
                       last_wallet_observation_id=(self.last_wallet or {}).get("record_id"),
                       pending_selection=snapshot(self.pending_selection),
-                      full_run_start_observed=self.run["full_run_start_observed"])
             manifest = dict(self.run, ended_at=timestamp(), reason=reason,
                             completion_observed=completion_observed,
                             complete=(self.run["full_run_start_observed"] and completion_observed
@@ -624,11 +604,6 @@ class SamplingCollector:
                             target_vector_complete=self.target_vector is not None, preset_id=self.preset_id,
                             research_database=DATABASE_FILE, collector_version=VERSION)
             marker = self.directory / "queue" / f"{self.run['run_id']}.open.json"
-            if not end_record:
-                try:
-                    write_json(marker, manifest)
-                except OSError as error:
-                    self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed", {"error": str(error)})
             if end_record:
                 try:
                     path = self.directory / "runs" / f"{self.run['run_id']}.jsonl"
@@ -642,8 +617,10 @@ class SamplingCollector:
             self._pending_journal_gap = None
             self.start_pending = False
             self.reward = self.pending_selection = self.event = None
-            self._pending_potential_floor = None
-            self._potential_floor_reads.clear()
+                      full_run_start_observed=self.run["full_run_start_observed"], **terminal)
+            ready = self.research_store.close_run(self.journal, end_record, ended_at=timestamp(), reason=reason,
+                    completion_observed=completion_observed, owned_history_complete=self.inventory.complete,
+                    target_vector_complete=self.target_vector is not None, preset_id=self.preset_id, **terminal)
         if ready and self.upload:
             self.upload.finish_run(ready)
 
@@ -746,9 +723,6 @@ class SamplingCollector:
                     start_confirmation = last
             has_end = last.get("event_type") == "exploration_end"
             full_start = bool(manifest["full_run_start_observed"] or start_confirmation)
-            completion = last.get("completion_observed", False) if has_end else settlement_save is not None
-            reason = (last.get("reason") if has_end else "settlement_saved" if completion
-                      else "process_ended_without_settlement")
             if not has_end:
                 row = {key: last.get(key) for key in ("task_id", "lang_type", "preset_id",
                        "target_vector_complete", "target_vector")}
@@ -758,10 +732,8 @@ class SamplingCollector:
                            session_id=manifest["session_id"],
                            sequence=max(last.get("sequence", 0), manifest.get("last_sequence", 0)) + 1,
                            run_sequence=max(last.get("run_sequence") or count, manifest["record_count"]) + 1,
-                           timestamp=timestamp(), reason=reason, observer="local_log_recovery",
                            completion_observed=completion,
                            full_run_start_observed=full_start,
-                           completion_evidence_record_id=(settlement_save or {}).get("record_id"),
                            boundary_recovered=True, server_confirmed=False)
                 if manifest.get("journal_gap"):
                     row["journal_gap"] = manifest["journal_gap"]
@@ -777,7 +749,6 @@ class SamplingCollector:
                         target_vector_complete=last.get("target_vector_complete", False),
                         preset_id=last.get("preset_id"), collector_version=VERSION,
                         reason=reason, recovered_at=timestamp(),
-                        ended_at=last.get("timestamp", manifest["started_at"]))
         self.research_store.checkpoint(path)
         self._release_run(path, manifest)
         return manifest["session_id"]
@@ -897,16 +868,7 @@ class SamplingCollector:
             self.run["unresolved_candidate_count"] += unresolved
         source_raw = data.params.potential_source
         source_fields = chain["source_fields"]
-        callback = self._read.get()
-        callback_floor = self._potential_floor_reads.pop(callback.read_id, None) if callback else None
-        if source_raw == "default" and callback_floor and not chain.get("floor_observation"):
-            chain["floor_observation"] = callback_floor
-        floor_observation = chain.get("floor_observation")
-        floor_basis = ("same_potential_callback_floor_hud" if floor_observation and not page["refresh_index"]
-                       else "same_reward_chain_floor_hud" if floor_observation
-                       else "not_observed_on_this_reward_chain")
         owned_history = self.inventory.owned_history_fields()
-        signature = (candidates, consistent, conflicts, data.current_coin, data.refresh_cost, floor_observation, owned_history)
         if repeated and page.get("observed_signature") == signature:
             return offer_id
         page["observed_signature"] = signature
@@ -933,9 +895,6 @@ class SamplingCollector:
                   inventory_conflicts=conflicts, **owned_history, **bonus_fields,
                   main_trekker_index=0, trekker_index_basis="game_preset_party_roles",
                   coin=data.current_coin, refresh_price=data.refresh_cost,
-                  floor=floor_observation["floor"] if floor_observation else None,
-                  floor_basis=floor_basis,
-                  floor_observation_id=floor_observation["record_id"] if floor_observation else None,
                   preceding_event_id=self.event["event_id"] if self.event else None,
                   preceding_event_relation=("confirmed_event_choice_reward_chain" if source_fields["source"] == "event"
                                             else "last_observed_event_not_reward_attribution"))

@@ -74,6 +74,7 @@ class ValueModelRuntime:
         self.confirmed_preset = None
         self.pending_take = None
         self.pending_potential_refresh = None
+        self.shop_terminal_departure = False
         self.pending_start = None
         self.fresh_entry = False
         self.bag_returned = True
@@ -317,9 +318,13 @@ class ValueModelRuntime:
         self.collector.tracker = None
 
     def finish_task(self):
+    def finish_task(self, reason, *, task_status=None):
         """Keep only the loaded model and the recorder service between tasks."""
         if not self.task_open:
             return
+            self.notes.finish(reason if collector.enabled else "task_restart", final=True)
+                collector.finish_at_boundary("task_ended_without_settlement", task_status=task_status)
+                collector.emit("task_end", **task_status)
         self.task_open = False
         self.reset_run()
         self.confirmed_preset = None

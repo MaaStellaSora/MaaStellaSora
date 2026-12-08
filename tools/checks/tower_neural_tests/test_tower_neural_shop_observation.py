@@ -114,38 +114,88 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
 
     def test_last_refresh_accepts_identical_goods_and_links_its_final_frame_wallet(self):
         handler, collector, readings = self.make_handler()
-        self.assertTrue(handler.read_goods_page_info(enter_shopping=False))
-        before_items = snapshot(handler.data.items)
+        self.assertTrue(handler.read_goods_page_info())
+        before_shelf = handler.session.shelf_snapshot()
         before_generation = handler.stock_generation_id
         collector.emit.reset_mock()
 
-        with patch.object(Interactor, "wait_for", side_effect=self.refresh_frames) as wait:
-            self.assertTrue(handler.refresh())
+        def refresh_pipeline(context, entry, observers):
+            self.assertEqual(entry, "星塔_神经网络_商店_刷新首点")
+            for frame in ("after-1", "after-2"):
+                observers["星塔_神经网络_商店_刷新结果"](context, frame)
+            return SimpleNamespace(status=SimpleNamespace(succeeded=True))
+
+        with patch.object(Interactor, "run_observed_task", side_effect=refresh_pipeline) as wait:
+            receipt = handler.refresh()
+        self.assertTrue(receipt.confirmed)
+        self.assertEqual(receipt.debit_coin, 330)
 
         wait.assert_called_once()
         handler.interactor.get_refresh_remaining.assert_not_called()
-        handler.interactor.context.run_task.assert_called_once_with("星塔_节点_商店_点击刷新_agent")
-        self.assertEqual(snapshot(handler.data.items), before_items)
+        handler.interactor.context.run_task.assert_not_called()
+        self.assertEqual(receipt.accepted.shelf.items, before_shelf.items)
         self.assertEqual((handler.data.refresh_remaining, handler.data.refresh_remaining_observed), (0, -1))
         self.assertNotEqual(handler.stock_generation_id, before_generation)
-        self.assertIsNone(handler.pending_refresh)
         actions = [call for call in collector.emit.call_args_list
                    if call.args[0] in {"shop_refresh_result_attempt", "shop_observed", "shop_refresh_result"}]
         self.assertEqual([call.args[0] for call in actions],
                          ["shop_refresh_result_attempt", "shop_observed", "shop_refresh_result"])
         attempt, stock, result = (call.kwargs for call in actions)
         self.assertTrue(result["success"])
+        self.assertTrue(result["stock_read_complete"])
         self.assertFalse(result["shelf_changed"])
         self.assertTrue(result["debit_confirmed"])
         self.assertTrue(result["refresh_remaining_decreased"])
         self.assertEqual((result["coin_before"], result["coin_after"]), (410, 330))
         self.assertEqual(result["next_stock_scan_id"], stock["stock_scan_id"])
-        self.assertEqual(result["stock_read_id"], stock["read_id"])
         self.assertEqual(result["wallet_observation_id"], readings[-1]["observation_id"])
         self.assertEqual(result["operation_id"], attempt["operation_id"])
         self.assertEqual({reading["operation_id"] for reading in readings[1:]}, {result["operation_id"]})
         self.assertIsNone(collector.session.current_action_links["operation_id"])
 
+        handler.session.mark_shelf_purchased(before_shelf.item(1))
+        refreshed = handler.session.shelf_snapshot()
+        self.assertFalse(refreshed.item(1).bought)
+        self.assertEqual(refreshed.type_counts, {"potential_drink": 16})
+        handler.session.mark_shelf_purchased(refreshed.item(1))
+        self.assertTrue(handler.read_goods_page_info(refresh_exhausted=True))
+        supplemented = handler.session.shelf_snapshot()
+        self.assertEqual(supplemented.generation_id, refreshed.generation_id)
+        self.assertTrue(supplemented.item(1).bought)
+    def test_partial_refresh_publishes_same_missing_slot_for_runtime_and_research(self):
+        for stopping in (False, True):
+            with self.subTest(stopping=stopping):
+                handler, collector, _ = self.make_handler()
+                self.assertTrue(handler.read_goods_page_info())
+                previous = handler.session.shelf_snapshot()
+                collector.emit.reset_mock()
+                handler.data.params.item_translations["melody_of_aqua"] = {"cn": ["note"]}
+                handler._get_item_name_and_quantity.side_effect = lambda roi: (
+                    ("melody_of_aqua", 5) if roi["name_roi"][0] == 7 else ("potential_drink", 1))
+                handler._get_item_price.side_effect = lambda roi, name, quantity: -1 if name == "melody_of_aqua" else 100
+
+                def refresh_pipeline(context, entry, observers):
+                    for frame in ("after-1", "after-2"):
+                        self.assertIsNone(observers["星塔_神经网络_商店_刷新结果"](context, frame))
+                    context.tasker.stopping = stopping
+                    return SimpleNamespace(status=SimpleNamespace(succeeded=False))
+
+                with patch.object(Interactor, "run_observed_task", side_effect=refresh_pipeline):
+                    result = handler.refresh()
+                stock = [call.kwargs for call in collector.emit.call_args_list if call.args[0] == "shop_observed"]
+                receipt, = [call.kwargs for call in collector.emit.call_args_list if call.args[0] == "shop_refresh_result"]
+                self.assertEqual(result.confirmed, not stopping)
+                if stopping:
+                    self.assertEqual(handler.session.shelf_snapshot(), previous)
+                    self.assertFalse(stock)
+                    self.assertFalse(receipt["result"])
+                    self.assertIsNone(receipt["coin_after"])
+                    continue
+
+                shelf = result.accepted.shelf
+                self.assertEqual(shelf.completeness.missing, ("shop_slot_8_price",))
+                self.assertEqual(ShopFlow.missing_shelf_fields(SimpleNamespace(data=handler.data), shelf), [])
+                self.assertEqual(stock[0]["missing"], list(shelf.completeness.missing))
                 self.assertIsNone(stock[0]["payload"]["slots"][-1]["effective_price"])
                 self.assertEqual(receipt["next_stock_scan_id"], stock[0]["stock_scan_id"])
                 self.assertTrue(receipt["operation_confirmed"])
@@ -170,6 +220,46 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                                      if action.kind in ("BUY", "BUY_NOTE")])
                 decision = runtime.model.decide(menu.state, shop_menu=menu)
                 self.assertEqual(decision.fallback_reason, "shop_note_fields_incomplete")
+    def test_refresh_keeps_separate_chosen_and_checkout_quotes(self):
+        for wallet, accepts_shelf, debit_coin in ((330, False, 330), (340, True, None)):
+            with self.subTest(wallet=wallet):
+                handler, collector, _ = self.make_handler()
+                self.assertTrue(handler.read_goods_page_info())
+                before_generation = handler.stock_generation_id
+                handler.interactor.coins.update({"before": 420, "after-1": wallet, "after-2": wallet})
+
+                def refresh_pipeline(context, entry, observers):
+                    for frame in ("after-1", "after-2"):
+                        observers["星塔_神经网络_商店_刷新结果"](context, frame)
+                    return SimpleNamespace(status=SimpleNamespace(succeeded=True))
+
+                with patch.object(Interactor, "run_observed_task", side_effect=refresh_pipeline):
+                    result = handler.refresh()
+                self.assertEqual((result.confirmed, result.debit_coin), (accepts_shelf, debit_coin))
+                self.assertEqual(handler.stock_generation_id != before_generation, accepts_shelf)
+                record = next(call.kwargs for call in collector.emit.call_args_list
+                              if call.args[0] == "shop_refresh_result")
+                self.assertFalse(record["result"])
+                self.assertEqual(record["coin_after"], wallet if accepts_shelf else None)
+                if accepts_shelf:
+                    self.assertTrue(record["stock_read_complete"])
+                    self.assertFalse(record["debit_confirmed"])
+
+    def test_refresh_does_not_treat_the_pre_click_wallet_as_a_debit(self):
+        handler, collector, _ = self.make_handler()
+        self.assertTrue(handler.read_goods_page_info())
+        generation = handler.stock_generation_id
+        handler.interactor.coins["before"] = 330
+        with patch.object(Interactor, "run_observed_task",
+                          return_value=SimpleNamespace(status=SimpleNamespace(succeeded=False))):
+            result = handler.refresh()
+        self.assertFalse(result.confirmed)
+        self.assertIsNone(result.debit_coin)
+        self.assertEqual(handler.stock_generation_id, generation)
+        record = next(call.kwargs for call in collector.emit.call_args_list
+                      if call.args[0] == "shop_refresh_result")
+        self.assertFalse(record["result"])
+        self.assertIsNone(record["coin_after"])
 
 if __name__ == "__main__":
     unittest.main()

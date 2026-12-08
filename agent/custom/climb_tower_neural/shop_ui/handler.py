@@ -11,6 +11,14 @@ from utils import logger as logger_module
 logger = logger_module.get_logger(__name__)
 
 
+class RefreshQuote:
+    coin: int
+    price: int
+
+    def paid_balance(self, observed_coin: int) -> int | None:
+        if self.coin >= 0 and self.price > 0 and observed_coin >= 0 and self.coin - observed_coin == self.price:
+            return observed_coin
+        return None
 class ShopHandler:
     _get_item_name_and_quantity = NativeShopHandler._get_item_name_and_quantity
     _parse_item_name = NativeShopHandler._parse_item_name
@@ -84,6 +92,7 @@ class ShopHandler:
         # 确保处于商店购物界面
         self.interactor.enter_shopping()
 
+        listed_quote = RefreshQuote(self.data.current_coin, self.data.refresh_cost)
         current_refresh_remaining = self.data.refresh_remaining
         coin_read, cost_read = False, False
 
@@ -115,23 +124,31 @@ class ShopHandler:
         new_scan = True
         stable = False
         basis = None
+        partial = None
+        result_coin = None
         self.data.refresh_cost = -1
 
+        def read_result_wallet():
+            nonlocal result_coin
+            self.update_coin()
+            result_coin = self.data.current_coin
         def observed(image):
             nonlocal previous, new_scan, stable, basis
             self.interactor.image = image
             if not self.interactor.is_shopping():
+                partial = None
                 return None
             if stable:
                 if self.data.current_coin < 0:
                     self.update_coin()
+                    read_result_wallet()
                 if self.data.refresh_cost <= 0 and current_refresh_remaining > 1:
                     self.data.refresh_cost = self.interactor.get_refresh_cost()
                 if self.data.current_coin >= 0 and (current_refresh_remaining == 1 or self.data.refresh_cost > 0):
                     return basis, current_refresh_remaining - 1
                 return None
-            self.update_coin()
-            debit_confirmed = self.data.current_coin >= 0 and coin_before - self.data.current_coin == price
+            read_result_wallet()
+            debit_confirmed = checkout_quote.paid_balance(self.data.current_coin) is not None
             # The final global refresh removes these controls. A paid,
             # complete shelf can contain the same goods as the previous one.
             remaining = (-1 if debit_confirmed and current_refresh_remaining == 1
@@ -140,46 +157,61 @@ class ShopHandler:
             count_confirmed = remaining >= 0 and remaining == current_refresh_remaining - 1
             if not (count_confirmed or debit_confirmed and remaining < 0):
                 previous, new_scan = None, True
+                partial = None
                 return None
             if new_scan:
                 self.data.items = []
                 new_scan = False
             self._update_goods_info(missing_only=True, preserve_bought=False)
-            complete = (len(self.data.items) == len(self.data.params.item_rois)
-                        and {item.grid_num for item in self.data.items}
+            completeness = self.scan_completeness
+            complete = (len(self._scan_items) == len(self.data.params.item_rois)
+                        and {item.grid_num for item in self._scan_items}
                         == set(range(1, len(self.data.params.item_rois) + 1))
-                        and all(item.internal_name and item.quantity > 0 and item.price > 0
-                                for item in self.data.items))
+                        and not completeness.potential_missing and completeness.has_readable_goods)
             if not complete:
+                partial = None
                 return None
             stock = tuple(sorted((item.grid_num, item.internal_name, item.quantity,
                                   item.price, item.trekker_specified) for item in self.data.items))
             basis = ("ocr_after_refresh" if count_confirmed else
                      "confirmed_refresh_debit_and_new_stock")
             result = basis, current_refresh_remaining - 1, stock
-            stable = result == previous
+            consistent = result == previous
+            stable = consistent and completeness.fields_complete
             previous, new_scan = result, True
-            if not stable:
+            partial = None
+            if not consistent:
                 return None
             if current_refresh_remaining > 1:
                 self.data.refresh_cost = self.interactor.get_refresh_cost()
-            return ((basis, current_refresh_remaining - 1)
-                    if self.data.current_coin >= 0
-                    and (current_refresh_remaining == 1 or self.data.refresh_cost > 0) else None)
+            ready = (self.data.current_coin >= 0
+                     and (current_refresh_remaining == 1 or self.data.refresh_cost > 0))
+            if ready and not stable:
+                partial = basis, current_refresh_remaining - 1
+            return (basis, current_refresh_remaining - 1) if ready and stable else None
 
         def observe_frame(image):
             return (observed(image) if frame_capture is None else
                     frame_capture(observed, image, new_scan=new_scan and not stable))
 
         confirmed = read_until(self.interactor.context, observe_frame)
+        if confirmed is None and not self.interactor.context.tasker.stopping:
+            confirmed = partial
+        # The ledger and research anchor the action to the quote on the menu
+        # when it was chosen. Shelf acceptance uses the pre-click reread above.
+        debit_coin = listed_quote.paid_balance(result_coin) if result_coin is not None else None
         if confirmed is not None:
-            self.data.refresh_remaining_basis, self.data.refresh_remaining = confirmed
+            basis, remaining = confirmed
+            self.data.refresh_remaining_basis, self.data.refresh_remaining = basis, remaining
+            shelf = None
+            if not self.interactor.context.tasker.stopping:
+                self._publish_shelf(refreshed=True)
+                shelf = self.session.shelf_snapshot()
             logger.debug("刷新成功")
-            return True
-        if self.interactor.context.tasker.stopping:
-            return False
-        logger.debug("商店刷新读数或操作确认仍缺失")
-        return False
+            return ShopRefreshResult(ConfirmedShelfRefresh(shelf, remaining), debit_coin)
+        if not self.interactor.context.tasker.stopping:
+            logger.debug("商店刷新读数或操作确认仍缺失")
+        return ShopRefreshResult(debit_coin=debit_coin)
 
     def _enhance(self) -> bool:
         """进行一次强化"""

@@ -333,31 +333,6 @@
             29
         ]
     },
-    "floor": {
-        "region": [
-            226,
-            136,
-            90,
-            75
-        ],
-        "digits": [
-            242,
-            156,
-            68,
-            45
-        ],
-        "inner_digits": [
-            247,
-            156,
-            60,
-            45
-        ],
-        "pattern": "(?:0[1-9]|1[0-9]|20)",
-        "scale": 3,
-        "accepted_confidence": 0.8,
-        "confirmed_confidence": 0.85,
-        "minimum_variants": 2
-    },
     "cross_checks": {
         "requirement_regions": {
             "bag": [

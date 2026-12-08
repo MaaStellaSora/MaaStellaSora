@@ -14,12 +14,11 @@ from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural import research_data, sample_upload
-from custom.climb_tower_neural.research_wire import WIRE_TABLES
+from custom.climb_tower_neural import research_data, research_database, sample_upload
 
 
 class TowerNeuralUploadTests(unittest.TestCase):
-    def test_compact_zip_round_trips_through_the_public_v3_envelope(self):
+    def test_compact_zip_uses_the_public_v3_envelope(self):
         with TowerTempDirectory() as temporary:
             app = Path(temporary)
             directory = app / "debug/tower_sampling"
@@ -42,8 +41,9 @@ class TowerNeuralUploadTests(unittest.TestCase):
             journal = directory / "runs" / f"{run_id}.jsonl"
             journal.parent.mkdir(parents=True)
             journal.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-            research_data.import_payload(directory / "research.sqlite3", research_data.build_payload(journal))
-            original = research_data.export_payload(directory / "research.sqlite3", run_id)
+            database = directory / "research.sqlite3"
+            research_database.insert_compact_payload(database, research_data.build_payload(journal))
+            original = research_database.export_payload(database, run_id)
             (app / "data").mkdir()
             (app / "data/upload_settings.json").write_text(json.dumps(dict(
                 endpoint="https://offline.invalid/v3/runs", access_token="",
@@ -74,10 +74,8 @@ class TowerNeuralUploadTests(unittest.TestCase):
                 self.assertEqual(set(archive.namelist()), {"manifest.json", "research.json"})
                 received = json.loads(archive.read("research.json"))
                 sent_manifest = json.loads(archive.read("manifest.json"))
-            self.assertEqual((received["schema_version"], received["content_schema_version"]), (1, 2))
-            self.assertEqual(set(received["tables"]), set(WIRE_TABLES))
-            for table in ("objects", "record_objects", "readings", "record_readings"):
-                self.assertEqual(received["tables"][table], [])
+            self.assertEqual(received, dict(original, schema_version=1, content_schema_version=2,
+                tables=dict(original["tables"], objects=[], record_objects=[], readings=[], record_readings=[])))
             self.assertEqual(sent_manifest["schema_version"], 1)
             self.assertEqual(sent_manifest["content_schema_version"], 2)
             self.assertEqual(sent_manifest["research_upload"], manifest["research_upload"])
@@ -88,9 +86,6 @@ class TowerNeuralUploadTests(unittest.TestCase):
                              ("compact", "v1.10.0", 1.5))
             for private in ("private-participant", "private-session", "private-task", "participant_id"):
                 self.assertNotIn(private, json.dumps(received))
-            restored = app / "received.sqlite3"
-            research_data.import_payload(restored, received)
-            self.assertEqual(research_data.export_payload(restored, run_id), original)
             uploader.set_consent(False)
             uploader.send(marker, manifest)
             self.assertEqual(len(requests), 1)

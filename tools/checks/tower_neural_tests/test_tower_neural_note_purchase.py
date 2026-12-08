@@ -1,5 +1,6 @@
 """Confirm the real note transaction across a nested result callback."""
 from contextlib import nullcontext
+import json
 from pathlib import Path
 import sys
 from types import MethodType, SimpleNamespace
@@ -13,6 +14,7 @@ from tower_temp_directory import TowerTempDirectory
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 
+from custom.climb_tower_neural import agent_callbacks, research_database, shop
 from custom.climb_tower_neural.agent_callbacks import NoteContinue, NoteFinishResult
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
 from custom.climb_tower_neural.note_bag import BagInventoryRead
@@ -20,6 +22,8 @@ from custom.climb_tower_neural.note_decision import NoteDecisionInventory
 from custom.climb_tower_neural.note_ledger import NoteLedger
 from custom.climb_tower_neural.note_runtime import NoteRuntime
 from custom.climb_tower_neural.joint.adapter import prepare_shop
+from custom.climb_tower_neural.sampling_data import SamplingCollector
+from custom.climb_tower_neural.research_compaction import snapshot
 from custom.climb_tower_neural.session import RunSession
 from custom.climb_tower_neural.shop_ui.context import Item
 from custom.climb_tower_neural.shop_ui.purchase import NOTE_PURCHASE_NODE
@@ -200,6 +204,15 @@ class NotePurchaseTests(unittest.TestCase):
                 if collector.run is not None:
                     runtime.notes.finish("test_boundary", final=True)
                     collector.finish_run("test_boundary", completion_observed=False)
+                records = research_database.export_payload(collector.research_store.database_path,
+                                                           session.run_id)["tables"]["records"]
+                purchase, = [json.loads(row["payload_json"]) for row in records if row["event_type"] == "purchase_result"]
+                attempt, = [json.loads(row["payload_json"]) for row in records if row["event_type"] == "purchase_attempt"]
+                for payload in (attempt, purchase):
+                    self.assertEqual(payload["item"], snapshot(chosen_item))
+                    self.assertFalse({"checked", "buy_type", "buy_priority"} & payload["item"].keys())
+                delta_row, = [row for row in records if row["event_type"] == "note_delta"]
+                delta = json.loads(delta_row["payload_json"])
                 self.assertIs(purchase["operation_confirmed"], succeeds)
                 self.assertIs(purchase["reward_committed"], succeeds and not unread_until_later)
                 self.assertEqual(purchase["operation_id"], delta["operation_id"])

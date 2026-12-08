@@ -8,14 +8,6 @@ import uuid
 
 from .critic.rules import BATTLE_FLOORS
 from .name_matching import identity_key, is_anonymous_non_target
-def observation_signature(value):
-    """Compare game readings without a fresh acquisition's bookkeeping."""
-    if isinstance(value, dict):
-        return {key: observation_signature(item) for key, item in value.items()
-                if key not in {"timestamp", "observed_at", "revision"} and not key.endswith("_revision")}
-    if isinstance(value, list):
-        return [observation_signature(item) for item in value]
-    return value
 from .note_research_projection import COMBINED_OBSERVATION, combined_interval_basis
 from .research_compaction import snapshot
 from .session import LINK_FIELDS

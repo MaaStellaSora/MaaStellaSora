@@ -12,7 +12,7 @@ from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural import research_data
+from custom.climb_tower_neural import research_data, research_database
 from custom.climb_tower_neural.potential_catalogue import PotentialNameIndex
 from custom.climb_tower_neural.potential_reading import NAME_NODE
 from custom.climb_tower_neural.purchase_evidence import purchase_wallet_evidence
@@ -74,8 +74,8 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         path.parent.mkdir(exist_ok=True)
         path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
         payload = research_data.build_payload(path)
-        research_data.import_payload(self.database, payload)
-        return research_data.export_payload(self.database, "run-1")
+        research_database.insert_compact_payload(self.database, payload)
+        return research_database.export_payload(self.database, "run-1")
 
     def payloads(self, payload):
         return {row["record_id"]: json.loads(row["payload_json"])
@@ -83,6 +83,8 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
 
     def query(self, sql):
         with closing(sqlite3.connect(self.database)) as connection:
+            views = Path(__file__).with_name("fixtures") / "research_views.sql"
+            connection.executescript(views.read_text(encoding="utf-8"))
             return connection.execute(sql).fetchall()
 
     def test_ambiguous_candidates_and_quality_ranges_survive_compaction(self):
@@ -152,6 +154,7 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
                 self.assertEqual(stored["pipeline_wallet_observation_id"], "after" if evidence else "later")
                 issues = [row["code"] for row in payload["tables"]["quality_issues"] if row["record_id"] == "result"]
                 self.assertEqual(issues, [issue_code] if issue_code else [])
+
     def test_unbound_offer_keeps_ocr_candidates_and_the_optional_known_fallback(self):
         known = dict(potential_id=101, name_zh_cn="共有名称", rarity_class="rare", target_level=3)
         local = dict(local_identity="local-slot", name_zh_cn="共有名称", rarity_class="rare",
@@ -183,6 +186,7 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
                 self.assertEqual(observed["local_identity_candidates"], [] if shared_index else ["local-slot"])
                 self.assertEqual(observed["potential_id"], 101 if shared_index else None)
                 self.assertEqual(observed["character_id"], 42 if shared_index else None)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -178,6 +178,7 @@ class DeferredFinishTests(unittest.TestCase):
                 self.assertLess(outcome["sequence"], next(row["sequence"] for row in rows
                                                        if row["event_type"] == "exploration_end"))
                 with closing(sqlite3.connect(collector.research_store.database_path)) as connection:
+                    connection.executescript((Path(__file__).with_name("fixtures") / "research_views.sql").read_text(encoding="utf-8"))
                     self.assertEqual(connection.execute("SELECT usable_for_draw_statistics FROM potential_draw_validity").fetchall(),
                                      [(1,)])
                     self.assertEqual(connection.execute("SELECT count(*) FROM quality_issues WHERE code='unconfirmed_action_tail'").fetchone()[0], 0)

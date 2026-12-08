@@ -7,65 +7,6 @@ import os
 import sqlite3
 import uuid
 
-def timestamp():
-    return datetime.now().astimezone().isoformat(timespec="milliseconds")
-def snapshot(value):
-    if isinstance(value, Enum):
-        return value.name
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, Path):
-        return value.name
-    if is_dataclass(value):
-        return {f.name: snapshot(getattr(value, f.name)) for f in fields(value)
-                if not f.name.startswith("_") and f.name not in SKIP_FIELDS}
-    if isinstance(value, dict):
-        return {str(k): snapshot(v) for k, v in value.items() if str(k) not in SKIP_FIELDS}
-    if isinstance(value, (list, tuple)):
-        return [snapshot(v) for v in value]
-    if hasattr(value, "__dict__"):
-        return {k: snapshot(v) for k, v in vars(value).items()
-                if not k.startswith("_") and k not in SKIP_FIELDS}
-    if hasattr(value, "__slots__"):
-        return {k: snapshot(getattr(value, k)) for k in value.__slots__
-                if not k.startswith("_") and k not in SKIP_FIELDS and hasattr(value, k)}
-    return None
-def write_json(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        for attempt in range(6):
-            try:
-                temporary.replace(path)
-                break
-            except PermissionError as error:
-                if os.name != "nt" or error.winerror not in (5, 32) or attempt == 5:
-                    raise
-                # A reader or competing replacement briefly holds the Windows file.
-                time.sleep(.01)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def process_alive(pid):
-    if pid == os.getpid():
-        return True
-    import ctypes
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
-    kernel.OpenProcess.restype = ctypes.c_void_p
-    kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
-    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    handle = kernel.OpenProcess(0x1000, False, pid)
-    if not handle:
-        return ctypes.get_last_error() == 5  # An elevated, running Maa may deny access.
-    try:
-        code = ctypes.c_uint32()
-        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
-    finally:
-        kernel.CloseHandle(handle)
 from .potential_catalogue import PotentialNameIndex
 from .research_compaction import compact_preset, snapshot
 from .research_journal import ObservationWriteError, ResearchJournal, timestamp
@@ -149,107 +90,26 @@ class SamplingCollector:
             self.enabled = False
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_initialize_failed", {"error": str(error)})
 
-    def _safe(self, value):
-        if isinstance(value, str):
-            for path, replacement in ((self.app_dir, "$APP"), (Path.home(), "$USER")):
-                value = value.replace(str(path), replacement).replace(path.as_posix(), replacement)
-            return value
-        if isinstance(value, dict):
-            return {k: self._safe(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [self._safe(v) for v in value]
-        return value
     def emit(self, event_type, *, record_id=None, **payload):
         if not self.enabled:
             return
         try:
             with self.lock:
-                if not self.run_confirmed and event_type not in {
-                        "task_start", "task_end", "exploration_start",
-                        "exploration_start_confirmed", "exploration_end"}:
-                    return
-                # A potential-bearing event can instead roll a non-potential
-                # outcome. Once a real scene boundary is seen, its next reward
-                # must not be borrowed by a later battle page.
-                # Field inventory reads inside the dialogue action precede its
-                # click confirmation and do not end that event's reward chain.
-                if ((event_type == "note_source_started" and payload.get("source_type") == "battle"
-                     and payload.get("floor_complete"))
-                        or (event_type == "note_inventory_observed" and payload.get("page") == "field"
-                            and payload.get("complete") and self.event and self.event["clicked"])
-                        or (event_type == "lifecycle_observed" and payload.get("lifecycle_type") == "shop_entry")):
-                    self._clear_event_reward()
-                if event_type not in {"task_start", "task_end"}:
-                    header = {key: payload[key] for key in ("original_preset", "target_vector") if key in payload}
-                    payload = compact_record(event_type, snapshot(payload))
-                    if payload is None:
-                        return
-                    payload.update(header)
-                key = event_type, payload.get("page")
-                previous = self._observations.get(key)
-                if previous and signature == previous["signature"] and not self._pending_journal_gap:
-                    return previous["record_id"]
-                sequence = self.sequence + 1
-                run_id = self.run["run_id"] if self.run else None
-                run_sequence = self.run["record_count"] + 1 if self.run else None
-                row = dict(schema_version=SCHEMA_VERSION, collector_version=VERSION, event_type=event_type,
-                           record_type=event_type, timestamp=timestamp(), record_id=record_id or uuid.uuid4().hex,
-                           session_id=self.session_id,
-                           task_id=self.task_id, run_id=run_id, exploration_id=run_id,
-                           sequence=sequence, run_sequence=run_sequence,
-                           lang_type=self.language, observer="maa_local_UI_and_cached_OCR",
-                           server_confirmed=False, preset_id=self.preset_id,
-                           target_vector_complete=self.target_vector is not None)
-                row.update(payload)
-                row.update(session_id=self.session_id,
-                           task_id=self.task_id, run_id=run_id, exploration_id=run_id,
-                           sequence=sequence, run_sequence=run_sequence)
-                folder = self.directory / ("runs" if run_id else "sessions")
-                path = folder / f"{run_id or self.session_id}.jsonl"
-                self.sequence = sequence
-                if self.run:
-                    self.run["record_count"] = run_sequence
-                    self.run["last_sequence"] = sequence
-                if self._pending_journal_gap:
-                    row["journal_gap"] = self._pending_journal_gap
                 try:
-                    folder.mkdir(parents=True, exist_ok=True)
-                    if path in self._journal_rollback:
-                        rollback(path, self._journal_rollback[path])
-                        self._journal_rollback.pop(path)
-                    data = (json.dumps(self._safe(snapshot(row)), ensure_ascii=False) + "\n").encode("utf-8")
-                    append_record(path, data)
-                except OSError as error:
-                    if isinstance(error, JournalRollbackError):
-                        self._journal_rollback[path] = error.offset
-                    if self.run:
-                        gap = self.run.setdefault("journal_gap", dict(
-                            affected_from_sequence=sequence, affected_from_run_sequence=run_sequence,
-                            missing_record_count=0))
-                        gap.update(affected_through_missing_sequence=sequence,
-                                   affected_through_missing_run_sequence=run_sequence,
-                                   missing_record_count=gap["missing_record_count"] + 1)
-                        self.run["journal_integrity_complete"] = False
+                    written = self.journal.append_observation(event_type, payload, record_id=record_id,
+                        session_id=self.session_id, task_id=self.task_id, language=self.language,
+                        preset_id=self.preset_id, target_vector_complete=self.target_vector is not None)
+                except ObservationWriteError as error:
+                    if error.gap_start is not None:
                         self.inventory.uncertain("journal_record_missing",
-                                                 from_sequence=gap["affected_from_sequence"])
-                        self._pending_journal_gap = dict(gap)
-                        # Preserve the missing interval even if the process exits
-                        # before a later successful record can carry it.
-                        try:
-                            write_json(self.directory / "queue" / f"{run_id}.open.json", self.run)
-                        except OSError as marker_error:
-                            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed",
-                                              {"error": str(marker_error)})
+                                                 from_sequence=error.gap_start)
                     raise
-                self._pending_journal_gap = None
-                if signature is not None:
-                    self._observations[key] = dict(signature=signature, record_id=row["record_id"], timestamp=row["timestamp"])
                 try:
-                    if not self.run and event_type == "task_end":
+                    if written is not None and event_type == "task_end" and not self.run:
                         self.research_store.release_session(self.session_id)
                 except (OSError, TypeError, ValueError, sqlite3.Error) as error:
                     self.logger.error("$agent.custom.action.climb_tower_neural.sampling_database_failed", {"error": str(error)})
-                return row["record_id"]
+                return written
         except (OSError, TypeError, ValueError) as error:
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_record_failed", {"error": str(error)})
 
@@ -368,41 +228,30 @@ class SamplingCollector:
         """Only an explicit new-game click creates a run; callbacks cannot attach."""
         return self.run["run_id"] if self.enabled and self.run_confirmed and self.run else None
 
-    def _start_run(self, evidence):
-        self._pending_journal_gap = None
-        run_id = uuid.uuid4().hex
-        if self.tracker:
-            self.tracker.run_id = run_id
-        self.run = dict(run_id=run_id, session_id=self.session_id,
-                        pid=os.getpid(), started_at=timestamp(), record_count=0,
-                        full_run_start_observed=False, awaiting_start=self.start_pending, language=self.language,
-                        unresolved_candidate_count=0)
-        if self.upload:
-            self.run["research_upload"] = self.upload.consent_for_run(run_id)
     def _reset_run_observations(self):
         """Reset recording state; RunSession owns the runtime occurrences."""
         self.inventory = ObservedInventory()
-        self.offer_index = 0
         self.last_wallet = None
         self._last_pool_observation = None
-        self._observations.clear()
-        self.reward = self.pending_selection = self.event = None
         self.journal.reset_observations()
         self.rewards.reset()
         self.stock_scan_id = None
         self.settlement_seen = False
         self.settlement_result = None
-        try:
-            write_json(self.directory / "queue" / f"{run_id}.open.json", self.run)
-        except OSError as error:
-            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed", {"error": str(error)})
-        self.run["start_attempt_record_id"] = self.emit("exploration_start", full_run_start_observed=self.run["full_run_start_observed"],
 
+    def _start_run(self, evidence, run_id):
+        manifest = dict(run_id=run_id, session_id=self.session_id,
+                        pid=os.getpid(), started_at=timestamp(), record_count=0,
+                        full_run_start_observed=False, awaiting_start=True, language=self.language)
+        if self.upload:
+            manifest["research_upload"] = self.upload.consent_for_run(run_id)
+        self.journal.open_run(manifest)
+        record_id = self.emit("exploration_start", full_run_start_observed=False,
                   observation_policy="stable_pages_only_v1",
-                  resumed=False, boundary_evidence=evidence, start_status="awaiting_entry",
                   resumed=False, boundary_evidence=evidence, start_status="awaiting_entry", **self.run_metadata,
                   original_preset=self.preset, target_vector=self.target_vector,
                   **self.owned_fields())
+        self.journal.record_start_attempt(record_id)
 
     @contextmanager
     def defer_finish(self):
@@ -420,13 +269,17 @@ class SamplingCollector:
             if pending is not None:
                 self.finish_run(**pending)
 
+    def _retry_archives(self):
         with self.lock:
-            for marker in tuple(self._pending_archives):
-                self._try_recover_marker(marker)
+            self.research_store.retry_closed_runs()
+
     def finish_at_boundary(self, reason, *, task_status=None):
+        self._retry_archives()
         self._finish_boundary_run(reason, task_status=task_status)
+
     def _finish_boundary_run(self, reason, *, task_status=None):
         self.finish_run("settlement_saved" if self.settlement_seen else reason,
+                        completion_observed=self.settlement_seen, settlement=self.settlement_result,
                         task_status=task_status)
 
     def finish_run(self, reason, *, completion_observed, settlement=None, task_status=None):
@@ -436,15 +289,11 @@ class SamplingCollector:
                     self._deferred_finish = dict(reason=reason, completion_observed=completion_observed,
                                                  settlement=settlement, task_status=task_status)
                 return
-        if not self.enabled or not self.run:
-            self.run_confirmed = self.start_pending = False
-            return
-        ready = None
-        with self.lock:
-            if not self.run:
+            if not self.enabled or not self.run:
                 return
-            if self.pending_selection:
-                self.inventory.uncertain("take_not_confirmed", offer_id=self.pending_selection["offer_id"])
+            pending_selection = self.rewards.selection_snapshot()
+            if pending_selection:
+                self.inventory.uncertain("take_not_confirmed", offer_id=pending_selection["offer_id"])
             final_inventory = self.owned_fields()
             final_inventory["final_owned"] = final_inventory.pop("owned")
             terminal = {"task_status": task_status} if task_status is not None else {}
@@ -452,163 +301,18 @@ class SamplingCollector:
                       **final_inventory,
                       settlement=settlement,
                       last_wallet_observation_id=(self.last_wallet or {}).get("record_id"),
-                      pending_selection=snapshot(self.pending_selection),
-            manifest = dict(self.run, ended_at=timestamp(), reason=reason,
-                            completion_observed=completion_observed,
-                            complete=(self.run["full_run_start_observed"] and completion_observed
-                                      and self.run.get("journal_integrity_complete", True)),
-                            owned_history_complete=self.inventory.complete,
-                            target_vector_complete=self.target_vector is not None, preset_id=self.preset_id,
-                            research_database=DATABASE_FILE, collector_version=VERSION)
-            marker = self.directory / "queue" / f"{self.run['run_id']}.open.json"
-            if end_record:
-                try:
-                    path = self.directory / "runs" / f"{self.run['run_id']}.jsonl"
-                    self.research_store.checkpoint(path)
-                    ready = self._release_run(path, manifest)
-                except (OSError, TypeError, ValueError, sqlite3.Error) as error:
-                    self._pending_archives.add(marker)
-                    self.logger.error("$agent.custom.action.climb_tower_neural.sampling_finalize_failed", {"error": str(error)})
-            self.run = None
-            self.run_confirmed = False
-            self._pending_journal_gap = None
-            self.start_pending = False
-            self.reward = self.pending_selection = self.event = None
+                      pending_selection=snapshot(pending_selection),
                       full_run_start_observed=self.run["full_run_start_observed"], **terminal)
             ready = self.research_store.close_run(self.journal, end_record, ended_at=timestamp(), reason=reason,
                     completion_observed=completion_observed, owned_history_complete=self.inventory.complete,
                     target_vector_complete=self.target_vector is not None, preset_id=self.preset_id, **terminal)
+            self.rewards.clear_active()
         if ready and self.upload:
             self.upload.finish_run(ready)
 
-    def _release_run(self, path, manifest):
-        ready = self.directory / "queue" / f"{manifest['run_id']}.ready.json"
-        authorized = valid_upload_consent(manifest)
-        if authorized and not ready.exists():
-            # Publish once, only after the database commit. The worker may pick it up immediately.
-            write_json(ready, {key: manifest[key] for key in ("run_id", "session_id", "pid",
-                                                              "research_database", "research_upload")})
-        self.research_store.release_run(path)
-        return ready if authorized else None
-
     def recover_interrupted(self):
-        self.directory.mkdir(parents=True, exist_ok=True)
-        # A separate database serializes recovery through journal cleanup without
-        # holding the research database's writer lock. Closing releases it on exit.
-        with closing(sqlite3.connect(self.directory / ".recovery.lock", timeout=0)) as lock:
-            try:
-                lock.execute("BEGIN IMMEDIATE")
-            except sqlite3.OperationalError as error:
-                if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
-                    raise
-                return
-            with self.lock:
-                self._recover_interrupted()
-
-    def _recover_interrupted(self):
-        sessions = set()
-        for marker in (self.directory / "queue").glob("*.open.json"):
-            session = self._try_recover_marker(marker)
-            if session and session != self.session_id:
-                sessions.add(session)
-        # A process can exit after committing its last run but before task_end.
-        for folder, pattern in (("queue", "*.ready.json"), ("sent", "*.json")):
-            for marker in (self.directory / folder).glob(pattern):
-                try:
-                    manifest = json.loads(marker.read_text(encoding="utf-8"))
-                    session = manifest.get("session_id")
-                    if (manifest.get("research_database") and session
-                            and (self.directory / "sessions" / f"{session}.jsonl").exists()
-                            and not process_alive(manifest["pid"])):
-                        sessions.add(session)
-                except FileNotFoundError:
-                    continue
-                except (OSError, KeyError, TypeError, ValueError) as error:
-                    self.logger.error("$agent.custom.action.climb_tower_neural.sampling_recovery_failed", {"marker": marker.name, "error": str(error)})
-        for session in sessions:
-            try:
-                self.research_store.release_session(session)
-            except (OSError, TypeError, ValueError) as error:
-                self.logger.error("$agent.custom.action.climb_tower_neural.sampling_journal_cleanup_failed", {"error": str(error)})
-
-    def _try_recover_marker(self, marker):
-        try:
-            session = self._recover_marker(marker)
-        except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as error:
-            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_recovery_failed", {"marker": marker.name, "error": str(error)})
-        else:
-            self._pending_archives.discard(marker)
-            return session
-
-    def _recover_marker(self, marker):
-        try:
-            manifest = json.loads(marker.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return
-        run_id = manifest["run_id"]
-        if uuid.UUID(run_id).hex != run_id or marker.name != f"{run_id}.open.json":
-            raise ValueError("Invalid sampling run ID")
-        # Only this collector can retry its own closed runs while its PID is alive.
-        if marker not in self._pending_archives and process_alive(manifest["pid"]):
-            return
-        path = self.directory / "runs" / f"{manifest['run_id']}.jsonl"
-        status = self.research_store.run_status(run_id)
-        if status and status != "open":
-            # A previous recovery may have committed before cleanup was interrupted.
-            manifest["research_database"] = DATABASE_FILE
-            self._release_run(path, manifest)
-            return manifest["session_id"]
-        if not path.exists():
-            if status:
-                raise ValueError("Missing journal for a checkpointed sampling run")
-            # The open marker is written before the first observation.
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch(exist_ok=True)
-        count, last, settlement_save, start_confirmation = 0, {}, None, None
-        damage = repair_journal(path)
-        if damage:
-            manifest["journal_integrity_complete"] = False
-        with path.open("rb+") as stream:
-            for line in stream:
-                last = json.loads(line)
-                count += 1
-                if (last.get("event_type") == "lifecycle_observed"
-                        and last.get("lifecycle_type") == "settlement_save"):
-                    settlement_save = last
-                if (last.get("event_type") == "exploration_start_confirmed"
-                        and last.get("full_run_start_observed") is True):
-                    start_confirmation = last
-            has_end = last.get("event_type") == "exploration_end"
-            full_start = bool(manifest["full_run_start_observed"] or start_confirmation)
-            if not has_end:
-                row = {key: last.get(key) for key in ("task_id", "lang_type", "preset_id",
-                       "target_vector_complete", "target_vector")}
-                row.update(schema_version=SCHEMA_VERSION, collector_version=VERSION,
-                           event_type="exploration_end", record_type="exploration_end", record_id=uuid.uuid4().hex,
-                           run_id=manifest["run_id"], exploration_id=manifest["run_id"],
-                           session_id=manifest["session_id"],
-                           sequence=max(last.get("sequence", 0), manifest.get("last_sequence", 0)) + 1,
-                           run_sequence=max(last.get("run_sequence") or count, manifest["record_count"]) + 1,
-                           completion_observed=completion,
-                           full_run_start_observed=full_start,
-                           boundary_recovered=True, server_confirmed=False)
-                if manifest.get("journal_gap"):
-                    row["journal_gap"] = manifest["journal_gap"]
-        if not has_end:
-            append_record(path, (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8"))
-        manifest.pop("data_file", None)
-        manifest.update(research_database=DATABASE_FILE,
-                        full_run_start_observed=full_start, awaiting_start=False,
-                        start_confirmation_record_id=(start_confirmation or {}).get("record_id"),
-                        complete=full_start and completion and manifest.get("journal_integrity_complete", True),
-                        completion_observed=completion,
-                        record_count=(last if has_end else row).get("run_sequence", count + (not has_end)),
-                        target_vector_complete=last.get("target_vector_complete", False),
-                        preset_id=last.get("preset_id"), collector_version=VERSION,
-                        reason=reason, recovered_at=timestamp(),
-        self.research_store.checkpoint(path)
-        self._release_run(path, manifest)
-        return manifest["session_id"]
+        with self.lock:
+            self.research_store.recover_interrupted(self.session_id)
 
     def prepare_offer(self, data):
         if not self.ensure_run():

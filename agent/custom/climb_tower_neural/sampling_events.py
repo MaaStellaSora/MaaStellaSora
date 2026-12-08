@@ -37,8 +37,9 @@ class TowerTaskSink(TaskerEventSink):
 
     def on_raw_notification(self, tasker, msg, details):
         if msg == "Tasker.Task.Starting":
-            if self.collector.upload and self.collector.upload.consent_enabled:
-                self.collector.upload.set_consent(False)
+            upload = self.runtime.collector.upload
+            if upload and upload.consent_enabled:
+                upload.set_consent(False)
             self.runtime.finish_task("next_task_started")
             self.task_id = details["task_id"] if details.get("entry") == TASK_ENTRY else None
             return

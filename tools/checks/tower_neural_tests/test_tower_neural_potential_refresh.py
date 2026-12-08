@@ -219,6 +219,35 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
                         confirm_selection=lambda observe: observe()))
                 self.assertEqual(pending.evidence["take_confirmation"], "potential_cards_changed")
 
+    def test_selection_records_the_single_accepted_read(self):
+        earlier = {"record_id": "previous"}
+        accepted = {"record_id": "selected-frame"}
+        outer = ReadEvidence("potential_take", recognitions=[earlier])
+        selection = ReadEvidence("selection_result")
+        collector = Mock(rewards=SimpleNamespace(operation_links=lambda _: (None, None)),
+                         stock_scan_id=None, enabled=True, run_confirmed=True)
+        collector.session.action_scope.side_effect = lambda **_: nullcontext()
+        collector.reads = SimpleNamespace(current=outer, capture=lambda *args, **kwargs: nullcontext(selection))
+        pending = SimpleNamespace(offer_id="offer", potential=SimpleNamespace(index=1),
+            data=SimpleNamespace(params=SimpleNamespace(potential_source="default"), current_coin=40))
+        missed = Mock(return_value=False)
+        self.assertFalse(record_potential_selection(collector, pending, missed))
+        missed.assert_called_once()
+        collector.emit.assert_not_called()
+
+        def recognize():
+            outer.recognitions.append(accepted)
+            return True
+
+        observe = Mock(side_effect=recognize)
+        self.assertTrue(record_potential_selection(collector, pending, observe))
+        observe.assert_called_once()
+        self.assertEqual(outer.recognitions, [earlier, accepted])
+        self.assertEqual(selection.recognitions, [accepted])
+        before, after = collector.emit.call_args_list
+        self.assertEqual((before.args, after.args), (("selection_result_attempt",), ("selection_result",)))
+        self.assertEqual(after.kwargs["selected_candidate_index"], pending.potential.index)
+        collector.cache_selection.assert_called_once_with(pending.potential, "offer", after.kwargs["operation_id"])
 
 
 if __name__ == "__main__":

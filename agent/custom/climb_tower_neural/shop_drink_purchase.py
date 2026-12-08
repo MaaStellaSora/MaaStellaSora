@@ -5,6 +5,8 @@ import uuid
 from .observation import PotentialObservationIncomplete
 from .pages import BY_NAME
 from .potential_adapter import consume_drink_stock
+from .purchase_evidence import capture_purchase
+from .research_compaction import snapshot
 from .session import RunSession
 from .shop_ui.context import ShelfEntry
 from .shop_ui.purchase import DRINK_PURCHASE_NODE, drink_purchase_override
@@ -41,6 +43,8 @@ def purchase_drink(context, runtime, handler, item):
     """Return whether the purchase and its potential reward completed."""
     interactor = handler.interactor
     source = "specified_drink" if item.trekker_specified else "drink"
+    transaction = dict(operation_id=uuid.uuid4().hex, stock_scan_id=runtime.collector.stock_scan_id,
+                       item=snapshot(item), source_type=source)
     data = handler.data
     before_coin = data.current_coin
     session = runtime.session
@@ -52,11 +56,13 @@ def purchase_drink(context, runtime, handler, item):
         "星塔_节点_选择潜能_agent": {"attach": {"reserved_coin": 0, "potential_source": source}},
     }
     try:
+        with capture_purchase(runtime, item, transaction, before_coin) as capture:
             try:
                 capture.run(context, override, entry=DRINK_PURCHASE_NODE)
             finally:
                 session.pending_drink_purchase = None
                 succeeded = capture.pipeline_succeeded and purchase.committed
+                capture.result.update(success=succeeded, reward_committed=purchase.committed)
             if succeeded and not context.tasker.stopping:
                 interactor.update_image()
                 shopping_page = purchase.return_page != BY_NAME["shop_main"].node

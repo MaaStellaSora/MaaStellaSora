@@ -246,18 +246,12 @@ def read_bag_skill_page(context, image):
             level=level, source="bag_skill", box=list(box), level_box=level_box,
             displayed_need=needs, requirements=readings, requirements_complete=requirements_complete,
             displayed_need_level=level + 1 if level is not None and level < maximum else None,
-            first_level_need=None, first_level_source=None,
-            first_level_basis=None, first_level_evidence=None,
             maximum_level=maximum, requirement_conflicts=list(dict.fromkeys(conflicts)),
             raw={"level": level_raw}, complete=level is not None and (level == maximum or requirements_complete)))
     mapping = _known_card_mapping(main_discs, cards)
     for card in cards:
         if mapped := mapping.get(card["slot"]):
             card.update(mapped, mapping_status="catalogue")
-            levels = load_rules()["concerto_groups"][str(card["group_id"])]
-            card.update(first_level_need=dict(levels[0]["need"]),
-                        first_level_source="local_rules", first_level_basis="local_rules_derivation",
-                        first_level_evidence=dict(group_id=card["group_id"], source="local_rules"))
     names_complete = all(row["complete"] for row in main_discs)
     scope_complete = bool(cards) or order == []
     return dict(main_discs=main_discs, concertos=cards, empty_slots=empty_slots,

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural.interactor import Interactor
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
 from custom.climb_tower_neural.purchase_evidence import purchase_wallet_evidence
-from custom.climb_tower_neural import sampling_data
+from custom.climb_tower_neural import sampling_data, sampling_journal
 from custom.climb_tower_neural.session import RunSession
 
 
@@ -34,7 +34,7 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
                 collector = sampling_data.SamplingCollector(Path(directory), Mock(), session=session)
                 collector.enabled = recording != "disabled"
                 collector.begin_task("cn", "wallet-test")
-                collector.start_intent("start")
+                collector.start_intent("start", collector.session.prepare_run())
                 collector.confirm_start("entered")
                 runtime = runtime_with(session, collector)
                 rows = [SimpleNamespace(text="0", score=.99, box=[35, 20, 40, 20])]
@@ -45,7 +45,7 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
                 context = SimpleNamespace(tasker=SimpleNamespace(stopping=False,
                     controller=SimpleNamespace(cached_image=object())),
                     get_node_data=Mock(return_value=node), run_recognition=Mock(return_value=reading))
-                append_record = sampling_data.append_record
+                append_record = sampling_journal.append_record
 
                 def append(path, data):
                     self.assertEqual(session.current_wallet_observation["coin"], 0)
@@ -53,8 +53,8 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
                         raise OSError("journal unavailable")
                     return append_record(path, data)
 
-                with patch.object(sampling_data, "append_record", side_effect=append) as write:
-                    with collector.capture("wallet") as read:
+                with patch.object(sampling_journal, "append_record", side_effect=append) as write:
+                    with collector.reads.capture("wallet") as read:
                         self.assertEqual(Interactor(collector.context(context),
                             on_wallet=runtime.observe_wallet).get_current_coin(), 0)
                 current = session.current_wallet_observation

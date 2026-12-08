@@ -11,6 +11,8 @@ class TowerContextSink(ContextEventSink):
 
     def on_raw_notification(self, context, msg, details):
         collector = self.collector
+        if not collector.enabled or not collector.session.run_confirmed:
+            return
         if msg == "Node.Action.Succeeded" and details.get("name") == "星塔_神经网络_结算保存":
             collector.settlement_seen = True
             collector.emit("lifecycle_observed", lifecycle_type="settlement_save")

@@ -11,9 +11,9 @@ from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural.research_data import export_payload
 from custom.climb_tower_neural import research_store, sampling_data, sampling_events, sampling_journal
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
+from custom.climb_tower_neural.research_database import export_payload
 
 
 class TowerNeuralRecoveryTests(unittest.TestCase):
@@ -21,21 +21,25 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
         temporary = TowerTempDirectory()
         self.addCleanup(temporary.cleanup)
         self.app_dir = Path(temporary.name)
-        self.first = sampling_data.SamplingCollector(self.app_dir, Mock())
         self.second = sampling_data.SamplingCollector(self.app_dir, Mock())
-        self.run_id = self.first.start_intent("start")
         (self.app_dir / "interface.json").write_text('{"version":"v1.10.0"}', encoding="utf-8")
+        (self.app_dir / "recycled").mkdir()
+        recycling = patch.object(research_store, "recycle_file", side_effect=self.recycle)
+        recycling.start()
+        self.addCleanup(recycling.stop)
+        self.start_run()
+
+    def start_run(self):
+        self.first = sampling_data.SamplingCollector(self.app_dir, Mock())
         self.first.begin_task("cn", "test", concerto_weight=1.5, model_id="compact")
+        self.run_id = self.first.start_intent("start", self.first.session.prepare_run())
+        self.first.session.begin_run()
         self.first.confirm_start("entered")
         self.wallet_id = self.first.emit("wallet_observed", coin=410, coin_complete=True)
         self.directory = self.first.directory
         self.marker = self.directory / "queue" / f"{self.run_id}.open.json"
         self.run_path = self.directory / "runs" / f"{self.run_id}.jsonl"
         self.database = self.first.research_store.database_path
-        (self.app_dir / "recycled").mkdir()
-        recycling = patch.object(research_store, "recycle_file", side_effect=self.recycle)
-        recycling.start()
-        self.addCleanup(recycling.stop)
         runtime = ValueModelRuntime.__new__(ValueModelRuntime)
         runtime.collector, runtime.session = self.first, self.first.session
         runtime.notes, runtime.logger = Mock(), Mock()
@@ -47,6 +51,11 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
         sink = sampling_events.TowerTaskSink(self.runtime)
         sink.task_id = 7
         sink.on_raw_notification(SimpleNamespace(stopping=False), message, {"task_id": 7, "reason": reason})
+
+    def archived_end(self):
+        tables = export_payload(self.database, self.run_id)["tables"]
+        end, = (json.loads(row["payload_json"]) for row in tables["records"] if row["event_type"] == "exploration_end")
+        return tables, end
 
     def recycle(self, path):
         # Real file moves keep temporary fixtures out of the Windows Recycle Bin.
@@ -102,7 +111,7 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
         self.second.recover_interrupted()
         self.assertTrue(self.marker.exists())
         self.first.begin_task("cn", "next")
-        tables = export_payload(self.database, self.run_id)["tables"]
+        tables, end = self.archived_end()
         self.assertEqual(tables["runs"][0]["lifecycle_status"], "completed")
         self.assertEqual(end["task_status"], {"status": "succeeded", "framework_status": "succeeded"})
         self.assertEqual([json.loads(row["payload_json"])["coin"] for row in tables["records"]
@@ -174,6 +183,7 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
                     self.assertEqual(terminal["timestamp"], ended_at)
                 else:
                     self.assertNotIn("task_status", end)
+
     def test_task_status_is_archived_without_changing_the_run_reason(self):
         for case, expected_status, reason in (
             ("manual", {"status": "stopped", "framework_status": "succeeded"}, "task_ended_without_settlement"),

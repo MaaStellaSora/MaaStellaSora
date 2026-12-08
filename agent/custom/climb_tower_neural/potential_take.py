@@ -24,6 +24,7 @@ class PendingPotentialTake:
     page_key: tuple | None = None
     data: object = None
     evidence: dict[str, str] = field(default_factory=dict)
+    offer_id: str | None = None
 
     @property
     def selected_level(self):
@@ -63,6 +64,7 @@ def commit_potential_take(runtime, pending: PendingPotentialTake):
     enhancement = runtime.session.pending_enhancement
     if enhancement is not None and pending.data.params.potential_source == "enhance":
         enhancement.reward_taken = True
+    runtime.collector.selection_confirmed("potential_page_transition")
     return True
 
 
@@ -298,11 +300,23 @@ def finish_potential_take(screen, pending, *, confirm_selection):
         POTENTIAL_NODE + "拿走补点等待": retry_target,
         POTENTIAL_NODE + "拿走补点": retry,
     }
+    selected_recorded = False
 
     def selection_page(image):
         screen.image = image
         return read_potential_take_page(screen, pending, allow_unselected=True, before_take=True)
 
+    def selected(image):
+        nonlocal selected_recorded
+
+        def selection_matches():
+            page = selection_page(image)
+            return page.signature == pending.page_signature and page.selected_index == pending.potential.index
+
+        if not selected_recorded:
+            selected_recorded = confirm_selection(selection_matches)
+            return OBSERVED if selected_recorded else None
+        return OBSERVED if selection_matches() else None
 
     def select_box(image):
         page = selection_page(image)

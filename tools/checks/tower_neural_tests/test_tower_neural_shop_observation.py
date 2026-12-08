@@ -138,7 +138,6 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
             amount = interactor.coins[interactor.image]
             native_id = len(readings) + 1
             result = SimpleNamespace(reco_id=native_id, hit=True, all_results=[])
-            collector.record_recognition(WALLET_NODE, (), {}, result)
             collector.reads.record(WALLET_NODE, (), {}, result)
             readings.append(runtime.observe_wallet(dict(coin=amount, coin_complete=True,
                 recognition_status="ok", native_reco_id=native_id)))

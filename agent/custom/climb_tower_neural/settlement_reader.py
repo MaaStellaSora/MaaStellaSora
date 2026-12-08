@@ -31,7 +31,7 @@ class SettlementReader(CustomAction):
         collector = self.runtime.collector
         context = collector.context(context)
         observed = {}
-            with collector.capture("settlement") as read:
+        with collector.reads.capture("settlement"):
             image = Interactor.capture(context)
             if context.tasker.stopping:
                 return False
@@ -61,9 +61,6 @@ class SettlementReader(CustomAction):
                 parts = observed["potential_counts"] if observed["potential_counts_complete"] else []
                 return True if level >= 0 and parts else None
 
-                observed["read_id"] = read.read_id
-        finally:
-            self._observed.reset(token)
             read_until(context, observe, initial_image=image)
             if context.tasker.stopping:
                 return False
@@ -78,8 +75,6 @@ class SettlementReader(CustomAction):
         collector.emit("settlement_observed", **observed)
         return True
 
-        if (observed := self._observed.get()) is not None:
-            observed.update(record_level=level if level >= 0 else None, record_level_complete=level >= 0)
     def _read_potential_counts(self, context, image):
         # Detect text inside Maa's anchored numeric ROIs first. Decoding the
         # entire narrow ROI as one line can lower confidence on clear digits.

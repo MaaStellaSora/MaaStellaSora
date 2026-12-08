@@ -11,11 +11,30 @@ from .pages import BAG_RETURN_PAGES, classify
 from .ui_flow import read_until
 
 
+def _event_choice_record(decision):
+    detail = decision.detail
+    return dict(question=decision.page_key[0], selected_text=decision.text,
+        displayed_consequence=decision.consequence, selected_ui_index=None,
+        event_mapping={key: detail[key] for key in (
+            "event", "option", "quiz_event_id", "selection_basis", "full_visible_menu", "ocr_missing")
+            if key in detail},
+        **{key: detail[key] for key in ("floor", "floor_confirmed", "floor_candidates") if key in detail},
+        operation_confirmed=False)
+
+
+def _record_menu(runtime, reading):
+    if not reading.choices:
+        return None
+    observation = runtime.session.observe_event_menu(
+        reading.page_key, reading.choices, reading.menu.identity if reading.menu is not None else None)
+    runtime.collector.event_menu(observation)
+    return observation["event_id"] if observation else None
 
 
 class EventPrepare(RuntimeCallback, CustomAction):
     """Close pending note evidence before recognizing and scoring an event."""
     def run(self, context, argv):
+        context = self.runtime.collector.reads.context(context)
         self.runtime.confirm_start(context, argv.node_name)
         if not self.runtime.ensure_tracker(context, "event"):
             return False
@@ -28,6 +47,7 @@ class EventPrepare(RuntimeCallback, CustomAction):
             if context.tasker.stopping:
                 return False
             if reading.required_missing:
+                _record_menu(self.runtime, reading)
                 stop_on_incomplete_menu(context, self.runtime, reading)
                 return False
             restored, _ = self.runtime.note_decisions.prepare_decision_inventory(
@@ -39,15 +59,19 @@ class EventPrepare(RuntimeCallback, CustomAction):
 
 class Event(RuntimeCallback, CustomRecognition):
     def analyze(self, context, argv):
+        context = self.runtime.collector.reads.context(context)
         with self.runtime.ui_logs.scope():
             reading = read_event_menu(context, argv.image, self.runtime)
             if context.tasker.stopping:
                 return CustomRecognition.AnalyzeResult(box=None, detail={})
+            event_id = _record_menu(self.runtime, reading)
             result = analyze_model_event(context, self.runtime, reading, event_id=event_id, page_key=reading.page_key)
         if result.box is None:
             return result
         decision = self.runtime.session.event_decision
         detail = decision.detail
+        selection = self.runtime.session.select_event_choice(decision.event_id, decision.box, _event_choice_record(decision))
+        choice_record_id = self.runtime.collector.event_choice(selection, observed_coins=detail.get("observed_coins"))
         self.runtime.note_decisions.before_event(context,
             event_id=selection["event_id"] if selection else None, event_choice_record_id=choice_record_id,
             choice=decision.text, consequence=decision.consequence, note_effect=detail.get("note_effect"),
@@ -79,6 +103,7 @@ class NoteEventClick(RuntimeCallback, CustomAction):
                     observations=getattr(choices[index], "observations", {}))
 
     def run(self, context, argv):
+        context = self.runtime.collector.reads.context(context)
         tracker = self.runtime.tracker
         cached = self.runtime.session.event_decision
         if tracker is None or cached is None or context.tasker.stopping:
@@ -157,6 +182,8 @@ class NoteEventClick(RuntimeCallback, CustomAction):
             decision = confirmed.decision
             self.runtime.notes.confirm_event_choice(event_id=decision.event_id,
                 result_after_click=transition == "note_confirm")
+            self.runtime.collector.event_clicked(confirmed.observation, dict(evidence, node_name=argv.node_name,
+                decision_box=decision.box, confirmation_basis="stable_event_page_transition"))
             if self.runtime.tracker is not None:
                 self.runtime.tracker.commit_event_route(decision.route_afterstate, decision.forecast_afterstate)
         return True

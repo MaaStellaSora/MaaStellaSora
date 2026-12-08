@@ -4,14 +4,20 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural import research_data
+from custom.climb_tower_neural.potential_catalogue import PotentialNameIndex
+from custom.climb_tower_neural.potential_reading import NAME_NODE
 from custom.climb_tower_neural.purchase_evidence import purchase_wallet_evidence
+from custom.climb_tower_neural.sampling_data import SamplingCollector
+from custom.climb_tower_neural.sampling_evidence import ReadEvidence
 
 
 def candidate(**overrides):
@@ -146,6 +152,37 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
                 self.assertEqual(stored["pipeline_wallet_observation_id"], "after" if evidence else "later")
                 issues = [row["code"] for row in payload["tables"]["quality_issues"] if row["record_id"] == "result"]
                 self.assertEqual(issues, [issue_code] if issue_code else [])
+    def test_unbound_offer_keeps_ocr_candidates_and_the_optional_known_fallback(self):
+        known = dict(potential_id=101, name_zh_cn="共有名称", rarity_class="rare", target_level=3)
+        local = dict(local_identity="local-slot", name_zh_cn="共有名称", rarity_class="rare",
+                     target_level=0, provisional=True)
+        preset = dict(language="jp", pools=[[3, 0]], party=[dict(
+            role=1, character_id=42, local_potential_catalogue=True, targets=[known, local])])
+        potential = SimpleNamespace(index=0, name="共有名称", rarity="rare", old_level=0, new_level=1,
+                                    trekker=SimpleNamespace(index=0))
+        page = SimpleNamespace(params=SimpleNamespace(potential_source="default"), potentials=[potential],
+                               core_potential=False, level_upped=False, refresh_count=0,
+                               current_coin=200, refresh_cost=10)
+        for shared_index in (False, True):
+            with self.subTest(shared_index=shared_index):
+                collector = SamplingCollector(self.directory / str(shared_index), Mock())
+                collector.begin_task("cn", "name-evidence-test")
+                collector.start_intent("start", collector.session.prepare_run())
+                collector.confirm_start("entered")
+                index = PotentialNameIndex(preset) if shared_index else None
+                collector.bind_preset(preset, index)
+                read = ReadEvidence("potential_page")
+                hits = [dict(text=potential.name, score=.97)]
+                read.recognitions.append(dict(node_name=NAME_NODE,
+                    raw_result=dict(hit=True, filtered_results=hits, all_results=hits)))
+                with patch.object(collector, "emit", wraps=collector.emit) as emit:
+                    collector.observe_offer(page, read)
+                observed, = (call.kwargs["candidates"][0] for call in emit.call_args_list
+                             if call.args == ("offer_observed",))
+                self.assertEqual(observed["id_candidates"], [101])
+                self.assertEqual(observed["local_identity_candidates"], [] if shared_index else ["local-slot"])
+                self.assertEqual(observed["potential_id"], 101 if shared_index else None)
+                self.assertEqual(observed["character_id"], 42 if shared_index else None)
 
 if __name__ == "__main__":
     unittest.main()

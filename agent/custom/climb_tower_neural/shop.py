@@ -12,9 +12,6 @@ from .shop_drink_purchase import purchase_drink
 from .shop_note_purchase import purchase_note
 
 from .tower_sampling_collector import ObservedShopHandler
-from .purchase_evidence import purchase_wallet_evidence
-from .pages import BY_NAME, classify
-from .ui_flow import read_until
 from .pages import classify
 from .ui_flow import read_until, with_frame_context
 
@@ -45,7 +42,6 @@ class ModelShopInteractor(ShopInteractor):
         return read_until(self.context, with_frame_context(self, observe), initial_image=self.image)
 
 
-    handler = ObservedShopHandler(interactor, data, runtime.collector)
 SHOP_PREFIX = "星塔_神经网络_商店_"
 SHOP_FLOW_NODE = SHOP_PREFIX + "流程"
 
@@ -94,6 +90,7 @@ class ShopFlow:
         self.tracker = runtime.require_tracker()
         self.data = action_handler._init_data(context, argv.node_name)
         self.interactor = ModelShopInteractor(context, on_wallet=runtime.observe_wallet)
+        self.handler = ObservedShopHandler(self.interactor, self.data, runtime.collector)
         self.unread_note_slots = set()
         self.decision: ShopDecision | None = None
         self.departed = False
@@ -203,19 +200,6 @@ class ShopFlow:
         menu = runtime.prepare_shop_menu(tracker.state, candidates, shelf, enhancement_cost=cost)
         tracker.accept_shop_menu(menu)
         paid_index = tracker.state.paidIndex
-        transaction = dict(operation_id=uuid.uuid4().hex, stock_scan_id=runtime.collector.stock_scan_id,
-                           item=snapshot(item), source_type=source)
-        with runtime.session.purchase_wallet_capture(transaction["operation_id"]) as wallet_evidence:
-            runtime.collector.emit("purchase_attempt", phase="before", coins=before_coin,
-                wallet_before_observation_id=(wallet_evidence["before_wallet"] or {}).get("observation_id"),
-                **transaction)
-            with runtime.session.action_scope(**transaction), runtime.collector.capture("purchase", **transaction):
-            fields = purchase_wallet_evidence(transaction["operation_id"], item.price,
-                wallet_evidence["wallets"], before_wallet=wallet_evidence["before_wallet"],
-                pipeline_wallet=runtime.session.current_wallet_observation)
-            runtime.collector.emit("purchase_result", phase="after", success=succeeded,
-                pipeline_succeeded=pipeline_succeeded, reward_committed=purchase["committed"],
-                **fields, **transaction)
         action = tracker.choose(shop_menu=menu)
 
         if action.kind in ("BUY", "BUY_NOTE"):
@@ -276,6 +260,7 @@ class ShopFlow:
 
     def step(self, step, context):
         parent = self.context
+        self.context = self.interactor.context = self.runtime.collector.context(context)
         try:
             return step()
         finally:

@@ -15,6 +15,7 @@ from .potential_reading import (
     card_signature, preload_potential_offer, read_recommendations,
 )
 from .potential_take import PendingPotentialTake
+from .tower_sampling_collector import ObservedPotentialHandler
 from .ui_flow import read_until, with_frame_context
 from .critic.environment import Action, sim
 
@@ -33,6 +34,7 @@ class PotentialRefreshRequest:
     def execute(self, context, collector):
         if self.confirmed:
             return True
+        self.handler.screen.context = collector.context(context)
         self.confirmed = self.handler.refresh()
         self.tracker.observe_potential_refresh_wallet(self.handler.data.current_coin)
         return self.confirmed
@@ -61,18 +63,21 @@ def read_potential_offer(runtime, context, image):
         if read_until(context, with_frame_context(screen, preload), initial_image=image) is None:
             raise PotentialObservationIncomplete("当前潜能页的卡片布局、钱包或刷新费用仍未完整识别")
     data.params = replace(data.params, max_refresh_count=100000, reserved_coin=0)
+    handler = ObservedPotentialHandler(ModelPotentialHandler(screen, data, runtime), runtime.collector)
     handler.read_potentials_info()
     return handler
 
 
 def publish_potential_choice(runtime, handler):
     potential = handler.choose_potential()
+    handler.handle_draw_data(potential)
     if potential is None and handler.data.refreshable:
         runtime.pending_potential_refresh = PotentialRefreshRequest(handler, runtime.require_tracker())
         return True
     if potential is None:
         raise PotentialObservationIncomplete("未能选出本页潜能")
     runtime.pending_potential_refresh = None
+    handler.cache_potential_data(potential, offer_id=handler.offer_id)
     return True
 
 
@@ -233,12 +238,14 @@ class ModelPotentialHandler(ChoosePotentialHandler):
         self.decision_method = "model_policy"
         return None if action.kind == "REROLL" else self.data.potentials[action.index-1]
 
+    def cache_potential_data(self, potential, *, offer_id=None):
         tracker = self.runtime.require_tracker()
         signature = self._page_signature()
         self.runtime.pending_take = PendingPotentialTake(
             potential, self.data.params.selected_potential_offset,
             self.data.params.potential_layouts, tracker, signature,
             self._pending_page_key(signature), data=self.data,
+            evidence={"decision_method": self.decision_method}, offer_id=offer_id)
 
     def _page_signature(self):
         return tuple(card_signature(binding.item, p.rarity, p.old_level, p.new_level)

@@ -141,31 +141,19 @@ class Interactor(BaseInteractor):
         locator_node = node_name + "__文字定位"
         locator = self.context.run_recognition(locator_node, self.image, {
             locator_node: {"recognition": {"type": "OCR", "param": dict(params,
-                roi=source_roi, only_rec=False, replace=[], threshold=0., expected=[".*"])},
-                "attach": dict(purpose="wallet_text_locator", source_node=node_name,
-                    source_roi=source_roi, preprocessing="text_detection_locator")}})
+                roi=source_roi, only_rec=False, replace=[], threshold=0., expected=[".*"])}}})
         self._number_locator_observed = tuple((row.text, row.score) for row in locator.all_results) if locator else ()
-        self._number_locator_reco_id = locator.reco_id if locator else None
-        bounds_reco_id = self._number_locator_reco_id
         boxes = [row.box for row in locator.all_results
                  if tuple(row.box) != tuple(source_roi) and row.box[2] > 0 and row.box[3] > 0] if locator else []
-        preprocessing = "detected_text_padding"
         if not boxes:
             digit_node = "星塔_神经网络_定位钱包数字"
             digits = self.context.run_recognition(digit_node, self.image, {
-                digit_node: {"recognition": {"param": {"roi": source_roi}},
-                    "attach": dict(purpose="wallet_digit_locator", source_node=node_name,
-                        source_roi=source_roi, source_locator_reco_id=self._number_locator_reco_id,
-                        preprocessing="digit_color_locator")}})
+                digit_node: {"recognition": {"param": {"roi": source_roi}}}})
             boxes = [row.box for row in digits.filtered_results] if digits and digits.hit else []
-            if boxes:
-                bounds_reco_id = digits.reco_id
-                preprocessing = "digit_color_padding"
-        amount_roi, detected_roi, padding = source_roi, None, 0
+        amount_roi = source_roi
         if boxes:
             left, top = min(box[0] for box in boxes), min(box[1] for box in boxes)
             right, bottom = max(box[0] + box[2] for box in boxes), max(box[1] + box[3] for box in boxes)
-            detected_roi = [left, top, right - left, bottom - top]
             padding = max(2, (bottom - top) // 4)
             x, y, width, height = source_roi
             left, top = max(x, left - padding), max(y, top - padding)
@@ -174,11 +162,7 @@ class Interactor(BaseInteractor):
         return self.context.run_recognition(node_name, self.image, {
             node_name: {"recognition": {"type": "OCR", "param": dict(params,
                 roi=amount_roi, only_rec=True, replace=[], threshold=.85,
-                expected=["^" + DECIMAL_AMOUNT.pattern + "$"])},
-                "attach": dict(purpose="wallet_amount", source_node=node_name,
-                    source_roi=source_roi, source_locator_reco_id=bounds_reco_id,
-                    detected_text_roi=detected_roi, padding=padding,
-                    preprocessing=preprocessing if boxes else "original_roi")}})
+                expected=["^" + DECIMAL_AMOUNT.pattern + "$"])}}})
 
     def _number_attempts(self, node_name, params, locate_first):
         if not (node_name == WALLET_NODE and locate_first):
@@ -194,11 +178,7 @@ class Interactor(BaseInteractor):
         retry_params = dict(params, roi=source_roi, only_rec=only_rec, replace=[], threshold=self._number_minimum,
                             expected=["^" + DECIMAL_AMOUNT.pattern + "$"])
         yield self.context.run_recognition(retry_node, self.image, {
-            retry_node: {"recognition": {"type": "OCR", "param": retry_params},
-                "attach": dict(source_node=node_name, source_roi=source_roi,
-                    purpose="wallet_amount" if node_name == WALLET_NODE else "number_amount",
-                    source_locator_reco_id=self._number_locator_reco_id,
-                    preprocessing="single_line" if only_rec else "text_detection")}})
+            retry_node: {"recognition": {"type": "OCR", "param": retry_params}}})
 
     def _read_number(self, node_name: str, *, roi=None) -> int:
         """只在未读清时重读；同一画面已读到的不同金额不能靠重试覆盖。"""
@@ -209,7 +189,6 @@ class Interactor(BaseInteractor):
         attach = node.get("attach", {})
         self._number_minimum = .85 if attach.get("strict_number_reading") else params.get("threshold", .3)
         self._number_locator_observed = ()
-        self._number_locator_reco_id = None
         status, conflicts, observed_detail = "missing", (), None
         for detail in self._number_attempts(node_name, params, attach.get("wallet_text_locator")):
             if detail is None:

@@ -4,6 +4,7 @@ The first complete wallet for the purchase operation precedes nested reward
 refreshes; the pipeline's last wallet is a separate observation.
 """
 
+from contextlib import contextmanager
 from functools import cached_property
 
 
@@ -31,10 +32,7 @@ def purchase_wallet_evidence(operation_id, price, wallets, *, before_wallet, pip
                                      "confirmed" if confirmed else "amount_mismatch"),
                 wallet_before_observation_id=(before_wallet or {}).get("observation_id"),
                 wallet_observation_id=(after_wallet or {}).get("observation_id"),
-                wallet_recognition_record_id=(after_wallet or {}).get("recognition_record_id"),
                 pipeline_coins_after=amount(pipeline_wallet),
-                pipeline_wallet_observation_id=(pipeline_wallet or {}).get("observation_id"),
-                pipeline_wallet_recognition_record_id=(pipeline_wallet or {}).get("recognition_record_id"))
                 pipeline_wallet_observation_id=(pipeline_wallet or {}).get("observation_id"))
 
 
@@ -60,3 +58,18 @@ class PurchaseCapture:
             pipeline_wallet=self.runtime.session.current_wallet_observation)
 
 
+@contextmanager
+def capture_purchase(runtime, item, transaction, before_coin):
+    capture = PurchaseCapture(runtime, item, transaction)
+    with runtime.session.purchase_wallet_capture(transaction["operation_id"]) as wallets:
+        capture.wallets = wallets
+        with runtime.session.action_scope(**transaction), runtime.collector.reads.capture("purchase", **transaction):
+            runtime.collector.emit("purchase_attempt", phase="before", coins=before_coin,
+                wallet_before_observation_id=(wallets["before_wallet"] or {}).get("observation_id"),
+                **transaction)
+            try:
+                yield capture
+            finally:
+                runtime.collector.emit("purchase_result", phase="after",
+                    pipeline_succeeded=capture.pipeline_succeeded,
+                    **capture.result, **capture.wallet_receipt, **transaction)

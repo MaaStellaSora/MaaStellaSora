@@ -2,6 +2,8 @@
 import uuid
 
 from .note_catalog import has_purchase_capacity, melodies_by_id
+from .purchase_evidence import capture_purchase
+from .research_compaction import snapshot
 from .shop_ui.purchase import NOTE_PURCHASE_NODE, purchase_override
 
 def _read_balance(context, runtime, melody, interactor):
@@ -31,6 +33,11 @@ def purchase_note(context, runtime, handler, item, action):
     if not has_purchase_capacity(before):
         return None
     operation_id = uuid.uuid4().hex
+    transaction = dict(operation_id=operation_id, run_id=runtime.session.run_id,
+        stock_scan_id=runtime.collector.stock_scan_id,
+        shelf_generation_id=item.generation_id,
+        source_type="buy", item=snapshot(item), note_id=action.type,
+        quantity=item.quantity, slot=item.grid_num)
     runtime.notes.begin_purchase(operation_id, before, note_id=action.type,
         quantity=item.quantity, slot=item.grid_num)
     override = purchase_override(item, NOTE_PURCHASE_NODE)
@@ -38,6 +45,7 @@ def purchase_note(context, runtime, handler, item, action):
     restored = False
     confirmed = False
     target_confirmed = False
+    with capture_purchase(runtime, item, transaction, handler.data.current_coin) as capture:
         try:
             pipeline_succeeded = capture.run(context, override, entry=NOTE_PURCHASE_NODE)
             restored = pipeline_succeeded and not context.tasker.stopping
@@ -55,6 +63,7 @@ def purchase_note(context, runtime, handler, item, action):
         if debited:
             runtime.session.mark_shelf_purchased(item)
         runtime.notes.complete_purchase(operation_id, melody, debited=debited, target_confirmed=target_confirmed)
+        capture.result.update(success=confirmed, reward_committed=confirmed and target_confirmed)
     if failure is not None:
         raise failure
     return confirmed and not context.tasker.stopping

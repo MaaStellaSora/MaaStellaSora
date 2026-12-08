@@ -29,7 +29,7 @@ class DeferredFinishTests(unittest.TestCase):
         from types import MethodType
         import json
         import sqlite3
-        from custom.climb_tower_neural import agent_callbacks, shop, research_data
+        from custom.climb_tower_neural import agent_callbacks, shop, research_database
         from custom.climb_tower_neural.interactor import FRAME_RECOGNITION, PIPELINE_ACTION, FrameObservation, PipelineAction
         from custom.climb_tower_neural.maa_hook import ValueModelRuntime
         from custom.climb_tower_neural.shop_ui.context import Item, ShopParams
@@ -38,11 +38,12 @@ class DeferredFinishTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         graph = json.loads((root / "assets/resource/base/pipeline/climb_tower/climb_tower_neural_shop.json")
                            .read_text(encoding="utf-8"))
+
         for kind, cost, nested in (("BUY", 100, "take"), ("ENHANCE", 60, "take"),
                                   ("ENHANCE", 60, "confirmed")):
             with self.subTest(kind=kind, cost=cost, nested=nested), TowerTempDirectory() as directory:
                 collector = SamplingCollector(directory, Mock())
-                collector.start_intent("start")
+                collector.start_intent("start", collector.session.prepare_run())
                 collector.confirm_start("entered")
                 run_id = collector.run["run_id"]
                 collector.context = lambda context: context
@@ -108,14 +109,19 @@ class DeferredFinishTests(unittest.TestCase):
                     runtime.observe_wallet(dict(coin=before_coin-cost, coin_complete=True))
                     links = collector.session.current_action_links
                     source = "enhance" if kind == "ENHANCE" else "drink"
-                    with collector.capture("potential_callback", operation_id=links["operation_id"]):
-                        chain = collector.reward_chain(source)
-                    collector.emit("offer_observed", **offer(source=source,
-                        reward_chain_id=chain["reward_chain_id"], origin_operation_id=chain["origin_operation_id"]))
-                    collector.pending_selection = dict(offer_id="offer-1", operation_id="take",
-                        reward_chain_id=chain["reward_chain_id"], source_type=source, source_raw=source,
-                        selected=offer()["candidates"][0])
+                    with collector.reads.capture("potential_callback", operation_id=links["operation_id"]):
+                        page = collector.prepare_offer(SimpleNamespace(params=SimpleNamespace(potential_source=source),
+                            core_potential=False, level_upped=False))
+                    candidate_page = offer(source=source, **page, origin_operation_id=links["operation_id"])
+                    candidates = [dict(candidate, rarity=candidate["canonical_rarity"])
+                                  for candidate in candidate_page["candidates"]]
+                    offer_data = SimpleNamespace(params=SimpleNamespace(potential_source=source),
+                        current_coin=before_coin-cost, refresh_cost=None, refresh_count=0,
+                        core_potential=False, level_upped=False)
+                    collector.rewards.observe_offer(candidates, offer_data, inventory=collector.inventory)
+                    collector.emit("offer_observed", **candidate_page)
                     potential = SimpleNamespace(name="test", index=0)
+                    collector.cache_selection(potential, page["offer_id"], "take")
                     runtime.pending_take = SimpleNamespace(potential=potential,
                         tracker=tracker, committed=False, evidence={}, data=offer_data, offer_id=page["offer_id"])
 
@@ -141,6 +147,7 @@ class DeferredFinishTests(unittest.TestCase):
                 def read_shelf(handler, **kwargs):
                     handler._scan_items = [item]
                     handler._publish_shelf()
+
                 # Keep production purchase/ enhancement orchestration and failure callback;
                 # only replace unrelated shelf OCR/navigation and the take recognizer.
                 with patch.object(runtime.note_decisions, "prepare_decision_inventory", return_value=(True, False)), \
@@ -151,7 +158,7 @@ class DeferredFinishTests(unittest.TestCase):
                     self.assertFalse(agent_callbacks.Shop(runtime).run(context, SimpleNamespace(node_name="shop")))
                 self.assertTrue(context.tasker.stopping)
                 self.assertIsNone(collector.run)
-                payload = research_data.export_payload(collector.research_store.database_path, run_id)
+                payload = research_database.export_payload(collector.research_store.database_path, run_id)
                 rows = payload["tables"]["records"]
                 event = "purchase_result" if kind == "BUY" else "enhancement_result"
                 outcome = next(row for row in rows if row["event_type"] == event)

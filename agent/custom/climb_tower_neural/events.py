@@ -62,6 +62,16 @@ class EventMenuRead:
         # A matched quiz answer does not depend on the wallet.
         return [name for name in self.missing if self.quiz_id is None or name != "coin"]
 
+    def ocr_details(self):
+        missing = ([] if self.question else ["question"]) + ([] if self.choices else ["choices"])
+        if self.coins is None:
+            missing.append("coin")
+        for field in ("text", "consequence"):
+            if any(not getattr(choice, field)
+                   or not choice.observations.get(field, {}).get("complete", True) for choice in self.choices):
+                missing.append(f"choice_{field}")
+        return dict(ocr_missing=missing, ocr_complete=not missing, ocr_attempts=self.attempts,
+                    observed_coins=self.coins)
 
     @property
     def note_payment_visible(self):
@@ -78,8 +88,8 @@ def read_event_menu(context, image, runtime):
         nonlocal latest
         if context.tasker.stopping:
             return None
-        with runtime.collector.capture("event_wallet"):
         question, choices = read_menu_text(context, image, lang)
+        with runtime.collector.reads.capture("event_wallet"):
             coins = _read_event_coins(context, image, on_wallet=runtime.observe_wallet)
         matched = match_event(choices, question=question, language=lang)
         missing = [] if matched else ["event_mapping" if choices else "choices"]

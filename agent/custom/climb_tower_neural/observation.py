@@ -1,5 +1,4 @@
 """Public observations and per-run state; independent of Maa class registration."""
-from datetime import datetime
 from collections import Counter
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -14,6 +13,7 @@ from .pool_identity import IdentityPools
 from .potential_catalogue import PotentialNameIndex
 from .potential_holdings import PotentialHoldings, PotentialObservationIncomplete
 from .provisional_cards import ProvisionalCardMatcher
+from .route_research import RouteResearchEvidence
 from .route_state import RouteState, has_combined_wallet_path, prepare_route
 from .session import RunSession
 
@@ -46,8 +46,8 @@ def potential_levels_valid(old, new, source):
 class ObservationTracker:
     def __init__(self, preset_data, logger, model, collector=None, *, session=None):
         self.logger = logger
-        self.collector = collector
         self.decision_output = DecisionOutput(logger, collector)
+        self.route_research = RouteResearchEvidence(collector)
         self.session = session if session is not None else RunSession()
         self.model = model
         self.preset = self.model.preset(preset_data)
@@ -58,8 +58,6 @@ class ObservationTracker:
         self.reset()
 
     def reset(self):
-        self.run_id = (getattr(self.collector, "run", None) or {}).get("run_id")
-        self.decision_index = 0
         self.decision_output.reset()
         state = self.model.initial(self.preset)
         self._route: RouteState = RouteState(state, ((state.node, state.k, state.cBel, Fraction(1)),))
@@ -113,16 +111,15 @@ class ObservationTracker:
         self._update_model(**self.holdings.projection())
         self.decision_output.expected_total = None
         if self.pool_order_ready:
-        interval_record = (self._record_event_wallet_interval(coins, candidates)
-                           if not recovery_reason and self.pending_event is not None else None)
-        if self.source_observation is not None and interval_record is not None:
-            self.source_observation["wallet_interval_record_id"] = interval_record
             self.decision_output.expected_total = self.model.initial_expected_total(self.state, self.preset)
 
     def observe_route(self, phase, coins, *, observed_event=None, commit=True):
         """Resolve the observed route and publish its evidence for live or preview use."""
         before = self._route
         observed = prepare_route(before, phase, coins, observed_event)
+        if observed.wallet_positions:
+            self.route_research.event_wallet_interval(before.state.coins, coins,
+                lambda: has_combined_wallet_path(before, coins, observed.wallet_positions))
         if commit:
             self._route = observed.route
         recovery_reason = observed.recovery_reason
@@ -134,50 +131,8 @@ class ObservationTracker:
                 })
             elif coins is not None:
                 self.logger.debug("Wallet synchronized to %(coins)s; previous source unresolved", {"coins": coins})
-            if self.collector and self.collector.enabled:
-                self.collector.emit("runtime_recovery", reason=recovery_reason,
-                    observed_phase=phase, observed_coins=int(coins) if coins is not None else None,
-                    wallet_observation_complete=coins is not None,
-                    previous_node=current.node, previous_floor=current.floor, previous_coins=current.coins,
-                    recovered_node=node, recovered_floor=floor, route_basis="model_route_inference",
-                    skipped_observation_count=skipped, continued=True,
-                    observed_floor_record_id=(floor_anchor.get("floor_observation_id")
-                        or floor_anchor.get("record_id")) if floor_anchor else None)
-
-    def _record_event_wallet_interval(self, coins, candidates):
-        """Record the observed total; component amounts remain rule inferences."""
-        if not self.collector or not self.collector.enabled:
-            return None
-        event = self.collector.event or {}
-        before = event.get("wallet_before") or {}
-        after = self.collector.last_wallet or {}
-        if not (event.get("clicked") and before.get("coin_complete") and after.get("coin_complete")
-                and before.get("coin") == self.state.coins and after.get("coin") == coins):
-            return None
-        paths = set()
-        for node, k, belief, _route_probability in self.route_candidates:
-            for g, f, _prior in belief:
-                for _probability, desc, _latent in sim._coin_paths(node, k, g, f):
-                    if desc not in candidates:
-                        continue
-                    battles = tuple((floor, base) for kind, floor, base in sim.ROUTE[node-1:desc[0]-1]
-                                    if kind == "BATTLE")
-                    for delta, _event_probability in self._event_coin_deltas():
-                        if battles and self.state.coins + delta + desc[4] == coins:
-                            base = sum(amount for _floor, amount in battles)
-                            paths.add((delta, battles, base, desc[4] - base))
-        if not paths:
-            return None
-        return self.collector.emit("wallet_interval_observed", source_type="combined_interval",
-            interval_basis="event_then_battle_without_intermediate_wallet_capture",
-            complete=True, independently_observed=False, analysis_eligible=False, probability_eligible=False,
-            analysis_exclusion_reason="combined_sources_not_separable",
-            coins_before=self.state.coins, coins_after=coins, delta=coins-self.state.coins,
-            before_wallet_observation_id=before.get("record_id"),
-            after_wallet_observation_id=after.get("record_id"),
-            event_choice_record_id=event.get("choice_record_id"),
-            event_click_record_id=event.get("click_record_id"),
-            event_id=event.get("event_id"))
+            self.route_research.recovered(recovery_reason, phase, coins,
+                previous=before.state, current=current, skipped=observed.skipped)
         return observed.route
 
     def _update_model(self, **fields):
@@ -386,43 +341,6 @@ class ObservationTracker:
             inputs["routes"] = tuple((replace(state, floor=sim.ROUTE[node - 2][1], node=node, k=k,
                 cBel=belief), probability) for node, k, belief, probability in route.candidates)
         decision = self.model.decide(state, actions, self.preset, **inputs)
-        record = dict(decision, time=datetime.now().astimezone().isoformat(), preset=self.preset.name,
-                      phase=self.state.phase, floor=self.state.floor, node=self.state.node,
-                      coins=self.state.coins, wallet_route_sync_estimated=self.route_estimated)
-        if event_related:
-            record.update(self.event_location())
-            if not record["floor_confirmed"]:
-                record["node"] = None
-                record["public_state_basis"] = "representative_route_for_event_evaluation"
-        self.decision_index += 1
-        record.update(
-            log_schema_version="maa_public_decision_v3", run_id=self.run_id,
-            previous_expected_total=previous_total, expected_total=selected_total,
-            option_forecasts=rows, change_baseline=("first_model_forecast" if previous_total is None else
-                                                  "preceding_decision_forecast_or_initial_state"),
-            decision_index=self.decision_index, capture_timing="before_return_before_action_execution",
-            public_state=sim.to_jsonable(state),
-            original_preset=sim.to_jsonable(self.preset_data),
-            original_target_pools=sim.to_jsonable(self.preset.pools),
-            original_target_vector=list(self.preset.flat),
-            preset_fingerprint=self.preset.fingerprint,
-            pool_identity_observation=self.identity_pools.snapshot(),
-            evaluation_pool_order_basis=("unique_target_projection" if self.pool_order_ready
-                                         else "estimated_from_preset_catalogue"),
-            legal_actions=sim.to_jsonable(actions),
-            tracker_public_observation={
-                "route_candidates": sim.to_jsonable(self.route_candidates),
-                "coins_uncertain": self.coins_uncertain,
-                "route_estimated": self.route_estimated,
-                "pending_event": sim.to_jsonable(self.pending_event),
-                "pending_source": sim.to_jsonable(self.pending_source),
-                "source_observation": self.source_observation,
-                "pending_source_observation": self.pending_source_observation,
-            },
-            versions=self.model.versions,
-        )
-        if self.collector and self.collector.enabled:
-            self.collector.model_decision(record)
         self.decision_output.publish(state, decision, labels, self.identity_pools.snapshot, forecast=forecast)
         return decision
 

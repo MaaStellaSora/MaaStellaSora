@@ -67,7 +67,6 @@ def _inventory_observation(pages, expected_melodies, requirements, bar_observati
         if bar_observation is not None:
             observation.update(bar_present=bar_observation.get("bar_present", False),
                                bar_reason=bar_observation.get("bar_reason"))
-    observation.update(requirement_readings=requirements, bar_observation=bar_observation,
     observation.update(requirement_readings=requirements, bar_observation=bar_observation)
     return observation
 

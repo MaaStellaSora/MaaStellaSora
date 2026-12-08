@@ -327,12 +327,6 @@ class NoteLedger:
                 before["missing"] or before["incomplete"] or before["conflicts"]))
         if previous == (before["counts"], before["scope_melodies"], before["complete"], pending.required_scope):
             return None
-        return self._event("note_source_baseline_updated", source_type=pending["source_type"],
-            operation_id=pending["operation_id"], before=deepcopy(before["counts"]),
-            before_sources=deepcopy(before["sources"]),
-            before_carried_sources=deepcopy(before.get("carried_sources", {})),
-            before_revision=before["revision"], before_observed_at=before["observed_at"],
-            scope_melodies=list(scope), complete=self.complete_in_scope(before, scope))
         return UpdatedNoteBaseline(self._run_origin(), pending.source_type, pending.operation_id,
             deepcopy(before), tuple(scope), complete_in_scope(before, scope), carried_spend_evidence=True)
 
@@ -340,18 +334,6 @@ class NoteLedger:
         """Expire earlier extra readings only after a confirmed spend click."""
         self.inventory.invalidate_spend_extras()
         if self._pending is not None:
-    def _event(self, event_type, **payload):
-        row = dict(event_type=event_type, tower=self.tower,
-                   active_melodies=list(self.active_melodies),
-                   tracked_melodies=list(self.tracked_melodies))
-        if self.run_id is not None:
-            row["run_id"] = self.run_id
-        row.update(payload)
-        return row
-        return self._event("note_run_started", **metadata, supply=deepcopy(self.supply),
-                           initial=deepcopy(self.initial), initial_sources=deepcopy(self.initial_sources),
-                           scope_melodies=list(self.tracked_melodies),
-                           complete=bool(complete), missing=missing, conflicts=conflicts, inventory_revision=0)
             self._pending.spend_baseline_locked = True
 
     def _run_origin(self):
@@ -449,33 +431,6 @@ class NoteLedger:
     def observe(self, observation, *, page=None, event_result=False,
                 purchase_operation=None, attempt=None):
         """Replace current counts; prompt pages never create their own delta."""
-        links = {}
-        if self._pending:
-            links = {key: self._pending[key] for key in ("source_type", "operation_id")}
-            if self._pending["metadata"].get("independently_observed") is False:
-                metadata = self._pending["metadata"]
-                links.update({key: metadata[key] for key in ("independently_observed", "analysis_eligible",
-                    "probability_eligible", "analysis_exclusion_reason", "opening_included") if key in metadata})
-            if source_id is not None and str(source_id) != str(self._pending["operation_id"]):
-                self._pending["mixed"] = True
-                self._pending["issues"].append("observation_source_mismatch")
-        row = self._event("note_inventory_observed", **links, counts=deepcopy(self.current),
-                          sources=deepcopy(snapshot["sources"]), complete=snapshot["complete"],
-                          scope_melodies=list(snapshot["scope_melodies"]),
-                          missing=list(snapshot["missing"]), incomplete=list(snapshot["incomplete"]),
-                          conflicts=list(snapshot["conflicts"]), page=snapshot["page"],
-                          observed_at=snapshot["observed_at"], inventory_revision=self.revision,
-                          observation=deepcopy(observation))
-        if source_id is not None:
-            row["observed_source_id"] = source_id
-        if self._gap_before is not None:
-            row["unattributed_interval"] = dict(
-                status="mixed", complete=False, before=deepcopy(self._gap_before["counts"]),
-                after=deepcopy(self.current), delta=_difference(self._gap_before["counts"], self.current),
-                total=None, sources=deepcopy(self._gap_sources))
-            self._gap_before = None
-            self._gap_sources = []
-        return row
         if event_result:
             self._link_event_result(observation)
         snapshot = self.inventory.observe(observation, page, purchase_operation=purchase_operation,
@@ -526,22 +481,6 @@ class NoteLedger:
         # The result page can already be readable before checkout reads the wallet.
         if not final and pending.checkout_pending:
             return None
-        row = self._event("note_delta", **pending["metadata"], source_type=pending["source_type"],
-                          operation_id=pending["operation_id"], before=deepcopy(before["counts"]),
-                          after=deepcopy(after["counts"]), delta=delta,
-                          scope_melodies=scope,
-                          total=sum(delta[key] for key in scope) if complete else None,
-                          complete=complete, status="mixed" if is_mixed else
-                          "complete" if complete else "incomplete", missing=missing, incomplete=incomplete,
-                          before_missing=before_missing, after_missing=after_missing,
-                          before_revision=before["revision"], after_revision=after["revision"],
-                          before_observed_at=before["observed_at"], after_observed_at=after["observed_at"],
-                          before_observation_complete=before["complete"], after_observation_complete=after["complete"],
-                          before_scope_complete=before_complete, after_scope_complete=after_complete,
-                          issues=issues, mixed_sources=deepcopy(pending["mixed_sources"]), reason=reason)
-        if before.get("carried_sources"):
-            row.update(before_sources=deepcopy(before["sources"]),
-                       before_carried_sources=deepcopy(before["carried_sources"]))
         before = pending.before
         has_after = self.inventory.revision > pending.start_revision
         required = pending.required_scope or before["scope_melodies"]

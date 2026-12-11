@@ -4,8 +4,10 @@ import json
 from itertools import count, islice
 from pathlib import Path
 from dataclasses import dataclass, field
-from collections.abc import Iterator, ItemsView, ValuesView
+from collections.abc import Callable, Iterator, ItemsView, ValuesView
 from typing import Any, TYPE_CHECKING
+
+from .korean_item import normalize_korean_item_text
 
 from utils import logger as logger_module
 logger = logger_module.get_logger(__name__)
@@ -81,7 +83,8 @@ DISCOUNT_TEXT = {
     "cn": ["优惠"],
     "tw": ["優惠"],
     "en": ["SALE"],
-    "jp": ["割引"]
+    "jp": ["割引"],
+    "kr": ["할인"]
 }
 
 
@@ -292,31 +295,33 @@ class ShopContext:
     items: list[Item] = field(default_factory=list) # 当前商品格子信息
     enhance_error: int = 0 # 强化错误次数
     # 内部工具
-    _item_reverse_maps: dict[str, dict[str, str]] = field(init=False, repr=False)
+    normalize_item_text: Callable[[str], str] = field(init=False, repr=False)
+    _item_reverse_map: dict[str, str] = field(init=False, repr=False)
     _enhancement_calculator: EnhancementCalculator = EnhancementCalculator()
 
     def __post_init__(self):
-        # 初始化后自动构建商品名称的反向查找索引，仅计算一次
-        self._item_reverse_maps = {}
-        for internal_name, lang_dict in self.params.item_translations.items():
-            for lang, name_list in lang_dict.items():
-                if lang not in self._item_reverse_maps:
-                    self._item_reverse_maps[lang] = {}
-                for name in name_list:
-                    self._item_reverse_maps[lang][name] = internal_name
+        lang = self.params.lang
+        self.normalize_item_text = normalize_korean_item_text if lang == "kr" else str
+        # 区服在本次任务中固定，词典与 OCR 文字使用同一规则。
+        self._item_reverse_map = {
+            self.normalize_item_text(name): internal_name
+            for internal_name, translations in self.params.item_translations.items()
+            for name in translations.get(lang, [])
+        }
 
         # 初始化Melodies
         self.melodies = Melodies(self.params)
 
     def parse_item_name(self, text: str) -> str:
         """根据识别的商品名称匹配商品内部名。"""
-        reverse_map = self._item_reverse_maps.get(self.params.lang, {})
+        reverse_map = self._item_reverse_map
+        text = self.normalize_item_text(text)
 
         # 1. 优先精准匹配
         if text in reverse_map:
             return reverse_map[text]
 
-        # 2. 子字符串模糊包含匹配（按名字长度降序排序，优先匹配长词）
+        # 2. 按词典顺序查找第一个匹配的子串
         for name, internal_name in reverse_map.items():
             if name in text:
                 return internal_name

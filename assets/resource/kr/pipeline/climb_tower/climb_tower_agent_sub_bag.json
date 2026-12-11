@@ -1,0 +1,29 @@
+{
+    "星塔_背包_核实背包界面_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "별의 ?탑 ?가방"
+                ]
+            }
+        }
+    },
+    "星塔_背包_通用潜能标记_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "^\\s*공\\s*용(?:\\s*잠재력)?\\s*$"
+                ]
+            }
+        }
+    },
+    "星塔_背包_打开秘纹技能_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "레코드 ?스킬"
+                ]
+            }
+        }
+    }
+}

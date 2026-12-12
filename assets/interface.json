@@ -11,7 +11,9 @@
     "description": "$interface.description",
     "contact": "$interface.contact",
     "license": "MIT",
-    "welcome": "首次使用！欢迎使用 MaaStellaSora",
+    "welcome": [
+        "welcome.md"
+    ],
     "github": "https://github.com/MaaStellaSora/MaaStellaSora",
     "version": "0.9.5",
     "mirrorchyan_rid": "SSAH",

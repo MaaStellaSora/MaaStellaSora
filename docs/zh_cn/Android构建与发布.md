@@ -18,7 +18,8 @@
 | `.github/workflows/install.yml` | 解析版本和发布类型；调用 Android workflow；正式发布时下载 Android artifact 并附加到 GitHub Release |
 | `vendor/MaaFwApp` | 固定版本的 MaaFwApp 子模块；提供 Android 外壳、构建脚本及 `versionCode` 生成逻辑 |
 | `assets/interface.json` | 桌面与 Android 共用的 PI 源入口；包含 GitHub 仓库、资源及导入声明 |
-| `assets/welcome_android.md` | Android 专属欢迎内容；暂存后的 PI `welcome` 指向此文件，不改变源 `interface.json` 的桌面行为 |
+| `assets/welcome.md` | 通用欢迎内容；Android 暂存 PI 与桌面发行包都会包含 |
+| `assets/welcome_android.md` | Android 专属欢迎内容；暂存后的 PI `welcome` 先列此文件，再列通用 `welcome.md` |
 | `assets/logo.png` | MaaFwApp profile 中配置的 Android 应用图标 |
 | `agent/` | 随 PI 打包的 Agent 脚本；Android 运行时由 profile 声明的 Python bundle 启动 |
 
@@ -58,7 +59,7 @@ debug 与 release 使用不同的 Android applicationId 和桌面显示名：
 
 向 `install.yml` 增加新的调用参数时，须同时核对 `android.yml` 的 `workflow_call.inputs` / `workflow_call.secrets`。发布资产文件名同时被 artifact 上传、release 前检查和 Release 文件 glob 使用，改名时必须一并调整。
 
-`android.yml` 有独立的 PR 触发器，监听工作流本身、`.gitmodules`、`vendor/MaaFwApp`、`assets/logo.png` 和 `assets/welcome_android.md`；这些 Android 专属改动会直接构建 Android debug APK。共享资源（例如 `assets/interface/**`、`assets/resource/**`、`agent/**`）由 `install.yml` 的 `pull_request.paths` 触发集成构建，并调用 Android reusable workflow；该触发器也覆盖 MaaFwApp 子模块及 `.gitmodules` 变更。若同一个 PR 同时修改 Android 专属文件和共享资源，两个 workflow 都会启动，Android 构建可能重复；这是专属快速反馈与共享资源全平台验证之间的取舍。修改任一 workflow 的 PR 路径过滤器时，应确认对应文件仍至少由一个构建入口覆盖。
+`android.yml` 有独立的 PR 触发器，监听工作流本身、`.gitmodules`、`vendor/MaaFwApp`、`assets/logo.png`、`assets/welcome_android.md` 和通用 `assets/welcome.md`；这些相关改动会直接构建 Android debug APK。共享资源（例如 `assets/interface/**`、`assets/resource/**`、`agent/**`）由 `install.yml` 的 `pull_request.paths` 触发集成构建，并调用 Android reusable workflow；该触发器也覆盖 MaaFwApp 子模块及 `.gitmodules` 变更。若同一个 PR 同时修改 Android 专属文件和共享资源，两个 workflow 都会启动，Android 构建可能重复；这是专属快速反馈与共享资源全平台验证之间的取舍。修改任一 workflow 的 PR 路径过滤器时，应确认对应文件仍至少由一个构建入口覆盖。
 
 ## Android 打包过程
 
@@ -75,7 +76,7 @@ debug 与 release 使用不同的 Android applicationId 和桌面显示名：
 
 **暂存目录是有意设计，不要直接改写源资源。** MaaFwApp profile 的 `assets` 必须指向包含根级 `interface.json` 的目录；PI 的导入和资源路径相对于该目录解析。`include` 一旦显式提供，就取代 MaaFwApp 的默认 include 列表，所以新增 PI 文件时要确认它已被纳入。修改资源或 Agent 入口时，应同步核对 PI 源定义、暂存检查、profile include 和最终 APK 检查。
 
-Android 的 `welcome` 和版本值均只更改 PI 暂存副本，避免为了 Android UI 修改桌面端配置。OCR 模型使用与桌面发行包相同的 `tools/ci/configure.py` 准备逻辑，但目标目录是 PI 暂存副本，避免改写源码资源；因此四个平台都能在打包资源中获得必需模型。图标来自 `assets/logo.png`。若未来某项配置需要跨平台共用，再判断是否应移入源 `interface.json`，不要仅为了 Android 构建方便改变桌面行为。
+Android 的 `welcome` 顺序和版本值均只更改 PI 暂存副本：先展示 `welcome_android.md`，再展示通用 `welcome.md`，不改动源声明和其他桌面渠道的欢迎顺序。OCR 模型使用与桌面发行包相同的 `tools/ci/configure.py` 准备逻辑，但目标目录是 PI 暂存副本，避免改写源码资源；因此四个平台都能在打包资源中获得必需模型。图标来自 `assets/logo.png`。
 
 ## 版本号与资源重解包
 

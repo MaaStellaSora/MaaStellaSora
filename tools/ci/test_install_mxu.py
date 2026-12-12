@@ -110,6 +110,7 @@ class InstallMxuTests(unittest.TestCase):
             self.root / "assets" / "MaaCommonAssets" / "LICENSE",
             "MaaCommonAssets license",
         )
+        self._write(self.root / "assets" / "welcome_mxu.md", "# MXU")
 
         for name in install_mxu.REQUIRED_MAAFW_FILES:
             self._write(self.root / "deps" / "bin" / name)
@@ -150,6 +151,16 @@ class InstallMxuTests(unittest.TestCase):
         self.assertEqual(interface["version"], "v1.2.3")
         self.assertEqual(interface["icon"], "Assets/logo.ico")
         self.assertEqual(interface["license"], "LICENSE")
+        self.assertEqual(
+            interface["welcome"], ["welcome_mxu.md", "welcome.md"]
+        )
+        self.assertEqual(
+            (output / "welcome_mxu.md").read_text(encoding="utf-8"), "# MXU"
+        )
+        self.assertEqual(
+            (output / "welcome.md").read_text(encoding="utf-8"),
+            "project assets/welcome.md",
+        )
         self.assertEqual(
             interface["agent"]["child_args"],
             ["-u", "./agent/main.py"],
@@ -211,6 +222,16 @@ class InstallMxuTests(unittest.TestCase):
         (output / "interface" / "tasks" / "login.json").unlink()
 
         with self.assertRaisesRegex(FileNotFoundError, "references missing file"):
+            install_mxu.validate_package(output)
+
+    def test_validation_rejects_missing_welcome_file(self) -> None:
+        with patch.object(install_mxu, "configure_ocr_model"), patch.object(
+            install_mxu, "configure_kr_ocr_model"
+        ):
+            output = install_mxu.build_package("v1.2.3", working_dir=self.root)
+        (output / "welcome_mxu.md").unlink()
+
+        with self.assertRaisesRegex(FileNotFoundError, "interface.welcome"):
             install_mxu.validate_package(output)
 
     def test_rejects_dirty_or_unsafe_staging(self) -> None:

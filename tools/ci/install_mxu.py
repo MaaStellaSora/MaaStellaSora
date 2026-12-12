@@ -56,6 +56,7 @@ def transform_interface(interface: dict[str, Any], version: str) -> dict[str, An
     transformed["version"] = version
     transformed["icon"] = "Assets/logo.ico"
     transformed["license"] = "LICENSE"
+    transformed["welcome"] = ["welcome_mxu.md", "welcome.md"]
     transformed.pop("mirrorchyan_rid", None)
     transformed.pop("mirrorchyan_multiplatform", None)
 
@@ -139,6 +140,9 @@ def _copy_project_payload(working_dir: Path, install_dir: Path, version: str) ->
     destination_assets = install_dir / "Assets"
     destination_assets.mkdir(parents=True, exist_ok=True)
     shutil.copy2(logo, destination_assets / "logo.ico")
+    welcome_mxu = assets_dir / "welcome_mxu.md"
+    _require_file(welcome_mxu)
+    shutil.copy2(welcome_mxu, install_dir / welcome_mxu.name)
 
     common_assets_license = assets_dir / "MaaCommonAssets" / "LICENSE"
     _require_file(common_assets_license)
@@ -235,6 +239,9 @@ def validate_package(install_dir: Path) -> dict[str, Any]:
             raise ValueError(f"interface.{key} must be {expected!r}")
     if not isinstance(interface.get("version"), str) or not interface["version"]:
         raise ValueError("interface.version must be a non-empty string")
+    expected_welcome = ["welcome_mxu.md", "welcome.md"]
+    if interface.get("welcome") != expected_welcome:
+        raise ValueError(f"interface.welcome must be {expected_welcome!r}")
 
     for forbidden_key in (
         "mirrorchyan_rid",
@@ -267,6 +274,9 @@ def validate_package(install_dir: Path) -> dict[str, Any]:
     ):
         raise ValueError("interface.import must be an array of strings")
     referenced_files.extend((path, "interface.import") for path in imports)
+    referenced_files.extend(
+        (path, "interface.welcome") for path in expected_welcome
+    )
 
     resources = interface.get("resource")
     if not isinstance(resources, list):

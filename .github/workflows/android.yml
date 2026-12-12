@@ -33,6 +33,7 @@ on:
       - ".github/workflows/android.yml"
       - "assets/logo.png"
       - "assets/welcome_android.md"
+      - "assets/welcome.md"
       - "vendor/MaaFwApp"
 
 permissions:
@@ -123,7 +124,7 @@ jobs:
           interface = json.loads(interface_path.read_text(encoding="utf-8"))
           interface["agent"]["child_args"] = ["-u", "./agent/main.py"]
           interface["version"] = sys.argv[2]
-          interface["welcome"] = "welcome_android.md"
+          interface["welcome"] = ["welcome_android.md", "welcome.md"]
 
           for imported in interface.get("import", []):
               if not (pi_root / imported).is_file():
@@ -177,6 +178,7 @@ jobs:
             - resource/**
             - agent/**
             - welcome_android.md
+            - welcome.md
             - CONTACT
             - LICENSE
           app:
@@ -350,9 +352,17 @@ jobs:
                   raise SystemExit(
                       f"PI version {interface.get('version')!r} != expected {expected_version!r}"
                   )
+              expected_welcome = ["welcome_android.md", "welcome.md"]
               welcome = interface.get("welcome")
-              if welcome != "welcome_android.md" or welcome not in pi_names:
-                  raise SystemExit("PI archive is missing the configured Android welcome file")
+              if welcome != expected_welcome:
+                  raise SystemExit(
+                      f"PI welcome {welcome!r} != expected {expected_welcome!r}"
+                  )
+              for path in welcome:
+                  if path not in pi_names:
+                      raise SystemExit(
+                          f"PI archive is missing the configured welcome file: {path}"
+                      )
               for path in interface.get("import", []):
                   if path not in pi_names:
                       raise SystemExit(f"PI archive is missing imported file: {path}")

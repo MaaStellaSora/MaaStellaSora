@@ -1,132 +1,130 @@
-"""Connect natural tower screens to the note inventory ledger."""
-from copy import deepcopy
-import re
+"""Apply observed note facts to the run ledger and publish its conclusions."""
 import uuid
 
-from .interactor import Interactor
-
-from .note_floor import read_floor_observation
-from .note_bag import OPEN_SKILLS, SKILLS_READY, _retain_conflicts, _run, read_full_inventory
-from .note_ledger import NoteLedger
-from .note_ocr import TOWER_ELEMENTS, locate_inventory_bar, normalize_image, read_inventory, text_rules
-from .note_setup_reader import load_rules, read_bag_skill_page, read_setup, read_settlement
-from .critic.rules import BATTLE_FLOORS, LAST_FLOOR, ROUTE
-from .ui_flow import read_until
+from .critic.rules import BATTLE_ROUTE
+from .note_catalog import MELODIES
+from .note_inventory import NoteReadAttempt
+from .note_boundary import NoteBoundaryOutcome, NoteBoundaryRead
+from .note_interval import ClosedNoteInterval, NoteEventChoice
+from .note_ledger import NATURAL_REWARD_OBSERVATION, NoteLedger
+from .note_research_projection import NoteResearchRecords
 
 
 class NoteRuntime:
     def __init__(self, runtime):
         self.runtime = runtime
         self.collector = runtime.collector
-        self.ledger = None
+        self.records = NoteResearchRecords(self.collector, runtime.logger)
+        self.ledger = NoteLedger()
         self.setup = None
         self.floor = None
-        self.mode = "field"
-        self.bag_inventory = None
-        self.bag_inventory_revision = None
+        self.in_shop = False
+
+    def input_status(self):
+        """Latest read attempt, not the completeness of a retained ledger cache."""
+        return self.ledger.inventory.latest_read.record()
+
+    def read_unavailable(self, reason):
+        """Invalidate the latest read attempt without inventing inventory facts."""
+        self.ledger.inventory.record_attempt(None, NoteReadAttempt(reason))
+
+    def purchase_balance(self, melody):
+        """A physical purchase needs the latest read, never a carried forecast."""
+        return self.purchase_inventory().get(melody)
+
+    def purchase_inventory(self):
+        return self.ledger.purchase_counts()
+
+    def accept_bag_inventory(self, read, *, defer_boundary=False, page=None):
+        """Keep the accounting baseline frozen while an unconfirmed reward is pending."""
+        self._accept_inventory_read(read, defer_boundary=defer_boundary, page=page)
+        return dict(counts=read.usable_counts, complete=read.complete, page_restored=read.restored)
+
+    def accept_decision_bag(self, kind, read, *, deferred):
+        result = self.accept_bag_inventory(read, defer_boundary=deferred)
+        if not deferred and read.restored and read.complete:
+            self.finish("before_" + kind + "_decision")
+        return result["page_restored"]
+
+    def inventory_read_scope(self, scope=None):
+        if scope is None:
+            scope = self.ledger.spend_scope()
+        scope = tuple(dict.fromkeys((*scope, *self._unknown_melodies())))
+        if self.ledger.started:
+            self.ledger.require_scope(scope)
+        return scope
+
+    def _accept_inventory_read(self, read, *, defer_boundary=False, page=None, **fields):
+        attempt = NoteReadAttempt("note_inventory_incomplete", bag_restored=read.restored)
+        if read.observation is None:
+            self.ledger.inventory.record_attempt(None, attempt)
+        elif defer_boundary:
+            self.ledger.stage_inventory(read.observation, attempt=attempt)
+        else:
+            self.publish_inventory(read.observation, page=page or read.page, attempt=attempt, **fields)
+
+    def _unknown_melodies(self):
+        counts = self.inventory_counts()
+        return tuple(melody for melody in MELODIES if counts.get(melody) is None)
+
+    @property
+    def observes_model_inventory(self):
+        return bool(getattr(self.runtime, "requires_notes", False)) and self.ledger.started
+
+    @property
+    def enabled(self):
+        return self.collector.enabled or bool(getattr(self.runtime, "requires_notes", False))
 
     @property
     def observing(self):
-        return self.collector.enabled and self.runtime.session.run_confirmed
-
-    def _record(self, event, **fields):
-        if self.collector.enabled:
-            return self.collector.emit(event, **fields)
-
-    def _run_id(self):
-        run = getattr(self.collector, "run", None) or {}
-        return run.get("run_id") or getattr(getattr(self.runtime, "tracker", None), "run_id", None)
+        return self.enabled and self.runtime.session.run_confirmed
 
     def reset(self):
-        self.finish("task_restart")
-        self.ledger, self.setup, self.floor = None, None, None
-        self.mode = "field"
-        self.bag_inventory = None
-        self.bag_inventory_revision = None
+        self.ledger, self.setup, self.floor = NoteLedger(), None, None
+        self.records.clear()
+        self.in_shop = False
 
-    def current_inventory(self):
-        if self.ledger is None:
-            return None
-        if self.bag_inventory is not None and self.bag_inventory_revision == self.ledger.revision:
-            return deepcopy(self.bag_inventory)
-        return self.ledger.current_observation
+    def inventory_counts(self, *, carry_last_displayed=False):
+        """Shared decision counts, carrying only still-valid off-tower facts."""
+        if not self.ledger.started:
+            return {}
+        return self.ledger.decision_counts(carry_last_displayed=carry_last_displayed)
 
-    def _emit(self, rows):
-        if not rows or not self.collector.enabled:
-            return
-        if isinstance(rows, dict):
-            rows = [rows]
-        for row in rows:
-            row = dict(row)
-            event = row.pop("event_type")
-            if event in {"note_delta", "note_inventory_observed"}:
-                row["probability_eligible"] = (bool(row.get("complete", False)) and row.get("floor") is not None
-                    and row.get("floor_complete", True) and row.get("independently_observed", True)
-                    and row.get("analysis_eligible", True))
-            self.collector.emit(event, **row)
-            if event == "note_delta":
-                self.runtime.logger.debug("Note delta: source=%(source)s floor=%(floor)s total=%(total)s status=%(status)s", {
-                    "source": row["source_type"], "floor": row.get("floor", "?"),
-                    "total": row.get("total"), "status": row.get("status"),
-                })
+    def _publish(self, *observations, **fields):
+        for observation in observations:
+            if observation is None:
+                continue
+            if isinstance(observation, ClosedNoteInterval):
+                joint = getattr(self.runtime, "joint", None)
+                if joint is not None and observation.history_sources:
+                    joint.observe_interval(observation)
+            self.records.publish(observation, self.ledger.closed_battle_count, **fields)
 
-    def _tower(self, context):
-        node = context.get_node_data("星塔_属性塔选择_agent") or {}
-        elements = tuple(node.get("attach", {}).get("active_melodies", ()))
-        return next(name for name, pair in TOWER_ELEMENTS.items() if set(pair) == set(elements))
+    def publish_inventory(self, observation, *, page, event_result=False, attempt=None, **fields):
+        operation = self.runtime.session.current_action_links["operation_id"] if self.in_shop else None
+        facts = self.ledger.observe(observation, page=page, event_result=event_result,
+                                    purchase_operation=operation, attempt=attempt)
+        self._publish(facts, **fields)
 
-    def _image(self, image):
-        return image if image.shape[:2] == (720, 1280) else normalize_image(image)
+    def accept_start_setup(self, setup):
+        self.ledger.inventory.record_attempt(dict(complete=setup["supply_complete"]),
+                                             NoteReadAttempt("starting_supply_incomplete"))
 
-    def read_start_setup(self, context, image, node, box):
-        """Read supply while the recognized start button still holds this page."""
-        image = self._image(image)
-        observed, first = None, True
-        current_box = list(box)
-
-        def observe(frame):
-            nonlocal image, observed, first, current_box
-            if not first:
-                button = context.run_recognition(node, frame)
-                current_box = list(button.best_result.box) if button and button.hit else None
-                if current_box is None:
-                    return None
-            first = False
-            image = self._image(frame)
-            current = read_setup(context, image, read_discs=False)
-            if observed and observed["conflicts"]:
-                supply = _retain_conflicts(
-                    dict(counts=observed["starting_supply"], readings=observed["readings"],
-                         conflicts=observed["conflicts"]),
-                    dict(counts=current["starting_supply"], readings=current["readings"],
-                         conflicts=current["conflicts"], complete=current["supply_complete"]))
-                current.update(starting_supply=supply["counts"], readings=supply["readings"],
-                               conflicts=supply["conflicts"], supply_complete=False, complete=False)
-                current["raw"] = dict(current.get("raw", {}), starting_supply=current["readings"])
-            observed = current
-            return observed if observed["supply_complete"] else None
-
-        read_until(context, observe, initial_image=image)
-        return image, observed, current_box
-
-    def start(self, context, image, *, setup):
-        if not self.observing or setup is None:
-            return None
-        self.ledger = NoteLedger()
-        self.mode, self.floor = "field", 1
-        image = self._image(image)
-        self.bag_inventory = None
-        self.bag_inventory_revision = None
+    def start(self, tower, *, setup):
+        self.records.clear()
+        self.in_shop, self.floor = False, 1
         self.setup = setup
         supply = dict(counts=self.setup["starting_supply"], readings=self.setup["readings"],
                       conflicts=self.setup["conflicts"], complete=self.setup["supply_complete"])
-        self._emit(self.ledger.begin_run(supply, self._tower(context),
-            run_id=self._run_id(),
-            main_discs=self.setup["main_discs"], setup_complete=self.setup["complete"]))
-        self._record("note_setup_observed", **self.setup,
+        started = self.ledger.begin_run(supply, tower, run_id=self.runtime.session.run_id)
+        joint = getattr(self.runtime, "joint", None)
+        if joint is not None:
+            joint.begin_inventory(self.ledger.initial_inventory())
+        self._publish(started)
+        self.records.emit("note_setup_observed", **self.setup,
                             probability_eligible=self.setup["complete"])
         # The first result compares starting supply with inventory after both rewards.
-        self._emit(self.ledger.begin_battle("battle_1", floor=1, floor_complete=True,
+        self._publish(*self.ledger.begin_battle("battle_1", floor=1, floor_complete=True,
             floor_source="new_run_start", opening_included=True, independently_observed=False,
             analysis_eligible=False, probability_eligible=False,
             analysis_exclusion_reason="opening_and_first_battle_not_separable"))
@@ -135,538 +133,219 @@ class NoteRuntime:
         })
         return self.setup
 
-    def read_bag_setup(self, context):
-        """Read an already open bag; leave closing it to the caller.
+    def opening_inventory_scope(self):
+        return self.inventory_read_scope(self.ledger.opening_inventory_scope())
 
-        The first core offer precedes the first note-result animation. This
-        snapshot may inform the model, but must not replace the frozen supply
-        baseline or advance the pending battle's accounting revision.
-        """
-        if not self.observing or self.ledger is None:
+    def accept_bag_setup(self, read, *, stopping):
+        # Keep the first core offer's snapshot separate from the opening supply.
+        observed, inventory = read.setup, read.inventory
+        if stopping or observed is None:
+            self.read_unavailable("note_setup_incomplete")
             return None
-        if not _run(context, OPEN_SKILLS):
-            raise ValueError("背包秘纹技能页未打开")
-        image = self._image(Interactor.capture(context))
-        observed = bar_inventory = None
-        first = True
-
-        def observe(frame):
-            nonlocal image, observed, bar_inventory, first
-            if not first:
-                ready = context.run_recognition(SKILLS_READY, frame)
-                if not ready or not ready.hit:
-                    return None
-            first = False
-            image = self._image(frame)
-            observed = read_bag_skill_page(context, image)
-            bar_inventory = _retain_conflicts(bar_inventory,
-                read_inventory(context, image, "bag", tower=self._tower(context)))
-            if observed["complete"] and bar_inventory["complete"]:
-                return True
-
-        read_until(context, observe, initial_image=image)
-        if context.tasker.stopping or observed is None:
-            return None
-        requirements = observed.pop("requirement_readings")
-        # The first battle adds tower drops only. A confirmed off-tower supply
-        # remains valid; it is not an extra row that must be found in the bag.
-        scope = (*self.ledger.visible_melodies, *self.ledger.unresolved_spend_extras())
-        inventory, restored = read_full_inventory(context, scope,
-            bag_open=True, close_bag=False, requirement_readings=requirements,
-            bar_observation=bar_inventory, reread_skill_page=False)
-        if not restored:
+        attempt = NoteReadAttempt("note_inventory_incomplete", bag_restored=inventory.restored)
+        if not inventory.restored:
+            self.ledger.inventory.record_attempt(inventory.observation, attempt)
             raise ValueError("背包音符明细未关闭")
-        observed["inventory"] = inventory
-        observed["inventory_complete"] = bool(inventory and inventory["complete"])
-        if inventory is not None:
-            self.ledger.cache_spend_extras(inventory, page=self._bag_page(inventory))
-        self.bag_inventory = inventory
-        self.bag_inventory_revision = self.ledger.revision
+        self.ledger.stage_inventory(inventory.observation, opening_page=inventory.page, attempt=attempt)
         self.setup = dict(self.setup or {}, **{key: value for key, value in observed.items()
                                               if key not in {"inventory", "complete"}})
         self.setup["bag_setup_complete"] = observed["complete"]
         self.setup["complete"] = observed["complete"] and self.setup.get("supply_complete", True)
-        self._record("note_bag_setup_observed", **observed)
+        if not self.setup["complete"]:
+            self.read_unavailable("note_setup_incomplete")
+        self.records.emit("note_bag_setup_observed", **observed)
         return observed
 
-    def _expected_floors(self, page):
-        """Use the shared tower route as a prior, never as an OCR replacement."""
-        expected = []
+    def _tracker_floor(self):
+        """Read an action's confirmed route position without creating HUD evidence."""
         tracker = self.runtime.tracker
-        floor = (self.runtime.session.last_confirmed_floor or {}).get("floor")
-        hint = tracker.state.floor if tracker is not None else None
-        if hint and 1 <= hint <= LAST_FLOOR and (floor is None or hint >= floor):
-            expected.append(hint)
-        if page in {"field", "result"} and tracker is not None and tracker.pending_event is not None:
-            expected.extend(tracker.event_location()["floor_candidates"])
-        if floor is not None:
-            next_battle = next((value for kind, value, _ in ROUTE
-                                if kind == "BATTLE" and value > floor), None)
-            expected.append(floor)
-            if page == "event":
-                next_event = next((value for kind, value, _ in ROUTE
-                                   if kind == "EVENT" and value > floor), None)
-                if next_event:
-                    expected.append(next_event)
-            # Shop entry/exit updates this UI mode even when recording is off.
-            elif self.mode != "shop" and next_battle:
-                expected.append(next_battle)
-        return tuple(dict.fromkeys(expected))
+        return tracker.state.floor if tracker is not None and tracker.decision_route_ready else None
 
-    def _floor_observation(self, context, image, page, provided=None):
-        expected = self._expected_floors(page)
-        if provided is not None:
-            observation = dict(floor=provided, complete=True, source="provided_context", raw=[])
-        elif page == "potential":
-            # Potential selection blurs the scene, including the floor plaque.
-            # Read it from the clear reward screen before attributing its stock.
-            observation = dict(floor=None, observed_floor=None, observed_floors=[],
-                complete=False, source="floor_hud", reason="floor_hud_obscured",
-                alternative="result_floor_hud", raw=[], conflicts=[])
-        elif page in {"event", "settlement"}:
-            # These full-screen pages replace the floor plaque. The same
-            # coordinates can contain a concerto requirement such as 15/15.
-            # Read the floor when the operation's result exposes it again.
-            observation = dict(floor=None, observed_floor=None, observed_floors=[],
-                complete=False, source="floor_hud", reason="floor_hud_not_displayed",
-                raw=[], conflicts=[])
-        else:
-            observation = read_floor_observation(context, image, expected_floors=expected)
-        observation.setdefault("expected_floors", list(expected))
-        observation.setdefault("sequence_consistent",
-            observation["floor"] in expected if observation["floor"] is not None and expected else None)
-        return observation
+    @staticmethod
+    def _route_metadata(floor, floor_source):
+        return dict(floor=floor, floor_complete=floor is not None, floor_source=floor_source)
 
-    def _read_floor(self, context, image, page, provided=None, *, observation=None):
-        if observation is None:
-            observation = self._floor_observation(context, image, page, provided)
-        current = self.runtime.session.observe_floor(page, observation)
-        floor_id = self._record("note_floor_observed", page=page, **observation)
-        if floor_id:
-            # emit may return an earlier row for an identical observation.
-            current["floor_observation_id"] = floor_id
-            observation = dict(observation, floor_observation_id=floor_id)
-        return observation
-
-    def _battle(self, floor, observation=None):
-        pending = self.ledger.pending
-        metadata = dict(floor=floor, floor_complete=floor is not None,
-                        floor_source=(observation or {}).get("source", "floor_hud"),
-                        floor_observation=observation)
-        if pending and pending["source_type"] in {"event", "combined_interval"}:
-            self._emit(self.ledger.combine_event_battle(
-                f"battle_{floor}" if floor is not None else f"battle_stable_{uuid.uuid4().hex}",
-                **metadata, source_basis="natural_reward_page_after_event",
-                source_observation_id=(observation or {}).get("floor_observation_id")))
-            self.floor = floor
-            self.mode = "combined"
-            return
-        if pending and pending["source_type"] == "battle" and pending["metadata"].get("floor") is None:
-            if floor is not None:
-                self.ledger.update_pending_metadata(**metadata)
-                self._record("note_source_floor_confirmed",
-                    operation_id=pending["operation_id"], source_type="battle", **metadata)
-        elif self.floor != floor or pending is None:
-            operation_id = f"battle_{floor}" if floor is not None else f"battle_unknown_{uuid.uuid4().hex}"
-            self._emit(self.ledger.begin_battle(operation_id, **metadata))
-            self.mode = "field"
+    def _battle(self, floor, *, source_basis=None):
+        metadata = self._route_metadata(floor, source_basis or "floor_pending_route_confirmation")
+        metadata.update(source_basis=source_basis or "natural_reward_result", independently_observed=True)
+        operation_id = f"battle_{floor}" if floor is not None else f"battle_unknown_{uuid.uuid4().hex}"
+        self._publish(*self.ledger.begin_battle(operation_id, natural=True, **metadata))
+        self.in_shop = False
         if floor is not None:
             self.floor = floor
 
-    def capture(self, context, image, layout="result", floor=None, observation=None, *, continue_box=None):
-        """Read the route HUD and requested notes; rereads refresh the click box."""
-        if not self.runtime.session.run_confirmed:
-            return None, True, False
-        collect_notes = self.observing and self.ledger is not None
-        image = self._image(image)
-        supplied = observation is not None
-        read_page = read_inventory if collect_notes else locate_inventory_bar
-        observation = observation or read_page(context, image, layout)
-        floor_observation = (self._floor_observation(context, image, layout, floor)
-                             if observation.get("bar_present") else None)
-        anchors = {"result": "星塔_点击空白处关闭_agent", "event": "星塔_节点_进入对话选择_agent"}
-        needs_floor = layout == "result" and floor is None
-        if (observation.get("bar_present") and layout in anchors
-                and ((collect_notes and not supplied and not observation["complete"])
-                     or (needs_floor and not floor_observation["complete"]))):
-            if continue_box is not None:
-                continue_box.clear()
+    @property
+    def observes_inventory(self):
+        return self.observing and self.ledger.started
 
-            def observe(frame):
-                nonlocal image, observation, floor_observation
-                anchor = context.run_recognition(anchors[layout], frame)
-                if continue_box is not None:
-                    continue_box[:] = anchor.best_result.box if anchor and anchor.hit else ()
-                if not anchor or not anchor.hit:
-                    return None
-                image = self._image(frame)
-                current = read_page(context, image, layout)
-                observation = _retain_conflicts(observation, current) if collect_notes else current
-                floor_observation = (self._floor_observation(context, image, layout, floor)
-                                     if observation.get("bar_present") else None)
-                if (observation.get("bar_present") and (not collect_notes or observation["complete"])
-                        and (not needs_floor or (floor_observation and floor_observation["complete"]))):
-                    return True
+    @property
+    def visible_melodies(self):
+        return self.ledger.visible_melodies
 
-            read_until(context, observe)
-        if context.tasker.stopping:
-            return None, True, False
-        restored = continue_box is None or bool(continue_box)
+    def publish_hud_inventory(self, observation, layout):
+        attempt = NoteReadAttempt("note_bar_incomplete")
         if not observation.get("bar_present", False):
-            self.runtime.session.observe_floor(layout, dict(floor=None, complete=False,
-                source="floor_hud", reason=observation.get("bar_reason")))
-            if collect_notes:
-                self._record("note_inventory_skipped", page=layout,
-                    reason=observation.get("bar_reason"), floor=None)
-            return None, restored, False
-        floor_observation = self._read_floor(context, image, layout, floor, observation=floor_observation)
-        if not collect_notes:
-            return None, restored, False
-        floor = floor_observation["floor"]
-        pending = self.ledger.pending
-        if layout == "event":
-            if floor is not None:
-                self.floor = floor
-        elif pending and pending["source_type"] == "event" and layout == "result":
-            candidates = pending["metadata"].get("event_floor_candidates", [])
-            if floor is not None and (floor == self.floor or floor in candidates):
-                self.floor = floor
-                self.ledger.update_pending_metadata(stable_event_result_confirmed=True,
-                    floor=floor, floor_complete=True, floor_source="stable_event_reward_page",
-                    floor_observation=floor_observation, independently_observed=True,
-                    analysis_eligible=True, analysis_exclusion_reason=None)
-            elif (floor is not None and (self.floor is None or floor > self.floor)
-                    and floor in BATTLE_FLOORS):
-                self._battle(floor, floor_observation)
-            else:
-                self.ledger.update_pending_metadata(independently_observed=False,
-                    analysis_eligible=False, probability_eligible=False,
-                    analysis_exclusion_reason="source_identity_unconfirmed")
-        elif pending and pending["source_type"] == "combined_interval":
-            if (floor is not None and (self.floor is None or floor > self.floor)
-                    and not any(source["source_type"] == "battle" for source in pending["mixed_sources"])
-                    and floor in BATTLE_FLOORS):
-                self._battle(floor, floor_observation)
-            if floor is not None:
-                self.floor = floor
-        elif self.mode == "combined_complete" and self.floor is None:
-            self.floor = floor
-        elif floor is not None and (floor != self.floor or (pending is None and self.mode not in {
-                "shop", "event_complete", "combined_complete"})):
-            self._battle(floor, floor_observation)
-        elif floor is None and pending is None and layout == "result" and self.mode != "combined_complete":
-            self._battle(None, floor_observation)
-        row = self.ledger.observe(observation, page=layout)
-        row.update(floor=floor, floor_complete=floor_observation["complete"],
-            floor_observation=floor_observation, last_confirmed_floor=self.floor)
-        self._emit(row)
-        pending = self.ledger.pending
-        if restored and layout == "result" and pending and pending["source_type"] in {"event", "combined_interval"}:
-            restored, navigated = self.complete_event_inventory(context, page="stable_battle_reward",
-                close_interval=(pending["source_type"] == "combined_interval"
-                                or pending["metadata"].get("stable_event_result_confirmed", False)))
-            return observation, restored, navigated
-        return observation, restored, False
+            self.ledger.inventory.record_attempt(observation, attempt)
+            self.records.emit("note_inventory_skipped", page=layout, reason=observation.get("bar_reason"), floor=None)
+            return None
+        if layout == "result" and not self.in_shop and self.ledger.opens_battle_on_result(observation):
+            # The Tracker still holds the previous floor when the reward appears.
+            self._battle(None)
+        self.publish_inventory(observation, page=layout, attempt=attempt, **self.ledger.pending_floor(),
+                               last_confirmed_floor=self.floor)
+        return observation
 
-    def before_potential(self, context, image, source="default"):
-        if source != "default" or not self.runtime.session.run_confirmed:
-            return True, False
-        floor_observation = self._read_floor(context, self._image(image), "potential")
-        if not self.observing or self.ledger is None:
-            return True, False
-        floor = floor_observation["floor"]
-        pending = self.ledger.pending
-        if pending and pending["source_type"] == "combined_interval":
-            last_event = self._pending_event(pending)
-            if (not any(source["source_type"] == "battle" for source in pending["mixed_sources"])
-                    and not re.search(text_rules(context, "event")["potential"],
-                                      last_event.get("consequence", ""), re.I)):
-                page_id = self._record("note_stable_page_observed", page="potential",
-                    source_basis="main_pipeline_confirmed_potential_page")
-                self._emit(self.ledger.combine_event_battle(
-                    f"battle_{floor}" if floor is not None else f"battle_stable_{uuid.uuid4().hex}",
-                    floor=floor, floor_complete=floor is not None, floor_observation=floor_observation,
-                    source_basis="stable_potential_page_after_event", source_observation_id=page_id))
-                self.floor = floor
-            return self.complete_event_inventory(context, page="stable_event_potential")
-        if pending and pending["source_type"] == "event":
-            consequence = pending["metadata"].get("consequence", "")
-            # An event's own potential reward is not evidence of a new battle.
-            if re.search(text_rules(context, "event")["potential"], consequence, re.I) and (
-                    floor is None or floor in pending["metadata"].get("event_floor_candidates", [])):
-                return True, False
-            page_id = self._record("note_stable_page_observed", page="potential",
-                source_basis="main_pipeline_confirmed_potential_page")
-            self._emit(self.ledger.combine_event_battle(
-                f"battle_{floor}" if floor is not None else f"battle_stable_{uuid.uuid4().hex}",
-                floor=floor, floor_complete=floor is not None, floor_observation=floor_observation,
-                source_basis="stable_potential_page_after_event", source_observation_id=page_id))
-            self.floor = floor
-            self.mode = "combined"
-            return self.complete_event_inventory(context, page="stable_event_potential")
-        elif floor is not None and floor != self.floor:
-            self._battle(floor, floor_observation)
-        return True, False
-
-    def observe_event(self, context, image):
-        """Read the already visible event inventory before the model scores it."""
-        if not self.observing:
+    def observe_result(self, observation):
+        if not self.ledger.started:
             return
-        self.capture(context, image, "event")
-
-    def before_event(self, context, *, event_id=None, event_choice_record_id=None, choice="", consequence="",
-                     note_effect=None, allow_text_effect=True, model_event_id=None, option_id=None):
-        if not self.observing or self.ledger is None:
-            return
-        rules = text_rules(context, "event")
-        note_text = bool(re.search(rules["note"], choice + consequence, re.I))
-        spends = (note_effect["operation"] == "spend" if note_effect else
-                  bool(allow_text_effect and note_text and re.search(rules["spend"], consequence, re.I)))
-        selection = dict(choice=choice, consequence=consequence, note_effect=note_effect, spends_notes=spends,
-            event_choice_record_id=event_choice_record_id, model_event_id=model_event_id, option_id=option_id)
-        pending = self.ledger.pending
-        current_event = self._pending_event(pending) if pending else {}
-        current_event_id = (pending["operation_id"] if pending and pending["source_type"] == "event" else
-                            current_event.get("operation_id"))
-        same_event = (current_event_id is not None and event_id is not None
-                      and str(current_event_id) == str(event_id))
-        consecutive = bool(pending and pending["source_type"] in {"event", "combined_interval"} and not same_event)
-        if consecutive:
-            clicked = current_event.get("event_click_inventory_revision")
-            boundary = (self.ledger.observed_in_scope(self._event_scope(pending), page="event",
-                        after_revision=clicked) if clicked is not None else None)
-            if boundary is not None:
-                self._emit(self.ledger.finish_pending(reason=("stable_page_combined_observation"
-                    if pending["source_type"] == "combined_interval" else "next_event_menu_observation")))
-                pending = None
-                consecutive = False
-        if not same_event and not consecutive:
-            self._emit(self.ledger.finish_pending(reason="event_menu_before_click"))
-        self.mode = "event"
-        if same_event or consecutive or note_effect or note_text:
-            if same_event:
-                self.ledger.update_event_metadata(event_id, **selection)
-            else:
-                floor_observation = self.runtime.session.current_floor_observation or {}
-                candidates = self._event_floor_candidates()
-                preceding = self.runtime.session.last_confirmed_floor or {}
-                if (not floor_observation.get("complete") and len(candidates) == 1
-                        and preceding.get("floor") in candidates):
-                    floor_observation = dict(preceding, source="previous_clear_floor_hud")
-                metadata = dict(
-                    floor=floor_observation.get("floor"),
-                    floor_complete=bool(floor_observation.get("complete")),
-                    floor_source=floor_observation.get("source"), floor_observation=floor_observation,
-                    independently_observed=True, analysis_eligible=bool(floor_observation.get("complete")),
-                    probability_eligible=bool(floor_observation.get("complete")),
-                    analysis_exclusion_reason=None if floor_observation.get("complete") else "source_identity_unconfirmed",
-                    event_floor_candidates=candidates, **selection)
-                operation_id = event_id or uuid.uuid4().hex
-                self._emit(self.ledger.combine_events(operation_id, **metadata) if consecutive else
-                           self.ledger.begin_operation("event", operation_id, **metadata))
-
-    @staticmethod
-    def _pending_event(pending):
-        if pending and pending["source_type"] == "combined_interval":
-            return pending["metadata"]["event_components"][-1]
-        return pending["metadata"] if pending and pending["source_type"] == "event" else {}
-
-    def _event_floor_candidates(self):
-        """Limit a hidden event to the route segment before the next battle."""
-        if self.floor is None:
-            return []
-        next_battle = next((floor for kind, floor, _ in ROUTE
-                            if kind == "BATTLE" and floor > self.floor), LAST_FLOOR + 1)
-        return sorted({floor for kind, floor, _ in ROUTE
-                       if kind in {"EVENT", "EXTRA"} and self.floor <= floor < next_battle})
-
-    @staticmethod
-    def _bag_page(observation):
-        return "bag_skill" if observation.get("layout") == "bag_skill" else "bag_detail"
-
-    def _event_scope(self, pending):
-        if "required_scope" in pending:
-            return pending["required_scope"]
-        events = pending["metadata"].get("event_components") or [pending["metadata"]]
-        melodies = [(event.get("note_effect") or {}).get("melody") for event in events]
-        return tuple(dict.fromkeys((*self.ledger.visible_melodies, *(melody for melody in melodies if melody))))
-
-    def _ensure_event_inventory(self, context, pending, page):
-        """Reuse inventory for this boundary; navigate only for a required unread count.
-
-        Return (observation, page restored, bag navigation attempted).
-        """
-        ledger = self.ledger
-        clicked = pending["metadata"].get("event_click_inventory_revision")
-        if page == "stable_event_menu":
-            phase = "before"
-            scope = ledger.spend_scope()
-            # Off-tower components may be carried before a spend, never after it.
-            snapshot = (None if ledger.unresolved_spend_extras() else
-                        ledger.observed_in_scope(ledger.visible_melodies, after_revision=clicked))
-        else:
-            phase = "after"
-            scope = self._event_scope(pending)
-            snapshot = ledger.observed_in_scope(scope, page="result",
-                after_revision=clicked if clicked is not None else pending["start_revision"])
-        if snapshot is not None:
-            return snapshot, True, False
-        if page == "stable_battle_reward" and pending.get("required_scope"):
-            # A spend result that cannot settle the scope waits for a stable offer.
-            return None, True, False
-        observation, restored = read_full_inventory(context, scope)
         if observation is not None:
-            if phase == "after":
-                before_scope = pending["before"]["scope_melodies"]
-                after_scope = observation["scope_melodies"]
-                self.ledger.update_pending_metadata(before_scope_melodies=list(before_scope),
-                    after_scope_melodies=list(after_scope),
-                    unobserved_before_melodies=[key for key in after_scope if pending["before"]["counts"][key] is None])
-            row = self.ledger.observe(observation, page=self._bag_page(observation))
-            row.update(floor=None, floor_complete=False, last_confirmed_floor=self.floor)
-            self._emit(row)
-        self._record("note_bag_inventory_read", phase=phase, operation_id=pending["operation_id"],
-            complete=bool(observation and observation["complete"]), bag_closed=restored, page=page,
-            inventory_page=self._bag_page(observation) if observation else None)
-        return observation, restored, True
+            observation = self.publish_hud_inventory(observation, "result")
+        self.ledger.record_result(observed=observation is not None)
 
-    def prepare_event_inventory(self, context):
-        """Return (page restored, navigated) so the click uses the correct frame."""
-        pending = self.ledger.pending if self.ledger is not None else None
-        if not pending or not self._pending_event(pending).get("spends_notes"):
-            return True, False
-        _, restored, navigated = self._ensure_event_inventory(context, pending, "stable_event_menu")
-        if pending["source_type"] == "combined_interval" and self.ledger.observed_in_scope(
-                self._event_scope(pending), after_revision=pending["metadata"].get("event_click_inventory_revision")):
-            self._emit(self.ledger.separate_event_boundary())
-            pending = self.ledger.pending
-        if self.ledger.revision > pending["start_revision"]:
-            self._emit(self.ledger.refresh_pending_baseline())
-        self._emit(self.ledger.prepare_spend_baseline())
-        return restored, navigated
+    def take_result(self):
+        return self.ledger.take_result() if self.ledger.started else None
 
-    def confirm_event_choice(self):
-        pending = self.ledger.pending if self.ledger is not None else None
-        if pending and pending["source_type"] in {"event", "combined_interval"}:
-            event = self._pending_event(pending)
-            event_id = pending["operation_id"] if pending["source_type"] == "event" else event["operation_id"]
-            self.ledger.update_event_metadata(event_id, event_click_inventory_revision=self.ledger.revision)
-            self.ledger.update_pending_metadata(event_click_inventory_revision=self.ledger.revision)
-            if event.get("spends_notes"):
-                self.ledger.invalidate_spend_extras()
+    def needs_decision_inventory(self):
+        return self.ledger.started and (not self.ledger.inventory.latest_read.complete or bool(self._unknown_melodies()))
 
-    def complete_event_inventory(self, context, *, page, close_interval=True):
-        """Close a pending observation when possible; report restoration and navigation."""
-        pending = self.ledger.pending if self.ledger else None
-        if not pending or pending["source_type"] not in {"event", "combined_interval"}:
-            return True, False
-        observation, restored, navigated = self._ensure_event_inventory(context, pending, page)
-        if close_interval and (observation is not None or page == "stable_event_potential"):
-            combined = pending["source_type"] == "combined_interval"
-            self.finish("stable_event_potential_unread" if observation is None else
-                        "stable_page_combined_observation" if combined else "stable_event_reward_observation")
-            self.mode = "combined_complete" if combined else "event_complete"
-        return restored, navigated
+    def defer_decision_inventory(self, kind):
+        return self.ledger.defer_decision_inventory(kind)
 
-    def complete_potential_reward_inventory(self, screen, *, source_event_id):
-        """Complete this event's pending notes; re-locate controls only after navigation."""
-        pending = self.ledger.pending if self.ledger is not None else None
-        if (source_event_id is None or not pending or pending["source_type"] != "event"
-                or source_event_id != pending["operation_id"]):
-            return True, False
-        restored, navigated = self.complete_event_inventory(screen.context, page="stable_event_potential")
-        if restored and navigated:
-            screen.screenshot()
-            result = screen.context.run_recognition("星塔_节点_进入潜能选择_agent", screen.image)
-            restored = bool(result and result.hit)
-        return restored, navigated
+    def _boundary_read(self, outcome: NoteBoundaryOutcome) -> NoteBoundaryRead | None:
+        if isinstance(outcome, ClosedNoteInterval):
+            self._publish(outcome)
+            return None
+        return outcome
+
+    def prepare_menu_boundary(self, kind):
+        boundary = self.ledger.prepare_menu_boundary(kind)
+        return self._boundary_read(boundary.outcome), boundary.read_menu_inventory
+
+    def confirm_event_potential_reward(self):
+        self._publish(self.ledger.confirm_event_potential_reward())
+
+    def confirm_battle_route(self, battle_count):
+        """Link separately captured rewards once their ordered route is confirmed."""
+        if self.ledger.started:
+            self.records.confirm_battle_route(battle_count, self.ledger.closed_battle_count)
+
+    def observe_natural_battle(self, battle_count, *, floor, source_basis):
+        """Use the route position only for the battle at that position."""
+        self.confirm_battle_route(battle_count)
+        accounted = self.ledger.closed_battle_count + self.ledger.pending_battle_count()
+        if battle_count == accounted + 1:
+            self._battle(floor, source_basis=source_basis)
+        elif battle_count == accounted and self.ledger.locate_pending_battle(floor, source_basis):
+            self.floor = floor
+        return battle_count == self.ledger.closed_battle_count + 1
+
+    def begin_purchase(self, operation_id, before_count, *, note_id, quantity, slot):
+        if not self.ledger.started:
+            return
+        self.finish("before_note_purchase")
+        self._shop_location(True)
+        self._publish(*self.ledger.begin_purchase(operation_id, before_count,
+            **self._route_metadata(self._tracker_floor(), "confirmed_shop_action_route"),
+            note_id=note_id, quantity=quantity, slot=slot))
+
+    def purchase_inventory_matches(self, operation_id):
+        return self.ledger.purchase_inventory_matches(operation_id)
+
+    def complete_purchase(self, operation_id, melody, *, debited, target_confirmed):
+        """A debit owns the slot even when its resulting inventory is unread."""
+        self.ledger.record_purchase_debit(operation_id, confirmed=debited)
+        if not debited:
+            return
+        if target_confirmed:
+            self.finish("note_purchase_confirmed")
+        else:
+            self.publish_inventory(
+                {"counts": {melody: None}, "scope_melodies": [melody],
+                 "missing": [melody], "complete": False}, page="purchase_unread",
+                attempt=NoteReadAttempt("note_purchase_inventory_unconfirmed", observed=False))
+
+    def before_event(self, *, event_id=None, event_choice_record_id=None, choice="", consequence="",
+                     effect=None, spends=False, model_event_id=None, option_id=None,
+                     floor=None, floor_confirmed=False, floor_candidates=()):
+        operation_id = event_id or uuid.uuid4().hex
+        self._publish(self.ledger.close_before_event(operation_id))
+        if floor_confirmed and floor is not None:
+            self.confirm_battle_route(sum(battle_floor <= floor for battle_floor in BATTLE_ROUTE))
+        self.in_shop = False
+        floor = floor if floor_confirmed else None
+        selection = NoteEventChoice(floor_candidates=tuple(floor_candidates), choice=choice, consequence=consequence,
+            effect=effect, spends_notes=spends, event_choice_record_id=event_choice_record_id,
+            reported_event_id=model_event_id, option_id=option_id)
+        self._publish(*self.ledger.begin_event(operation_id, selection,
+            floor=floor, floor_complete=floor is not None, floor_source="confirmed_event_action_route",
+            independently_observed=True, analysis_eligible=floor is not None,
+            probability_eligible=floor is not None,
+            analysis_exclusion_reason=None if floor is not None else "source_identity_unconfirmed"))
+
+    def battle_inventory_boundary(self, page):
+        return self._boundary_read(self.ledger.battle_inventory_boundary(page))
+
+    def missing_spend_scope(self):
+        return self.ledger.missing_spend_scope()
+
+    def accept_boundary_inventory(self, request, read):
+        self._accept_inventory_read(read, event_result=request.purpose == "event_reward",
+                                    floor=None, floor_complete=False, last_confirmed_floor=self.floor)
+        battle = request.purpose == "battle_reward"
+        complete = (read.observation is not None and self.finish(NATURAL_REWARD_OBSERVATION, reward=True) is not None
+                    if battle else read.complete)
+        self.records.bag_read(request.phase, request.operation_id, complete, read.restored, request.page,
+                              read.page if battle or read.observation else None)
+        if not battle:
+            self._publish(self.ledger.close_event_inventory(request.close_interval and read.complete))
+
+    def event_inventory_boundary(self, page, *, close_interval):
+        return self._boundary_read(self.ledger.event_inventory_boundary(page, close_interval=close_interval))
+
+    def event_spends_notes(self):
+        return self.ledger.started and self.ledger.event_spends_notes()
+
+    def prepare_event_payment(self):
+        self._publish(*self.ledger.prepare_event_payment())
+
+    def confirm_event_choice(self, *, event_id=None, result_after_click=False):
+        if self.ledger.started:
+            self.ledger.confirm_event_choice(event_id=event_id, result_after_click=result_after_click)
 
     def enter_shop(self):
         self.finish("shop_entry")
-        self.mode = "shop"
+        self._shop_location(True)
 
     def after_shop(self):
         self.finish("shop_exit")
-        self.mode = "field"
+        self._shop_location(False)
 
-    def finish(self, reason="boundary"):
-        if self.ledger is not None:
-            self._emit(self.ledger.finish_pending(reason=reason))
+    def _shop_location(self, in_shop):
+        self.in_shop = in_shop
+        if self.ledger.started:
+            self.ledger.reset_reward()
 
-    def settlement(self, context, image):
-        if not self.observing or self.ledger is None:
+    def finish(self, reason="boundary", *, final=False, reward=False, unchanged_by_rule=False):
+        if not self.ledger.started:
             return None
-        image = self._image(image)
-        # A missed tab switch leaves the potential list at these same ROIs.
-        # Without the skill-page inventory, those words/digits are not results.
-        order = self.setup.get("concertos") if self.setup else None
-        inventory = None
-        actual = None
-        first = True
+        closed = self.ledger.finish_pending(reason=reason, final=final, reward=reward,
+                                            unchanged_by_rule=unchanged_by_rule)
+        self._publish(closed)
+        return closed
 
-        def observe(frame):
-            nonlocal image, inventory, actual, first
-            if not first:
-                ready = context.run_recognition("星塔_记录界面_读取数值_agent", frame)
-                if not ready or not ready.hit:
-                    return None
-            image = self._image(frame)
-            current = read_inventory(context, image, "settlement")
-            first = False
-            inventory = _retain_conflicts(inventory, current)
-            actual = (read_settlement(context, image, order) if inventory.get("bar_present") else
-                dict(actual_concertos=[], score=None, score_raw=[], complete=False,
-                     reason="settlement_page_not_confirmed"))
-            if inventory["complete"] and actual["complete"]:
-                return True
+    @property
+    def settlement_order(self):
+        return self.setup.get("concertos") if self.setup else None
 
-        read_until(context, observe, initial_image=image)
-        if context.tasker.stopping or actual is None:
-            return None
-        inventory, _, _ = self.capture(context, image, "settlement", observation=inventory)
+    def accept_settlement(self, inventory, actual):
+        if inventory is not None:
+            inventory = self.publish_hud_inventory(inventory, "settlement")
         actual["score_and_concertos_complete"] = actual["complete"]
-        actual["inventory_complete"] = bool(inventory and inventory["complete"] and self.ledger
-                                             and self.ledger.current_observation["complete"])
+        inventory_complete, scope = self.ledger.inventory_scope_status()
+        actual["inventory_complete"] = bool(inventory and inventory["complete"] and inventory_complete)
         actual["complete"] = actual["score_and_concertos_complete"] and actual["inventory_complete"]
-        self.finish("settlement")
-        self._record("note_settlement_observed", **actual,
+        self.finish("settlement", final=True)
+        self.records.emit("note_settlement_observed", **actual,
             counts=inventory["counts"] if inventory else None,
-            scope_melodies=self.ledger.current_observation["scope_melodies"] if inventory else [])
+            scope_melodies=scope if inventory else [])
         return actual
-
-    def derived_concertos(self):
-        inventory = self.current_inventory()
-        if not self.setup or inventory is None:
-            return []
-        counts = dict(inventory["counts"])
-        unread = set(inventory.get("missing", ())) | set(inventory.get("incomplete", ())) | set(inventory.get("conflicts", ()))
-        carried = {key: value for key, value in self.ledger.known_spend_extras().items()
-                   if counts.get(key) is None and key not in unread}
-        counts.update(carried)
-        groups = load_rules()["concerto_groups"]
-        cards = self.setup.get("concertos")
-        if cards is None:
-            cards = [dict(slot=slot, group_id=group, disc_slot=disc["slot"], mapping_status="catalogue")
-                     for slot, (disc, group) in enumerate(
-                         ((disc, group) for disc in self.setup["main_discs"]
-                          for group in disc["secondary_group_ids"]), 1)]
-        rows = []
-        for card in cards:
-            group = card.get("group_id")
-            if group is None:
-                continue
-            levels = groups[str(group)]
-            complete = bool(levels) and all(counts.get(key) is not None
-                for entry in levels for key in entry["need"])
-            level = max((entry["level"] for entry in levels
-                         if complete and all(counts[key] >= need
-                                             for key, need in entry["need"].items())), default=0)
-            row = dict(slot=card["slot"], group_id=group, disc_slot=card.get("disc_slot"),
-                mapping_status=card.get("mapping_status", "position"), level=level if complete else None,
-                source="inventory_and_local_rules", basis="local_rules_derivation",
-                complete=complete)
-            used = sorted({key for entry in levels for key in entry["need"] if key in carried})
-            if used:
-                row["carried_melodies"] = used
-            rows.append(row)
-        return rows

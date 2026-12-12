@@ -1,6 +1,5 @@
 {
     "schema_version": 1,
-    "source": "Local NoteRules.json and online_disc_catalog_comparison.json; JP client CN/JP localization names",
     "notes": [
         {
             "id": 90011,
@@ -8817,18 +8816,6 @@
         "40712": {
             "name_ja": "帰路を照らす灯",
             "name_zh": "灯火归途"
-        }
-    },
-    "catalog_source": {
-        "source_client_region": "JP",
-        "source_archive_sha256": "73c2167e966fc726f34172f84bfdcb615716870d965b62e7ebf3b44ddf2614e0",
-        "table_sha256": {
-            "Character": "1bf86a175e5c15794b986b8f709483c9b1d17e9206bac5bb5b9459b987d49cbd",
-            "CharPotential": "5e9b83d6ea54484b54f2c7a5ee56a0fde70f702a0e99473869b03c83a4830dcd",
-            "Potential": "912accd6478773ee70eef9ff7cee6b05f124544b3d3683e96c28ca06faf3dbed",
-            "Item": "beab423ba93ee703aa5047ebe72993befa911366b8188f26a9d6fc727d07f81e",
-            "Disc": "de14bd42349105a5d7d5e38b9a0dfd767ed19ccbfbef7d12df7d2f8eb73649ee",
-            "SecondarySkill": "de9f268ecfa35e6b8e83e71fa19dc71d81f2027f835d19e64d28ba31244d58ba"
         }
     }
 }

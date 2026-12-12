@@ -11,10 +11,10 @@ from functools import lru_cache
 import math
 import numpy as np
 
-from .environment import Action, PublicState, heuristic_action, score, sim, original_role_totals
-from .presets import POOL_LENGTHS, Preset, validate_role_totals
+from .environment import Action, PublicState, score, sim
+from .vendor.stella_sim import INITIAL_POOL_LENGTHS as POOL_LENGTHS
+from ..deployment_preset import DeploymentPreset
 
-FEATURE_VERSION = "public_r4_cuda_transport_958_v1"
 TARGET_SCALE = 20.0
 PHASES = ("ADVANCE", "CORE", "DRAW", "EVENT_DRAW", "SHOP_UNSEEN", "PAGE",
           "ENHANCE_PAGE", "EVENT", "SHOP", "END")
@@ -64,9 +64,8 @@ _block("action_numbers", (6,))  # price/740, wallet after/2000, slot/9, drink ty
 _block("selected_offer", (31,))  # the exact publicly chosen card
 _block("action_option", (len(OPTIONS),))  # one-hot event option including skip
 _block("event_expectation", (10,))  # expected coin, absolute coin, variance, reward type/scope public probabilities
-_block("heuristic_q_prior", (1,))  # (common public remaining-value prior + .25 preferred-action marker)/20
+_block("reserved_prior", (1,))  # Preserve the 958-column layout; the shipped projectors do not read this slot.
 FEATURE_DIM = _position
-HEURISTIC_Q_INDEX = FEATURE_DIM - 1
 _SUMMARY_H_SCALE = np.array((9, 54, 54, 54, 9))
 _SUMMARY_POOL_SCALE = np.array((54, 9, 6))
 _TARGET_VALUES = np.arange(7)
@@ -175,10 +174,8 @@ def _card(card) -> np.ndarray:
 
 
 @lru_cache(maxsize=2048)
-def _inventory_context(H, state_pools, cap, deployment_only=False):
+def _inventory_context(H, state_pools, cap):
     """Reuse public features that stay fixed between inventory/pool changes."""
-    if not deployment_only:
-        validate_role_totals(original_role_totals(H, state_pools))
     out = np.zeros(STATE_DIM, dtype=np.float32)
     inventory, h_histogram, h_summary, h_counts, h_total = _inventory_features(H)
     pools, p_histogram, p_summary, p_counts, p_total = _pool_features(state_pools)
@@ -196,17 +193,16 @@ def _inventory_context(H, state_pools, cap, deployment_only=False):
     return _readonly(out), _readonly(histogram)
 
 
-def encode_state(state: PublicState, preset: Preset | None = None) -> np.ndarray:
+def encode_state(state: PublicState, preset: DeploymentPreset | None = None) -> np.ndarray:
     """Encode one immutable PUBLIC state; an optional preset verifies identity."""
     if not isinstance(state, PublicState):
         raise TypeError("Only PublicState may enter the value network")
-    deployment_only = bool(getattr(preset, "deployment_only", False))
-    if state.model not in sim.MODEL_ALIASES or (not deployment_only and not 72 <= state.cap <= 144):
-        raise ValueError("Unsupported public rule version or target scope")
-    context, histogram = _inventory_context(state.H, state.pools, state.cap, deployment_only)
+    if state.model != sim.MODEL_VERSION:
+        raise ValueError("Unsupported public rule version")
+    context, histogram = _inventory_context(state.H, state.pools, state.cap)
     out = context.copy()
     if preset is not None:
-        if not isinstance(preset, Preset) or preset.total != state.cap:
+        if not isinstance(preset, DeploymentPreset) or preset.total != state.cap:
             raise ValueError("A complete original preset is required")
         if any(Counter(preset.pools[i]) != Counter({t: int(n) for t, n in enumerate(histogram[i]) if n})
                for i in range(6)):
@@ -253,7 +249,7 @@ def encode_state(state: PublicState, preset: Preset | None = None) -> np.ndarray
     return out
 
 
-def encode_actions(state: PublicState, actions, preset: Preset | None = None) -> np.ndarray:
+def encode_actions(state: PublicState, actions, preset: DeploymentPreset | None = None) -> np.ndarray:
     """Encode every supplied legal root action once, with shared public context."""
     actions = tuple(actions)
     if not actions:
@@ -261,10 +257,6 @@ def encode_actions(state: PublicState, actions, preset: Preset | None = None) ->
     base = encode_state(state, preset)
     result = np.zeros((len(actions), FEATURE_DIM), dtype=np.float32)
     result[:, :STATE_DIM] = base
-    preferred = heuristic_action(state, actions)
-    remaining = max(0, state.cap-score(state))
-    # Deliberately coarse cold-start estimate, never a claim of an optimal value.
-    common_prior = min(max(0, remaining - .5), 3.1 * (20-state.floor) + state.coins / 180)
     for i, action in enumerate(actions):
         if not isinstance(action, Action):
             raise TypeError("Only a public Action may enter the Q network")
@@ -291,5 +283,4 @@ def encode_actions(state: PublicState, actions, preset: Preset | None = None) ->
                 desc[3 + ("none", "regular", "common", "rare").index(rarity)] += probability
                 if scope != "none":
                     desc[7 + ("party", "main", "support_random").index(scope)] += probability
-        out[HEURISTIC_Q_INDEX] = (common_prior + .25 * (action == preferred)) / TARGET_SCALE
     return result

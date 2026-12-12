@@ -2,7 +2,8 @@
 from .vendor.stella_sim import ROUTE
 
 
-BATTLE_FLOORS = frozenset(floor for kind, floor, _ in ROUTE if kind == "BATTLE")
+BATTLE_ROUTE = tuple(floor for kind, floor, _ in ROUTE if kind == "BATTLE")
+BATTLE_FLOORS = frozenset(BATTLE_ROUTE)
 LAST_FLOOR = max(floor for _, floor, _ in ROUTE)
 
 # The frozen simulator enforces these limits internally.

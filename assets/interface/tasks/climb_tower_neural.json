@@ -17,6 +17,7 @@
             "option": [
                 "神经网络爬塔_爬塔次数",
                 "神经网络爬塔_属性塔",
+                "神经网络爬塔_协奏倍率",
                 "神经网络爬塔_上传对局数据"
             ],
             "pipeline_override": {
@@ -53,15 +54,23 @@
                         "param": {
                             "custom_action": "stella_value_shop"
                         }
-                    }
+                    },
+                    "next": [
+                        "星塔_神经网络_商店_离塔后续",
+                        "[Anchor]星塔总循环"
+                    ]
+                },
+                "星塔_节点_商店_万能返回商店层_agent": {
+                    "on_error": [
+                        "星塔_神经网络_商店_页面切换失败"
+                    ]
                 },
                 "星塔_记录界面_读取数值_agent": {
                     "recognition": {
-                        "type": "Or",
+                        "type": "And",
                         "param": {
-                            "any_of": [
-                                "星塔_保存记录_agent",
-                                "星塔_神经网络_结算保存图形"
+                            "all_of": [
+                                "星塔_神经网络_结算保存可见"
                             ]
                         }
                     },
@@ -70,7 +79,14 @@
                         "param": {
                             "custom_action": "stella_value_record_scan"
                         }
-                    }
+                    },
+                    "timeout": 10000,
+                    "next": [
+                        "星塔_神经网络_结算切秘纹页"
+                    ],
+                    "on_error": [
+                        "星塔_神经网络_结算秘纹验收"
+                    ]
                 },
                 "星塔_编队秘纹_agent": {
                     "action": {
@@ -78,7 +94,11 @@
                         "param": {
                             "custom_action": "stella_note_start"
                         }
-                    }
+                    },
+                    "post_delay": 0,
+                    "next": [
+                        "星塔_神经网络_开始战斗点击"
+                    ]
                 },
                 "星塔_点击空白处关闭_agent": {
                     "pre_wait_freezes": {
@@ -99,7 +119,11 @@
                         "param": {
                             "custom_action": "stella_note_continue"
                         }
-                    }
+                    },
+                    "post_delay": 0,
+                    "next": [
+                        "星塔_神经网络_结果音符验收"
+                    ]
                 },
                 "星塔_开始爬塔_检测背包按钮_agent": {
                     "action": {
@@ -111,25 +135,35 @@
                 },
                 "星塔_节点_进行对话选择_agent": {
                     "recognition": {
-                        "type": "Custom",
-                        "param": {
-                            "custom_recognition": "stella_value_event"
-                        }
+                        "type": "DirectHit"
                     },
                     "action": {
                         "type": "Custom",
                         "param": {
-                            "custom_action": "stella_note_event_click"
+                            "custom_action": "stella_value_event_prepare"
                         }
+                    },
+                    "post_delay": 0,
+                    "next": ["星塔_神经网络_事件决策"]
+                },
+                "星塔_节点_对话选择_定位选项位置_agent": {
+                    "attach": {
+                        "row_center_y": 412,
+                        "row_stride": 110
                     }
                 },
                 "星塔_节点_选择潜能_agent": {
                     "recognition": {
+                        "type": "DirectHit"
+                    },
+                    "action": {
                         "type": "Custom",
                         "param": {
-                            "custom_recognition": "stella_value_potential"
+                            "custom_action": "stella_value_potential_prepare"
                         }
                     },
+                    "post_delay": 0,
+                    "next": ["星塔_神经网络_潜能决策"],
                     "attach": {
                         "handler": "value_model",
                         "environment": "tower_8"
@@ -140,6 +174,7 @@
                 },
                 "星塔_神经网络_运行环境": {
                     "attach": {
+                        "concerto_weight": "0",
                         "research_recording": true,
                         "research_upload": false
                     }
@@ -159,8 +194,10 @@
                     ]
                 },
                 "星塔_星塔探索按钮_agent": {
+                    "post_delay": 1500,
                     "next": [
-                        "星塔_属性塔选择_agent"
+                        "星塔_属性塔选择_agent",
+                        "星塔_神经网络_星塔探索补点等待"
                     ]
                 }
             }
@@ -256,6 +293,26 @@
                     }
                 }
             ]
+        },
+        "神经网络爬塔_协奏倍率": {
+            "type": "input",
+            "label": "$interface.tower_neural.concerto_weight.label",
+            "inputs": [
+                {
+                    "name": "协奏倍率",
+                    "label": "$interface.tower_neural.concerto_weight.label",
+                    "description": "$interface.tower_neural.concerto_weight.description",
+                    "pipeline_type": "string",
+                    "default": "0"
+                }
+            ],
+            "pipeline_override": {
+                "星塔_神经网络_运行环境": {
+                    "attach": {
+                        "concerto_weight": "{协奏倍率}"
+                    }
+                }
+            }
         },
         "神经网络爬塔_上传对局数据": {
             "type": "switch",

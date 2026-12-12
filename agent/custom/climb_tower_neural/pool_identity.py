@@ -1,14 +1,9 @@
 """Identity-preserving pool swaps, with unweighted unknown-order compatibility."""
 import json
 
-if __package__:
-    from .language import normalize_language
-    from .name_matching import identity_key
-    from .paths import data_path
-else:
-    from language import normalize_language
-    from name_matching import identity_key
-    from paths import data_path
+from .language import normalize_language
+from .name_matching import identity_key
+from .paths import data_path
 
 
 ORDERS = json.loads(data_path("pool_orders.json").read_text(encoding="utf-8"))
@@ -25,6 +20,7 @@ def pool_contract(party, language):
             supplied = member.get("catalogue_order", {}).get(quality)
             order = (dict(ids=supplied, basis="provided_catalogue_order") if supplied is not None else
                 next((row for row in ORDERS["orders"] if row["character_id"] == member.get("character_id")
+                      and not member.get("local_potential_catalogue")
                       and row["role_type"] == role_type and row["quality"] == quality
                       and language in row["regions"]), None))
             if order is not None:
@@ -48,18 +44,17 @@ class IdentityPools:
     The target projection is exact when the remaining unknowns share a label.
     """
     def __init__(self, data):
-        _labels, derived_rows, derived_evidence = pool_contract(data["party"], data.get("language", "jp"))
         targets = [[] for _ in range(6)]
         for member in data["party"]:
             for item in member["targets"]:
                 if item["rarity_class"] != "core":
                     targets[2 * (member["role"] - 1) + (item["rarity_class"] == "common")].append(item)
-        rows = data.get("pool_identity_order", derived_rows)
+        rows = data["pool_identity_order"]
         self.targets = [{identity_key(item): item["target_level"] for item in row} for row in targets]
         self.available = tuple(map(len, rows)) == tuple(map(len, data.get("pools", ()))) and all(
             None not in row and len(set(row)) == len(row) for row in rows)
         self.reference = [list(row) for row in rows]
-        evidence = data.get("pool_order_evidence", derived_evidence)
+        evidence = data["pool_order_evidence"]
         confirmed = [row["status"] == "confirmed" for row in evidence]
         self.slots = [list(row) if known else [None] * len(row) for row, known in zip(rows, confirmed)]
         self.unknown = [set() if known else set(row) for row, known in zip(rows, confirmed)]

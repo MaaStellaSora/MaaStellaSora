@@ -12,6 +12,194 @@
             "星塔_节点_选择潜能_agent"
         ]
     },
+    "星塔_神经网络_潜能_选中": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_确认选中",
+            "星塔_神经网络_潜能_点击选中"
+        ]
+    },
+    "星塔_神经网络_潜能_点击选中": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 600,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_确认选中",
+            "星塔_神经网络_潜能_选中补点等待",
+            "星塔_神经网络_潜能_选中继续确认"
+        ]
+    },
+    "星塔_神经网络_潜能_选中补点等待": {
+        "description": "原页未选中目标时等待三秒，再用新截图优先验收，仍未选中才补点。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 3000,
+        "rate_limit": 100,
+        "next": [
+            "星塔_神经网络_潜能_确认选中",
+            "星塔_神经网络_潜能_选中补点",
+            "星塔_神经网络_潜能_选中继续确认"
+        ]
+    },
+    "星塔_神经网络_潜能_选中补点": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_确认选中"
+        ]
+    },
+    "星塔_神经网络_潜能_确认选中": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "next": [
+            "星塔_神经网络_潜能_领取"
+        ]
+    },
+    "星塔_神经网络_潜能_选中继续确认": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_确认选中"
+        ]
+    },
+    "星塔_神经网络_潜能_拿走": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 15000,
+        "next": [
+            "星塔_神经网络_潜能_确认拿走",
+            "星塔_神经网络_潜能_拿走首帧"
+        ]
+    },
+    "星塔_神经网络_潜能_拿走首帧": {
+        "description": "首点后立即采一帧作为离页证据，随后给转场留出短等待。",
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 600,
+        "rate_limit": 100,
+        "timeout": 15000,
+        "next": [
+            "星塔_神经网络_潜能_确认拿走",
+            "星塔_神经网络_潜能_拿走补点等待",
+            "星塔_神经网络_潜能_拿走继续确认"
+        ]
+    },
+    "星塔_神经网络_潜能_拿走补点等待": {
+        "description": "旧卡和按钮仍在时等待三秒，再用新截图优先验收，仍是旧页才补点。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 3000,
+        "rate_limit": 100,
+        "next": [
+            "星塔_神经网络_潜能_确认拿走",
+            "星塔_神经网络_潜能_拿走补点",
+            "星塔_神经网络_潜能_拿走继续确认"
+        ]
+    },
+    "星塔_神经网络_潜能_拿走补点": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 15000,
+        "next": [
+            "星塔_神经网络_潜能_确认拿走"
+        ]
+    },
+    "星塔_神经网络_潜能_拿走继续确认": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 15000,
+        "next": [
+            "星塔_神经网络_潜能_确认拿走"
+        ]
+    },
+    "星塔_神经网络_潜能_确认拿走": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
     "星塔_神经网络_潜能_定位等级上升图标": {
         "recognition": {
             "type": "TemplateMatch",
@@ -118,6 +306,7 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
@@ -131,6 +320,118 @@
                 1010,
                 365
             ]
+        },
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_确认刷新",
+            "星塔_神经网络_潜能_刷新补点等待",
+            "星塔_神经网络_潜能_刷新继续确认"
+        ]
+    },
+    "星塔_神经网络_潜能_确认刷新": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_潜能_刷新补点等待": {
+        "description": "付费刷新未扣款时等待三秒，用新截图复核钱包和刷新按钮。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 3000,
+        "rate_limit": 100,
+        "next": [
+            "星塔_神经网络_潜能_确认刷新",
+            "星塔_神经网络_潜能_刷新补点",
+            "星塔_神经网络_潜能_刷新继续确认"
+        ]
+    },
+    "星塔_神经网络_潜能_刷新补点": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_确认刷新"
+        ]
+    },
+    "星塔_神经网络_潜能_刷新继续确认": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_确认刷新"
+        ]
+    },
+    "星塔_神经网络_潜能刷新分支": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_potential"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "next": [
+            "星塔_神经网络_潜能刷新"
+        ],
+        "attach": {
+            "refresh_requested": true
         }
+    },
+    "星塔_神经网络_潜能_领取": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 15000,
+        "next": [
+            "星塔_神经网络_潜能_拿走"
+        ]
+    },
+    "星塔_神经网络_潜能决策": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_potential"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "next": [
+            "星塔_神经网络_潜能刷新分支",
+            "星塔_节点_选择潜能_拿走_agent"
+        ]
     }
 }

@@ -1,5 +1,3 @@
-import re
-
 import numpy as np
 from maa.agent.agent_server import AgentServer
 from maa.custom_recognition import CustomRecognition
@@ -7,29 +5,11 @@ from maa.context import Context
 from maa.define import OCRResult, BoxAndScoreResult
 
 from .models import EventInfo, Choice
-from .custom_rules import CUSTOM_RULE_REGISTRY
+from .custom_rules import CUSTOM_RULE_REGISTRY, matching_choices
 from utils import logger as logger_module
 from utils.dev_config import DEV_IMAGES_SAVE_ENABLED
 
 logger = logger_module.get_logger(__name__)
-
-
-def _match_regex(actual: str, pattern: str | list | tuple | None) -> bool:
-    if pattern is None or actual is None:
-        return False
-
-    if isinstance(pattern, (list, tuple)):
-        return any(_match_regex(actual, item) for item in pattern)
-
-    expr = str(pattern).strip()
-    text = str(actual).strip()
-    if not expr or not text:
-        return False
-
-    try:
-        return re.search(expr, text, flags=re.IGNORECASE) is not None
-    except re.error:
-        return re.search(re.escape(expr), text, flags=re.IGNORECASE) is not None
 
 
 @AgentServer.custom_recognition("event_recognition")
@@ -58,41 +38,16 @@ class EventRecognition(CustomRecognition):
             return CustomRecognition.AnalyzeResult(box=None, detail={})
         event_info = EventInfo(question=question_text, choices=choices)
 
-        # 根据规则遍历选项列表，找到匹配的选项，匹配方法只使用正则表达式
-        # 每一条规则包含 "question"、"choices"、"consequences"、"custom" 四个字段，分别对应问题、选项、选项后果、自定义规则
-        # 还有一个 "description" 字段，用于描述该规则的作用
-        # 这些字段均为列表，每个元素为一个字符串
-        # 如字段不为空，则必须匹配到列表中的任意一个元素才算成功（为空时直接算作匹配成功）
-        # 如四个字段都不为空，则必须三个字段都匹配到元素且自定义规则返回True才能算成功
+        # 规则按配置顺序尝试；question、choices、consequences 的筛选语义见 matching_choices。
+        # custom 是自定义回调的注册名；description 仅用于记录命中规则的日志。
         result_choice = None
-        def _match_field(text: str, patterns: list[str] | str | None) -> bool:
-            """字段为空或未配置时不作限制（视为匹配成功）；非空时需命中列表中任意一项。"""
-            return not patterns or _match_regex(text, patterns)
-
         for rule in rules:
-            rule_q = rule.get("question")
-            rule_c = rule.get("choices")
-            rule_cq = rule.get("consequences")
-            rule_custom = rule.get("custom")
-            rule_d = rule.get("description", "")
-            matched_choices = []
-
-            # 1. 匹配问题：配置了问题则必须匹配通过
-            if not _match_field(question_text, rule_q):
-                continue
-
-            # 避免空规则导致的无差别命中（不允许选项或者后果均未配置的空规则，特别是仅配置了问题的规则）
-            if not rule_c and not rule_cq and not rule_custom:
-                continue
-
-            # 2. 匹配选项与后果：非空字段必须全部满足（AND 关系）
-            for choice in event_info.choices:
-                if _match_field(choice.text, rule_c) and _match_field(choice.consequence, rule_cq):
-                    matched_choices.append(choice)
+            matched_choices = matching_choices(rule, event_info)
             if not matched_choices:
                 continue
 
-            # 3. 匹配成功时，进行自定义规则判断，自定义规则拥有最高选择权
+            # 配置了 custom 时由回调从候选项中决定选择；未注册或返回 None 时跳过本条规则。
+            rule_custom = rule.get("custom")
             if rule_custom:
                 custom_function = CUSTOM_RULE_REGISTRY.get(rule_custom)
                 if not custom_function:
@@ -126,7 +81,7 @@ class EventRecognition(CustomRecognition):
             logger.info(
                 "$agent.custom.reco.climb_tower_event.main.analyze.dialogue_selected",
                 {
-                    "rule_d": rule_d,
+                    "rule_d": rule.get("description", ""),
                 },
             )
             logger.info(

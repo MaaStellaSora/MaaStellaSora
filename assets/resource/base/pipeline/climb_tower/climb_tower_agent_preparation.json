@@ -18,6 +18,8 @@
         }
     },
     "星塔_出发_agent": {
+        "description": "根据反馈，windows端在开始任务后第一次点击可能会因为窗口焦点问题而失效，这里给任务设置为最多能重复点击10次出发按钮。",
+        "max_hit": 10,
         "recognition": {
             "type": "And",
             "param": {
@@ -32,39 +34,7 @@
         "post_delay": 1500,
         "next": [
             "星塔_出发_主界面",
-            "星塔_出发_补点等待_agent"
-        ]
-    },
-    "星塔_出发_补点等待_agent": {
-        "description": "首点后仍在首页时等待转场，重新截图先确认成功页，再检查是否仍需补点。",
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": [
-                    "通用_主页_出发"
-                ]
-            }
-        },
-        "post_delay": 3000,
-        "next": [
-            "星塔_出发_主界面",
-            "星塔_出发_补点_agent"
-        ]
-    },
-    "星塔_出发_补点_agent": {
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": [
-                    "通用_主页_出发"
-                ]
-            }
-        },
-        "action": {
-            "type": "Click"
-        },
-        "next": [
-            "星塔_出发_主界面"
+            "星塔_出发_agent"
         ]
     },
     "星塔_跳过进入星塔流程_agent": {

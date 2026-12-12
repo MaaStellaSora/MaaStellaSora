@@ -38,19 +38,15 @@ class EventRecognition(CustomRecognition):
             return CustomRecognition.AnalyzeResult(box=None, detail={})
         event_info = EventInfo(question=question_text, choices=choices)
 
-        # 根据规则遍历选项列表，找到匹配的选项，匹配方法只使用正则表达式
-        # 每一条规则包含 "question"、"choices"、"consequences"、"custom" 四个字段，分别对应问题、选项、选项后果、自定义规则
-        # 还有一个 "description" 字段，用于描述该规则的作用
-        # 这些字段均为列表，每个元素为一个字符串
-        # 如字段不为空，则必须匹配到列表中的任意一个元素才算成功（为空时直接算作匹配成功）
-        # 如四个字段都不为空，则必须三个字段都匹配到元素且自定义规则返回True才能算成功
+        # 规则按配置顺序尝试；question、choices、consequences 的筛选语义见 matching_choices。
+        # custom 是自定义回调的注册名；description 仅用于记录命中规则的日志。
         result_choice = None
         for rule in rules:
             matched_choices = matching_choices(rule, event_info)
             if not matched_choices:
                 continue
 
-            # 自定义规则拥有最高选择权。
+            # 配置了 custom 时由回调从候选项中决定选择；未注册或返回 None 时跳过本条规则。
             rule_custom = rule.get("custom")
             if rule_custom:
                 custom_function = CUSTOM_RULE_REGISTRY.get(rule_custom)

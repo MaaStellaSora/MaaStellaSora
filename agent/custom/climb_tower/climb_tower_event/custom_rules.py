@@ -10,6 +10,7 @@ CustomFunction = Callable[[Context, dict, EventInfo, list[Choice]], Choice | Non
 CUSTOM_RULE_REGISTRY: dict[str, CustomFunction] = {}
 
 def _match_regex(actual: str, pattern: str | list | tuple | None) -> bool:
+    """Match case-insensitively; interpret invalid regular expressions literally."""
     if pattern is None or actual is None:
         return False
 
@@ -28,6 +29,18 @@ def _match_regex(actual: str, pattern: str | list | tuple | None) -> bool:
 
 
 def matching_choices(rule: dict, event_info: EventInfo) -> list[Choice]:
+    """Filter choices according to a rule's text criteria.
+
+    ``question``, ``choices``, and ``consequences`` are optional pattern fields.
+    Patterns within one field are alternatives; configured fields must all
+    match, while missing or empty fields add no restriction. Invalid regular
+    expressions are matched literally by ``_match_regex``.
+
+    A rule without choice, consequence, or custom logic is ignored so a
+    question-only rule cannot select every choice. If a custom callback is
+    configured without choice or consequence patterns, pass it every choice
+    that passes the question filter.
+    """
     question = rule.get("question")
     choices, consequences = rule.get("choices"), rule.get("consequences")
     if question and not _match_regex(event_info.question, question):

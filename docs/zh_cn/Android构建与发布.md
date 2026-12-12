@@ -4,7 +4,7 @@
 
 ## 目标与边界
 
-- 尽量把 Android 专属逻辑限制在 `.github/workflows/android.yml`，不修改桌面端资源定义和发行布局。
+- Android workflow 负责构建编排；PI 暂存、profile 生成和 APK 校验等专属逻辑放在 `tools/ci/android/`，不修改桌面端资源定义和发行布局。
 - 独立构建可用于 PR、手动调试和 `install.yml` 的复用调用。
 - 所有构建使用调用方解析出的同一个版本号；Android APK 与桌面包在正式发布时使用同一 Release tag。
 - 非正式构建使用 MaaFwApp 默认的 debug 签名；只有发布工作流明确判定为 release 时才使用 release 签名。
@@ -15,6 +15,9 @@
 | 路径 | 职责 |
 | --- | --- |
 | `.github/workflows/android.yml` | 可复用的 Android 构建入口：准备 Agent 与 PI、生成 MaaFwApp profile、构建和检查 APK、上传 Actions artifact |
+| `tools/ci/android/prepare_pi.py` | 将项目资源和 Agent 复制到 Android PI 暂存目录，并更新和校验暂存副本的 `interface.json` |
+| `tools/ci/android/profile.yaml`、`generate_profile.py` | profile 模板及生成入口；按 debug / release 选择应用 ID 和显示名，写入仓库根目录供 MaaFwApp 使用 |
+| `tools/ci/android/verify_apk.py` | 校验 APK 元数据、原生库及内嵌 PI 的必要文件 |
 | `.github/workflows/install.yml` | 解析版本和发布类型；调用 Android workflow；正式发布时下载 Android artifact 并附加到 GitHub Release |
 | `vendor/MaaFwApp` | 固定版本的 MaaFwApp 子模块；提供 Android 外壳、构建脚本及 `versionCode` 生成逻辑 |
 | `assets/interface.json` | 桌面与 Android 共用的 PI 源入口；包含 GitHub 仓库、资源及导入声明 |
@@ -59,7 +62,7 @@ debug 与 release 使用不同的 Android applicationId 和桌面显示名：
 
 向 `install.yml` 增加新的调用参数时，须同时核对 `android.yml` 的 `workflow_call.inputs` / `workflow_call.secrets`。发布资产文件名同时被 artifact 上传、release 前检查和 Release 文件 glob 使用，改名时必须一并调整。
 
-`android.yml` 有独立的 PR 触发器，监听工作流本身、`.gitmodules`、`vendor/MaaFwApp`、`assets/logo.png`、`assets/welcome_android.md` 和通用 `assets/welcome.md`；这些相关改动会直接构建 Android debug APK。共享资源（例如 `assets/interface/**`、`assets/resource/**`、`agent/**`）由 `install.yml` 的 `pull_request.paths` 触发集成构建，并调用 Android reusable workflow；该触发器也覆盖 MaaFwApp 子模块及 `.gitmodules` 变更。若同一个 PR 同时修改 Android 专属文件和共享资源，两个 workflow 都会启动，Android 构建可能重复；这是专属快速反馈与共享资源全平台验证之间的取舍。修改任一 workflow 的 PR 路径过滤器时，应确认对应文件仍至少由一个构建入口覆盖。
+`android.yml` 有独立的 PR 触发器，监听工作流本身、`tools/ci/android/**`、`.gitmodules`、`vendor/MaaFwApp`、`assets/logo.png`、`assets/welcome_android.md` 和通用 `assets/welcome.md`；这些相关改动会直接构建 Android debug APK。共享资源（例如 `assets/interface/**`、`assets/resource/**`、`agent/**`）由 `install.yml` 的 `pull_request.paths` 触发集成构建，并调用 Android reusable workflow；该触发器也覆盖 MaaFwApp 子模块及 `.gitmodules` 变更。若同一个 PR 同时修改 Android 专属文件和共享资源，两个 workflow 都会启动，Android 构建可能重复；这是专属快速反馈与共享资源全平台验证之间的取舍。修改任一 workflow 的 PR 路径过滤器时，应确认对应文件仍至少由一个构建入口覆盖。
 
 ## Android 打包过程
 
@@ -67,12 +70,12 @@ debug 与 release 使用不同的 Android applicationId 和桌面显示名：
 
 1. 检出本仓库和 MaaFwApp，安装 Python 3.12、JDK 17 与 Android SDK。
 2. 使用 MaaFwApp 的 `build_agent_bundle.py` 为 `arm64-v8a` 构建 Python Agent bundle；依赖来自 `agent/requirements.txt` 和 Chaquopy Android wheel 索引。
-3. 建立独立暂存 PI `android-build/pi/`，复制 `assets/` 与 `agent/`，确保这里的根级存在 `interface.json`。只在暂存副本中更新版本与 Android welcome 字段。
+3. 建立独立暂存 PI `android-build/pi/`，由 `tools/ci/android/prepare_pi.py` 复制 `assets/` 与 `agent/`，确保这里的根级存在 `interface.json`。只在暂存副本中更新版本与 Android welcome 字段。
 4. 调用 `tools/ci/configure.py`，在暂存 PI 中准备 OCR 模型：保留并校验已存在的完整模型；缺失时从 `assets/MaaCommonAssets/OCR/ppocr_v6/small` 导入默认模型。韩服模型通过 `--kr-ocr-dir` 生成到暂存 PI 的 `resource/kr/model/ocr`。
 5. 构建前检查 `interface.json` 的 `import`、`resource.path` 和 `controller.attach_resource_path` 都能从 PI 根解析。
-6. 生成 MaaFwApp `profile.yaml`：PI 根作为 `assets`，显式列出 include；`app.icon` 指向项目 logo，Agent 运行时指向刚生成的 bundle。
+6. 由 `tools/ci/android/generate_profile.py` 根据 `tools/ci/android/profile.yaml` 模板生成 MaaFwApp `profile.yaml`：PI 根作为 `assets`，显式列出 include；`app.icon` 指向项目 logo，Agent 运行时指向刚生成的 bundle。模板中的应用 ID 和显示名按 debug / release 模式填充。
 7. 下载并部署 ARM64 MaaFramework runtime，写入 MaaFwApp 所需 `local.properties`，构建所选 APK variant。
-8. 检查 APK 包名、版本、签名、原生库和 `assets/pi.zip` 内容（包括 OCR 检测模型、识别模型与字符表，以及韩服模型的许可证）；验证通过后按统一名称上传 artifact。
+8. 使用 `tools/ci/android/verify_apk.py` 检查 APK 包名、版本、原生库和 `assets/pi.zip` 内容（包括 OCR 检测模型、识别模型与字符表，以及韩服模型的许可证）；签名由前置 `apksigner` 命令验证。检查通过后按统一名称上传 artifact。
 
 **暂存目录是有意设计，不要直接改写源资源。** MaaFwApp profile 的 `assets` 必须指向包含根级 `interface.json` 的目录；PI 的导入和资源路径相对于该目录解析。`include` 一旦显式提供，就取代 MaaFwApp 的默认 include 列表，所以新增 PI 文件时要确认它已被纳入。修改资源或 Agent 入口时，应同步核对 PI 源定义、暂存检查、profile include 和最终 APK 检查。
 
@@ -140,7 +143,7 @@ Base64 secret 应由正式发布使用的 keystore 编码得到。密钥不得�
 - 改签名：确保 debug/release 分支仍明确分离；不得在缺少 release 密钥时成功产出未签名正式包。
 - 改上传或下载 artifact：确认 Android 是 `install.yml` release job 的依赖，并验证 release job 能以预期目录结构找到 APK。
 - 保持 GitHub Actions 引用固定到完整 commit SHA，并保留注释中的上游版本标签。
-- 文档或 workflow 修改后至少检查 YAML 解析、Reusable workflow inputs/secrets 对齐、内嵌脚本语法和 `git diff --check`；真正发版仍需在 GitHub Actions 运行验证。
+- 文档或 workflow 修改后至少检查 YAML 解析、Reusable workflow inputs/secrets 对齐、被调用脚本语法和 `git diff --check`；真正发版仍需在 GitHub Actions 运行验证。
 
 ## 设计参考
 

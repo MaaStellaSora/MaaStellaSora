@@ -1,0 +1,28 @@
+assets: $PROJECT_ROOT/android-build/pi
+include:
+  - interface.json
+  - interface/**
+  - i18n/**
+  - resource/**
+  - agent/**
+  - welcome_android.md
+  - welcome.md
+  - CONTACT
+  - LICENSE
+app:
+  id: $APP_ID
+  label: $APP_LABEL
+  icon: $PROJECT_ROOT/assets/logo.png
+agent:
+  sourceDir: $PROJECT_ROOT/agent-dist
+  abi: [arm64-v8a]
+  runtimes:
+    - location: bundle
+      executable: bin/python3
+      name: py-agent
+      args: [-u, agent/main.py]
+      env:
+        PYTHONHOME: "{bundle}/prefix"
+        PYTHONPATH: "{bundle}/site-packages/pure.zip:{bundle}/site-packages"
+        LD_LIBRARY_PATH: "{bundle}/prefix/lib:{nativeLibs}"
+        MAAFW_BINARY_PATH: "{nativeLibs}"

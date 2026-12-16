@@ -7,7 +7,8 @@
                 {"name": "自动爬塔", "enabled": true},
                 {"name": "爬塔（神经网络）", "enabled": true},
                 {"name": "自动爬塔（维塔）", "enabled": true},
-                {"name": "活动挑战关卡自动战斗", "enabled": true}
+                {"name": "活动挑战关卡自动战斗", "enabled": true},
+                {"name": "活动自动推图", "enabled": true}
             ]
         }
     ]

@@ -1,0 +1,38 @@
+{
+    "干劲回复_入口": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "やる気補充"
+                ]
+            }
+        }
+    },
+    "__干劲回复_识别饮料使用按钮": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "使う"
+                ]
+            }
+        }
+    },
+    "干劲回复_确认使用界面": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "アイテムを使う"
+                ]
+            }
+        }
+    },
+    "干劲回复_点击确认使用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "使う"
+                ]
+            }
+        }
+    }
+}

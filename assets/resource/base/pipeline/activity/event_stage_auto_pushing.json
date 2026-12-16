@@ -1,0 +1,266 @@
+{
+    "活动自动推图_入口": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "活动自动推图_战斗关卡界面",
+            "[JumpBack]活动_从主页进入战斗关卡"
+        ]
+    },
+    "活动自动推图_战斗关卡界面": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "活动_战斗关卡界面"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "活动自动推图_选择关卡",
+            "活动自动推图_结束"
+        ]
+    },
+    "__活动自动推图_识别关卡编号": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "\\d+-\\d+"
+                ],
+                "roi": [
+                    0,
+                    90,
+                    1280,
+                    540
+                ],
+                "threshold": 0.6
+            }
+        }
+    },
+    "活动自动推图_选择关卡": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "event_stage_auto_pushing_stage_selection"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                835,
+                0,
+                445,
+                720
+            ]
+        },
+        "next": [
+            "活动自动推图_定位出发"
+        ],
+        "attach": {
+            "minimum_stage": null
+        }
+    },
+    "活动自动推图_定位出发": {
+        "description": "识别出发按钮位置，供通关判断和未通关点击复用。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__活动自动推图_识别出发"
+                ],
+                "box_index": 0
+            }
+        },
+        "next": [
+            "活动自动推图_已通关",
+            "活动自动推图_未通关"
+        ]
+    },
+    "__活动自动推图_识别出发": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "出发"
+                ],
+                "roi": [
+                    835,
+                    580,
+                    445,
+                    140
+                ],
+                "threshold": 0.6
+            }
+        }
+    },
+    "__活动自动推图_识别快速战斗": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "快速战斗"
+                ],
+                "roi": "__活动自动推图_识别出发",
+                "roi_offset": [
+                    -300,
+                    -10,
+                    220,
+                    20
+                ],
+                "threshold": 0.6
+            }
+        }
+    },
+    "__活动自动推图_识别干劲图标": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "event/vigor.png"
+                ],
+                "roi": [
+                    835,
+                    580,
+                    445,
+                    140
+                ]
+            }
+        }
+    },
+    "__活动自动推图_识别干劲消耗为0": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__活动自动推图_识别干劲图标",
+                    {
+                        "recognition": {
+                            "type": "OCR",
+                            "param": {
+                                "expected": [
+                                    "^0$"
+                                ],
+                                "replace": [
+                                    [
+                                        "^[oOQD]$",
+                                        "0"
+                                    ],
+                                    [
+                                        "\\D+",
+                                        ""
+                                    ]
+                                ],
+                                "roi": "__活动自动推图_识别干劲图标",
+                                "roi_offset": [
+                                    20,
+                                    1,
+                                    7,
+                                    -2
+                                ],
+                                "threshold": 0.6,
+                                "only_rec": true
+                            }
+                        }
+                    }
+                ],
+                "box_index": 1
+            }
+        }
+    },
+    "活动自动推图_已通关": {
+        "description": "出发左方有快速战斗文字或出现干劲消耗为0均表示关卡已通关。",
+        "recognition": {
+            "type": "Or",
+            "param": {
+                "any_of": [
+                    "__活动自动推图_识别快速战斗",
+                    "__活动自动推图_识别干劲消耗为0"
+                ]
+            }
+        },
+        "next": [
+            "活动自动推图_战斗关卡界面"
+        ]
+    },
+    "活动自动推图_未通关": {
+        "description": "直接点击已定位的出发按钮；next字段中，干劲回复_入口节点跟活动自动推图_干劲耗尽节点互斥，在选项中启用一个就会禁用另一个",
+        "anchor": "战斗出发节点",
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": "活动自动推图_定位出发"
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                835,
+                0,
+                445,
+                720
+            ]
+        },
+        "next": [
+            "[JumpBack]选择纪录_进入主界面",
+            "活动自动推图_战斗结算",
+            "活动自动推图_干劲耗尽",
+            "干劲回复_入口"
+        ]
+    },
+    "活动自动推图_战斗结算": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用战斗_战斗结束"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    540,
+                    600,
+                    200,
+                    100
+                ]
+            }
+        },
+        "post_delay": 500,
+        "next": [
+            "活动自动推图_战斗关卡界面",
+            "[JumpBack]通用_点击空白处继续",
+            "[JumpBack]通用_关闭升级界面",
+            "活动自动推图_战斗结算"
+        ]
+    },
+    "活动自动推图_结束": {
+        "focus": {
+            "Node.Action.Succeeded": "$pipeline.活动自动推图_结束.focus.Node.Action.Succeeded"
+        }
+    },
+    "活动自动推图_干劲耗尽": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "干劲回复_入口"
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "$pipeline.活动自动推图_干劲耗尽.focus.Node.Action.Succeeded"
+        }
+    }
+}

@@ -140,6 +140,7 @@
         "interface/tasks/invite_select_cn.json",
         "interface/tasks/activity.json",
         "interface/tasks/activity_challenge.json",
+        "interface/tasks/event_stage_auto_pushing.json",
         "interface/tasks/fight.json",
         "interface/tasks/quest.json",
         "interface/tasks/friend.json",

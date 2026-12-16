@@ -22,6 +22,7 @@ PIPELINE_PATHS = {
     "combat/cataclysm_survivor.json": "cataclysm_survivor.json",
     "activity/activity.json": "activity.json",
     "activity/activity_challenge.json": "activity_challenge.json",
+    "activity/event_stage_auto_pushing.json": "event_stage_auto_pushing.json",
     "invite/invite.json": "invite.json",
 }
 

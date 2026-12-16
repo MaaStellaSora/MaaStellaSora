@@ -6,6 +6,7 @@ from fractions import Fraction
 from types import MappingProxyType
 
 from .critic.environment import sim
+from .event_rules import awards_potential
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,19 @@ class RouteState:
     def event_reward_page(self):
         return (self.state.phase == "PAGE" and (self.source_observation or {}).get("basis")
                 == "recognized_event_option_and_reward_page")
+
+    def reward_source(self, data):
+        """Classify a preloaded offer without advancing the route or consuming the choice."""
+        if data.core_potential:
+            return "core"
+        if data.params.potential_source != "default":
+            return data.params.potential_source
+        if self.event_reward_page:
+            return "event"
+        if self.pending_event and awards_potential(*self.pending_event, coins_before=self.state.coins,
+                                                  coins_after=data.current_coin, level_upped=data.level_upped):
+            return "event"
+        return "level_up" if data.level_upped else "unknown"
 
     def event_location(self):
         confirmed = self.ready

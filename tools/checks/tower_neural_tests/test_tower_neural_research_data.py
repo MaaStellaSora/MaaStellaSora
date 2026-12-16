@@ -164,7 +164,7 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         potential = SimpleNamespace(index=0, name="共有名称", rarity="rare", old_level=0, new_level=1,
                                     trekker=SimpleNamespace(index=0))
         page = SimpleNamespace(params=SimpleNamespace(potential_source="default"), potentials=[potential],
-                               core_potential=False, level_upped=False, refresh_count=0,
+                               core_potential=False, level_upped=False, refresh_count=0, reward_source="unknown",
                                current_coin=200, refresh_cost=10)
         for shared_index in (False, True):
             with self.subTest(shared_index=shared_index):

@@ -62,6 +62,7 @@ def read_potential_offer(runtime, context, image):
 
         if read_until(context, with_frame_context(screen, preload), initial_image=image) is None:
             raise PotentialObservationIncomplete("当前潜能页的卡片布局、钱包或刷新费用仍未完整识别")
+        data.reward_source = tracker.route.reward_source(data)
     data.params = replace(data.params, max_refresh_count=100000, reserved_coin=0)
     handler = ObservedPotentialHandler(ModelPotentialHandler(screen, data, runtime), runtime.collector)
     handler.read_potentials_info()

@@ -111,7 +111,7 @@ class DeferredFinishTests(unittest.TestCase):
                     source = "enhance" if kind == "ENHANCE" else "drink"
                     with collector.reads.capture("potential_callback", operation_id=links["operation_id"]):
                         page = collector.prepare_offer(SimpleNamespace(params=SimpleNamespace(potential_source=source),
-                            core_potential=False, level_upped=False))
+                            core_potential=False, level_upped=False, reward_source=source))
                     candidate_page = offer(source=source, **page, origin_operation_id=links["operation_id"])
                     candidates = [dict(candidate, rarity=candidate["canonical_rarity"])
                                   for candidate in candidate_page["candidates"]]

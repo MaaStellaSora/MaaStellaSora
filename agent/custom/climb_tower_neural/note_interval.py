@@ -272,10 +272,8 @@ class NoteIntervalChange:
     total: int | None
 
 
-def compare_interval(pending, after, *, has_after, unchanged_by_rule):
+def compare_interval(pending, after, scope, *, has_after, unchanged_by_rule):
     before = pending.before
-    scope = tuple(pending.required_scope or (melody for melody in before["scope_melodies"]
-                  if not has_after or melody in after["scope_melodies"]))
     delta = inventory_difference(before["counts"], after["counts"])
     before_missing = tuple(melody for melody in scope if before["counts"][melody] is None)
     after_missing = tuple(melody for melody in scope if after["counts"][melody] is None)

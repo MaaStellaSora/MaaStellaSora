@@ -4,7 +4,6 @@ from dataclasses import dataclass, replace
 import uuid
 
 from .critic.rules import MAX_POTENTIAL_LEVEL, shared_enhancement_bonus
-from .event_rules import has_potential_reward
 from .language import catalog_name_field
 from .name_matching import NameMatch, clean_name, identity_key
 from .observation import require_potential_identity
@@ -178,28 +177,21 @@ class SamplingRewards:
         if chain["page"] is None:
             chain["source_fields"] = dict(source=source, source_attribution="Maa_attach_and_banner")
             event = self.event_context()
-            pending = event and event.get("potential_reward_pending")
-            if self._event_records:
-                # Only the first recorded reward can consume this event link.
-                self._event_records["potential_reward_pending"] = False
-            if source == "unknown" and pending:
+            if source == "event" and event.get("clicked") and event.get("selection"):
                 selection = event["selection"]
                 chain["source_fields"].update(source="event", source_inferred=True,
                     source_attribution="confirmed_event_choice_and_following_reward_page",
                     event_id=event["event_id"], source_event_id=event["event_id"],
                     source_evidence=dict(event_choice_record_id=selection["record_id"],
-                        event_click_record_id=event["click_record_id"],
+                        event_click_record_id=event.get("click_record_id"),
                         selected_box=selection["selected_box"], selected_text=selection["selected_text"],
                         displayed_consequence=selection["displayed_consequence"],
                         selection_basis="selected_box_in_observed_event_menu",
-                        reward_page_basis="default_without_core_or_level_up_banner"))
+                        reward_page_basis="recognized_event_option_and_reward_page"))
             self._new_offer_page(chain)
         return dict(offer_id=chain["page"]["offer_id"], reward_chain_id=chain["reward_chain_id"])
 
     def close_event_reward(self):
-        if self._event_records:
-            self._event_records["potential_reward_pending"] = False
-            self._event_records["reward_boundary_seen"] = True
         if self._chain and self._chain.get("source_fields", {}).get("source") == "event":
             self._chain["closed"] = True
 
@@ -278,8 +270,6 @@ class SamplingRewards:
             source_type=chain["source"], **chain["source_fields"])
 
     def begin_selection_confirmation(self):
-        if self._event_records:
-            self._event_records["potential_reward_pending"] = False
         return self.selection_snapshot()
 
     def complete_selection(self, written_id):
@@ -304,8 +294,7 @@ class SamplingRewards:
 
     def observe_event_menu(self, observation):
         records = self._event_records or {}
-        if (observation["repeated"] and records.get("event_id") == observation["event_id"]
-                and not records.get("reward_boundary_seen")):
+        if observation["repeated"] and records.get("event_id") == observation["event_id"]:
             return False
         if self._chain:
             self._chain["closed"] = True
@@ -329,7 +318,3 @@ class SamplingRewards:
         records = self._records_for(event["event_id"])
         records["click_record_id"] = emit("event_choice_click_observed", event_id=event["event_id"],
             event_choice_record_id=records.get("choice_record_id"), evidence=evidence, server_confirmed=False)
-        selection = event.get("selection")
-        mapping = event["choice"]["event_mapping"]
-        records["potential_reward_pending"] = bool(selection and not records.get("reward_boundary_seen")
-            and has_potential_reward(mapping["event"], mapping["option"]))

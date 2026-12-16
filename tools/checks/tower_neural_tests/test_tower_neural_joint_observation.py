@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural.note_catalog import note_ids
 from custom.climb_tower_neural.note_ledger import NoteLedger
 from custom.climb_tower_neural.note_interval import NoteEventChoice
+from custom.climb_tower_neural.note_setup_reader import _classify_requirements
 from custom.climb_tower_neural.note_bag import BagInventoryRead
 from custom.climb_tower_neural import note_page_reader
 from custom.climb_tower_neural.note_decision import NoteDecisionInventory
@@ -49,13 +50,46 @@ class JointObservationTests(unittest.TestCase):
         notes.runtime.note_decisions = NoteDecisionInventory(notes, notes.runtime.logger)
         return notes, collector
 
+    def test_only_empty_icons_outside_a_complete_concerto_are_skipped(self):
+        rows = [dict(melody="melody_of_" + name, current=0, required=15)
+                for name in ("ignis", "skill", "burst")]
+        extra = dict(melody="melody_of_terra", current=None, required=None)
+        for group, needs, value in ((None, rows, None), (40402, rows[:2], None), (40402, rows, 0)):
+            icon = dict(extra, current=value)
+            _classify_requirements([*needs, icon], group, level=0)
+            self.assertNotIn("kind", icon)
+        _classify_requirements([*rows, extra], 40402, level=0)
+        self.assertEqual(extra["kind"], "skipped")
+
+    def test_menu_recovers_battle_before_next_source_and_rechecks_spent_extras(self):
+        aqua = "melody_of_aqua"
+        for spend in (False, True):
+            ledger = NoteLedger()
+            ledger.begin_run(dict(counts={aqua: 7}, complete=True), "光土")
+            ledger.begin_event("e", NoteEventChoice(spends_notes=spend))
+            if spend:
+                ledger.prepare_spend_baseline()
+            ledger.confirm_event_choice()
+            ledger.begin_battle("b", floor=3, natural=True)
+            request = ledger.prepare_menu_boundary("shop").outcome
+            self.assertEqual(aqua in request.scope, spend)
+            counts = dict.fromkeys(request.scope, 0)
+            counts["melody_of_burst"] = 3
+            if spend:
+                counts[aqua] = 6
+            ledger.observe(dict(counts=counts, scope_melodies=request.scope), page="bag_skill")
+            closed, _ = ledger.begin_battle("next", floor=4, natural=True)
+            self.assertTrue(closed.change.complete)
+            self.assertEqual(closed.change.delta[aqua], -1 if spend else 0)
+            self.assertEqual(closed.carried, {} if spend else {aqua: 7})
+            self.assertEqual((ledger.closed_battle_count, ledger.pending_battle_count()), (1, 1))
+
     def check_opening_supply(self):
         notes, collector = self.make_note_runtime()
         ledger = notes.ledger
         aqua = "melody_of_aqua"
         ledger.begin_run(dict(counts={aqua: 7}, complete=True), "光土")
         ledger.begin_battle("battle_1", floor=1, opening_included=True)
-        ledger.require_scope(ledger.inventory.visible_melodies)
         counts = dict.fromkeys(ledger.inventory.visible_melodies, 0)
         counts["melody_of_pummel"] = 3
         ledger.stage_inventory(dict(complete=True, counts=counts))

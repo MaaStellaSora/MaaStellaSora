@@ -170,7 +170,8 @@ def closed_interval_record(closed):
         row.update(before_sources=deepcopy(before["sources"]),
                    before_carried_sources=deepcopy(before["carried_sources"]))
     if closed.carried:
-        row["after_carried_from_supply"] = dict(closed.carried)
+        key = "after_carried_from_supply" if before["page"] == "initial_supply" else "after_carried_unchanged"
+        row[key] = dict(closed.carried)
     if not pending.purchases_confirmed:
         row.update(analysis_eligible=False, analysis_exclusion_reason="purchase_debit_unconfirmed")
     if closed.unchanged_by_rule and not closed.has_after:

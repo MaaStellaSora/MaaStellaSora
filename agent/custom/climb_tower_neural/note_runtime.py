@@ -47,12 +47,10 @@ class NoteRuntime:
         return result["page_restored"]
 
     def inventory_read_scope(self, scope=None):
+        # A menu may need extra stock for scoring without changing a pending interval.
         if scope is None:
             scope = self.ledger.spend_scope()
-        scope = tuple(dict.fromkeys((*scope, *self._unknown_melodies())))
-        if self.ledger.started:
-            self.ledger.require_scope(scope)
-        return scope
+        return tuple(dict.fromkeys((*scope, *self._unknown_melodies())))
 
     def _accept_inventory_read(self, read, *, defer_boundary=False, page=None, **fields):
         attempt = NoteReadAttempt("note_inventory_incomplete", bag_restored=read.restored)
@@ -237,7 +235,8 @@ class NoteRuntime:
             self._battle(floor, source_basis=source_basis)
         elif battle_count == accounted and self.ledger.locate_pending_battle(floor, source_basis):
             self.floor = floor
-        return battle_count == self.ledger.closed_battle_count + 1
+        pending = self.ledger.pending_battle_count()
+        return pending > 0 and battle_count == self.ledger.closed_battle_count + pending
 
     def begin_purchase(self, operation_id, before_count, *, note_id, quantity, slot):
         if not self.ledger.started:
@@ -292,12 +291,16 @@ class NoteRuntime:
         self._accept_inventory_read(read, event_result=request.purpose == "event_reward",
                                     floor=None, floor_complete=False, last_confirmed_floor=self.floor)
         battle = request.purpose == "battle_reward"
-        complete = (read.observation is not None and self.finish(NATURAL_REWARD_OBSERVATION, reward=True) is not None
-                    if battle else read.complete)
+        complete = read.complete
+        if read.observation is not None:
+            if battle:
+                complete = self.finish(NATURAL_REWARD_OBSERVATION, reward=True) is not None
+            elif request.close_interval:
+                closed = self.ledger.close_event_inventory(True)
+                self._publish(closed)
+                complete = closed is not None
         self.records.bag_read(request.phase, request.operation_id, complete, read.restored, request.page,
                               read.page if battle or read.observation else None)
-        if not battle:
-            self._publish(self.ledger.close_event_inventory(request.close_interval and read.complete))
 
     def event_inventory_boundary(self, page, *, close_interval):
         return self._boundary_read(self.ledger.event_inventory_boundary(page, close_interval=close_interval))
@@ -334,7 +337,7 @@ class NoteRuntime:
         return closed
 
     @property
-    def settlement_order(self):
+    def concertos(self):
         return self.setup.get("concertos") if self.setup else None
 
     def accept_settlement(self, inventory, actual):

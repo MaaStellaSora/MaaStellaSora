@@ -193,7 +193,7 @@ class ObservationTracker:
         holdings, retired = self.holdings.observe_offer(data.potentials, items)
         cards = self._offer_cards(data.potentials, items)
         phase, source, source_observation = self._observe_reward_boundary(
-            source_name, coins, data.level_upped, data.refresh_count)
+            getattr(data, "reward_source", None) or self.route.reward_source(data), coins, data.refresh_count)
         state = self.state
         purchase = drink if source_name in ("drink", "specified_drink") else None
         if purchase is not None:
@@ -238,25 +238,12 @@ class ObservationTracker:
             raise PotentialObservationIncomplete("普通潜能页出现多个角色的候选")
         return normalized
 
-    def _observe_reward_boundary(self, source_name, coins, level_upped, refresh_count):
+    def _observe_reward_boundary(self, source_name, coins, refresh_count):
         before = self._route
         page_already_open = before.state.phase in ("PAGE", "ENHANCE_PAGE")
         self.session.cache_event_decision(None)
         shop_page = source_name in ("drink", "specified_drink", "enhance")
-        event_page = before.state.phase == "EVENT" or before.pending_source is not None
-        use_pending_source = True
-        if level_upped and not shop_page:
-            event_page = False
-            use_pending_source = False
-        elif event_page and before.pending_event is not None:
-            eid, oid = before.pending_event
-            outcomes = [row for row in sim.EVENT_DATA[eid][2][oid][1] if row[0]]
-            # A guaranteed card reward is still an event reward when the
-            # preceding wallet OCR was wrong. Do not consume a natural draw.
-            event_page = (all(kind != "none" for _n, _d, _delta, kind, _scope in outcomes)
-                          or any(kind != "none" and before.state.coins + delta == coins
-                                 for _n, _d, delta, kind, _scope in outcomes))
-            use_pending_source = event_page
+        event_page = source_name == "event"
         if refresh_count == 0 and not shop_page and not event_page and not page_already_open:
             self.observe_route("DRAW", coins)
         else:
@@ -272,8 +259,8 @@ class ObservationTracker:
             source_observation = dict(status="confirmed", complete=True, basis="observed_shop_reward")
             phase = "PAGE"
         else:
-            source = (route.pending_source if use_pending_source else None) or route.state.source or sim.Source()
-            pending_observation = route.pending_source_observation if use_pending_source else None
+            source = (route.pending_source if event_page else None) or route.state.source or sim.Source()
+            pending_observation = route.pending_source_observation if event_page else None
             source_observation = pending_observation or route.source_observation
             if event_page and route.pending_event is not None:
                 source_observation = dict(status="confirmed", complete=True,

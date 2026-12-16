@@ -3,13 +3,6 @@ from .note_interval import event_sources
 from .note_inventory import complete_in_scope
 
 
-def event_scope(interval, visible_melodies):
-    if interval.required_scope is not None:
-        return interval.required_scope
-    return tuple(dict.fromkeys((*visible_melodies, *(source.note_effect.melody
-        for source in event_sources(interval) if source.note_effect and source.note_effect.melody))))
-
-
 def matches_event_result(source, scope, before, after):
     clicked = source.click_revision
     if (after is None or after["revision"] != clicked + 1 or not complete_in_scope(before, scope)):

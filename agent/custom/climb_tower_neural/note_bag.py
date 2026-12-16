@@ -6,7 +6,7 @@ from .interactor import Interactor
 from .bag_navigation import SKILLS_READY
 
 from .note_bag_reader import merge_bag_note_pages, read_bag_note_page
-from .note_cross_checks import collect_cross_checks
+from .note_setup_reader import read_bag_requirements, read_bag_skill_page
 from .note_ocr import OCR_RULES, normalize_image, read_inventory, retain_read_conflicts
 from .pages import BAG_RETURN_PAGES, classify
 
@@ -71,7 +71,7 @@ def _inventory_observation(pages, expected_melodies, requirements, bar_observati
     return observation
 
 
-def _read_inventory_navigation(context, expected_melodies, *, observe_skills=None, tower=None):
+def _read_inventory_navigation(context, expected_melodies, *, observe_skills=None, tower=None, concertos=()):
     """Observe inventory pages while Pipeline owns navigation and page traversal."""
     expected = tuple(dict.fromkeys(expected_melodies))
     required = set(expected)
@@ -91,7 +91,7 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
         nonlocal requirements, bar, observation
         image = normalize_image(frame) if frame.shape[:2] != (720, 1280) else frame
         setup = observe_skills(ctx, image) if observe_skills is not None else None
-        current = list(setup["requirement_readings"]) if setup is not None else collect_cross_checks(ctx, image, "bag")
+        current = list(setup["requirement_readings"]) if setup is not None else read_bag_requirements(ctx, image, concertos)
         conflicts = set((_inventory_observation([], expected, requirements, bar) or {}).get("conflicts", ()))
         current.extend(row for row in requirements if row.get("melody") in conflicts and row not in current)
         requirements = current
@@ -150,10 +150,10 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
     return BagInventoryRead(observation, restored)
 
 
-def read_full_inventory(context, expected_melodies, *, logger):
+def read_full_inventory(context, expected_melodies, *, logger, concertos=()):
     """Read from a tower page and report whether its bag navigation returned."""
     try:
-        return _read_inventory_navigation(context, expected_melodies)
+        return _read_inventory_navigation(context, expected_melodies, concertos=concertos)
     except Exception:
         logger.debug("Note inventory read failed", exc_info=True)
         return BagInventoryRead(None, False)
@@ -161,7 +161,6 @@ def read_full_inventory(context, expected_melodies, *, logger):
 
 def read_setup_inventory(context, expected_melodies, *, tower):
     """Read first-offer concert settings and counts in the same bag traversal."""
-    from .note_setup_reader import read_bag_skill_page
     observed = None
 
     def skills(ctx, image):

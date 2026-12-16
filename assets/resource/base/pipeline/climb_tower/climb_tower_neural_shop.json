@@ -147,13 +147,18 @@
                 "custom_action": "stella_value_pipeline_action"
             }
         },
+        "timeout": 10000,
         "next": [
             "星塔_神经网络_商店_决策"
         ]
     },
     "星塔_神经网络_商店_决策": {
+        "description": "读包未确认返回时，重新识别可操作的商店主页或货架。",
         "recognition": {
-            "type": "DirectHit"
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
         },
         "action": {
             "type": "Custom",
@@ -483,23 +488,6 @@
         ]
     },
     "星塔_神经网络_商店_关闭首层音符奖励": {
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": [
-                    "星塔_点击空白处关闭_agent"
-                ]
-            }
-        },
-        "action": {
-            "type": "Click"
-        },
-        "next": [
-            "星塔_神经网络_商店_关闭首张协奏奖励"
-        ],
-        "post_delay": 500
-    },
-    "星塔_神经网络_商店_关闭首张协奏奖励": {
         "recognition": {
             "type": "And",
             "param": {

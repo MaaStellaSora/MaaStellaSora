@@ -18,6 +18,7 @@ from custom.climb_tower_neural.critic.environment import sim
 from custom.climb_tower_neural.interactor import Interactor, WALLET_NODE
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
 from custom.climb_tower_neural.joint.adapter import prepare_shop
+from custom.climb_tower_neural.pages import BY_NAME
 from custom.climb_tower_neural.sampling_data import SamplingCollector
 from custom.climb_tower_neural.session import RunSession
 from test_tower_neural_shop_state import tracker_from
@@ -28,6 +29,17 @@ from custom.climb_tower_neural.value_model import ValueModel
 
 
 class TowerNeuralShopObservationTests(unittest.TestCase):
+    def test_shop_recovery_waits_for_an_uncovered_menu_or_shelf(self):
+        flow = SimpleNamespace(page_restored=False)
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for page in ("shop", "shop_main"):
+            for foreground in (None, "bag", "note_confirm", "purchase_confirm", "potential"):
+                hits = {BY_NAME[page].node}
+                if foreground:
+                    hits.add(BY_NAME[foreground].node)
+                context.run_recognition = lambda node, _: SimpleNamespace(hit=node in hits)
+                self.assertEqual(bool(ShopFlow.decision_ready(flow, context, None)), foreground is None)
+
     def test_missing_fee_uses_shop_history_and_later_ocr_corrects_the_tier(self):
         handler, collector, _ = self.make_handler()
         ui = handler.interactor

@@ -152,6 +152,12 @@
                         "row_stride": 110
                     }
                 },
+                "星塔_节点_商店_强化_进入潜能选择_agent": {
+                    "next": [
+                        "星塔_节点_商店_回到商店层_agent",
+                        "[JumpBack]星塔_节点_进入潜能选择_agent"
+                    ]
+                },
                 "星塔_节点_选择潜能_agent": {
                     "recognition": {
                         "type": "DirectHit"

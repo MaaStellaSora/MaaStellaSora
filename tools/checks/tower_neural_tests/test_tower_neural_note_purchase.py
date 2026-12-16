@@ -117,11 +117,11 @@ class NotePurchaseTests(unittest.TestCase):
                     result, = nodes[confirmation]["next"]
                     record, = nodes[result]["next"]
                     first_close, = nodes[record]["next"]
-                    first_concerto, = nodes[first_close]["next"]
-                    followup, shelf_check = nodes[first_concerto]["next"]
+                    followup, shelf_check = nodes[first_close]["next"]
                     self.assertEqual(nodes[result]["recognition"]["param"]["all_of"], [result_node])
                     self.assertEqual(nodes[first_close]["action"]["type"], "Click")
-                    self.assertEqual(nodes[first_concerto]["action"]["type"], "Click")
+                    self.assertIsNone(flow.chosen(("BUY_NOTE",), context, None))
+                    self.assertFalse(flow.buy())
                     close = nodes[followup]
                     self.assertEqual(close["recognition"]["param"]["all_of"], [result_node])
                     self.assertEqual(close["action"]["type"], "Click")

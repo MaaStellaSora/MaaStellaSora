@@ -16,6 +16,9 @@ from .pages import classify
 from .ui_flow import read_until, with_frame_context
 
 
+SHOP_PAGES = {"shop", "shop_main"}
+
+
 class ModelShopInteractor(ShopInteractor):
     def __init__(self, context, *, on_wallet=None):
         super().__init__(context, on_wallet=on_wallet)
@@ -35,7 +38,7 @@ class ModelShopInteractor(ShopInteractor):
         """Confirm a required page in one read window, without further input."""
         def observe(image):
             self.image = image
-            page = classify(self.context, image, candidates={"shop", "shop_main"})
+            page = classify(self.context, image, candidates=SHOP_PAGES)
             self.last_shop_page = {"shop": "shopping", "shop_main": "main"}.get(page)
             return self.last_shop_page if self.last_shop_page == required else None
 
@@ -93,6 +96,7 @@ class ShopFlow:
         self.handler = ObservedShopHandler(self.interactor, self.data, runtime.collector)
         self.unread_note_slots = set()
         self.decision: ShopDecision | None = None
+        self.page_restored = True
         self.departed = False
         self.terminal_departure = False
 
@@ -156,18 +160,18 @@ class ShopFlow:
         if missing:
             return self.stop_for_missing(missing)
         interactor.update_image()
-        restored, navigated = runtime.note_decisions.prepare_decision_inventory(
+        self.page_restored, _ = runtime.note_decisions.prepare_decision_inventory(
             context, interactor.image, "shop", items=shelf.items)
-        if navigated:
-            interactor.update_image()
-        if not restored:
-            if context.tasker.stopping or interactor.current_shop_page(required="shopping") != "shopping":
-                return self.stop_for_missing(["note_inventory", "shopping_page"])
-            # A failed inventory read does not invalidate the confirmed shelf/wallet.
-            # The scorer receives the same menu and falls back to ordinary potential.
-        return True
+        return not context.tasker.stopping
+
+    def decision_ready(self, context, image):
+        # A missing inventory can downgrade scoring. Only the Pipeline may resume navigation.
+        if self.page_restored or classify(context, image, candidates=SHOP_PAGES | {"bag", "potential"}) in SHOP_PAGES:
+            return [0, 0, 1, 1]
+        return None
 
     def choose(self):
+        self.page_restored = True
         runtime, tracker, handler, data = self.runtime, self.tracker, self.handler, self.data
         state = tracker.state
         if not tracker.decision_route_ready:
@@ -237,7 +241,11 @@ class ShopFlow:
         return True
 
     def buy(self):
-        decision = self.decision
+        # The Or node can inspect a choice repeatedly. Only the purchase action consumes it.
+        with self.runtime.session.lock:
+            decision, self.decision = self.decision, None
+        if decision is None:
+            return False
         action = decision.action
         if action.kind == "BUY_NOTE":
             purchased = purchase_note(self.context, self.runtime, self.handler, decision.item, action)
@@ -267,7 +275,8 @@ class ShopFlow:
             self.context = self.interactor.context = parent
 
     def chosen(self, kinds, _context, _image):
-        return [0, 0, 1, 1] if self.decision.action.kind in kinds else None
+        decision = self.decision
+        return [0, 0, 1, 1] if decision and decision.action.kind in kinds else None
 
 
 class ShopTerminalDeparture(CustomRecognition):
@@ -301,8 +310,12 @@ def run_model_shop(action_handler, context, argv, runtime):
         "选择购买": ("BUY", "BUY_NOTE"), "选择刷新": ("RESTOCK",),
         "选择强化": ("ENHANCE",), "选择离店": ("LEAVE",),
     }.items()}
+    observers[SHOP_PREFIX + "决策"] = flow.decision_ready
     result = Interactor.run_observed_task(context, SHOP_FLOW_NODE, observers, actions=actions)
     if not flow.departed and not context.tasker.stopping:
-        flow.stop_after_failed_action(flow.decision.action.kind if flow.decision else "OPEN_SHOP")
+        if not flow.page_restored:
+            flow.stop_for_missing(["confirmed_shop_page"], reason="shop_navigation_unconfirmed")
+        else:
+            flow.stop_after_failed_action(flow.decision.action.kind if flow.decision else "OPEN_SHOP")
     runtime.shop_terminal_departure = flow.departed and flow.terminal_departure
     return bool(result and result.status.succeeded and flow.departed and not context.tasker.stopping)

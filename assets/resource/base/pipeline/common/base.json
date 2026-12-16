@@ -154,7 +154,7 @@
             }
         },
         "pre_wait_freezes": {
-            "time": 100,
+            "time": 200,
             "timeout": 2000
         },
         "action": {
@@ -169,8 +169,8 @@
             }
         },
         "post_wait_freezes": {
-            "time": 100,
-            "timeout": 1500
+            "time": 200,
+            "timeout": 2000
         }
     },
     "通用_关闭按钮": {

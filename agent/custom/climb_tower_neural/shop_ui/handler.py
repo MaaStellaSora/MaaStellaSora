@@ -8,6 +8,7 @@ from .context import Item, ShelfCompleteness, ShopContext
 from .interactor import ShopInteractor
 from .price import price_key
 from ..critic.rules import MAX_SHOP_RESTOCKS
+from ..interactor import failed_pipeline_step
 from ..session import ShelfView
 from ..ui_flow import read_until, with_frame_context
 from utils import logger as logger_module
@@ -256,14 +257,22 @@ class ShopHandler:
         self.session.observe_shelf(self._scan_items, shop_visit_id=self.shop_visit_id,
                                    params=self.data.params, refreshed=refreshed)
 
-    def _enhance(self) -> bool:
+    def _enhance(self, checkout) -> bool:
         """从已确认的商店主页执行一次强化。"""
-        if not self.interactor.enhance():
-            return False
-
-        # 更新强化费用与辉光币数量
-        self.interactor.update_image()
-        return self.read_main_page_info(read_coin=True)
+        task = self.interactor.enhance()
+        checkout.pipeline_succeeded = task.status.succeeded if task is not None else None
+        if checkout.pipeline_succeeded:
+            self.interactor.update_image()
+            if self.read_main_page_info(read_coin=True):
+                logger.debug("$agent.custom.action.climb_tower_shop.interactor.enhance.enhancement_succeeded")
+                return True
+        else:
+            logger.error("$agent.custom.action.climb_tower_shop.interactor.enhance.enhancement_failed")
+        context = self.interactor.context
+        if not context.tasker.stopping:
+            checkout.pipeline_failure = dict(failed_pipeline_step(context, task),
+                reward_observed=checkout.reward_observed, reward_taken=checkout.reward_taken)
+        return False
 
     def _read_shelf(self, *, purchased=frozenset()):
         """识别购物界面 8 个格子的道具信息。

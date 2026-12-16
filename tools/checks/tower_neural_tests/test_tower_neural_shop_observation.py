@@ -51,10 +51,9 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         debits = iter((0, 60, 260))
 
         def enhance():
-            ui.last_enhance_pipeline_succeeded = True
             collector.rewards.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
             ui.coins["before"] -= next(debits)
-            return True
+            return SimpleNamespace(status=SimpleNamespace(succeeded=True))
 
         ui.enhance = enhance
         runtime = Mock(collector=collector, session=collector.session)

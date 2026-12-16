@@ -21,13 +21,37 @@ def card(name, target, old=0):
 
 
 class ProvisionalIdentityTests(unittest.TestCase):
+    def test_late_scroll_motion_is_applied_once_and_stillness_is_not_the_bottom(self):
+        import numpy as np
+
+        reader = bag_preset_reader.BagPresetReader(Mock(), "cn", {})
+        strip = np.random.default_rng(3).integers(0, 256, (900, 1280, 3), dtype=np.uint8)
+        strip[:, 947:954] = 0
+        reader.remember_view(strip[:720])
+        self.assertEqual(reader.apply_scroll(strip[165:885]), -165)
+        with patch.object(reader, "confirm_display", return_value=True), patch.object(reader, "_feed", return_value=[]) as feed:
+            self.assertFalse(reader.read_page(strip[169:889]))
+            self.assertTrue(reader.read_page(strip[169:889]))
+            self.assertEqual(reader._offset, 169)
+            feed.assert_called_once()
+        self.assertFalse(reader.at_bottom())
+        self.assertFalse(reader.party_complete())
+        bottom = strip[165:885].copy()
+        bottom[510:684, 947:954] = (195, 175, 15)
+        self.assertEqual(reader.apply_scroll(bottom), 4)
+        self.assertTrue(reader.at_bottom())
+        self.assertEqual(reader._offset, 165)
+        with self.assertRaisesRegex(ValueError, "0名角色"):
+            reader.result()
+
     def test_known_bag_reads_all_missing_titles_before_scrolling(self):
         import numpy as np
 
         image = np.zeros((1080, 1920, 3), dtype=np.uint8)
         normalized = np.zeros((720, 1280, 3), dtype=np.uint8)
+        normalized[500:684, 947:954] = (195, 175, 15)
         context = SimpleNamespace(tasker=SimpleNamespace(stopping=False),
-            get_node_data=lambda node: dict(action=dict(param=dict(
+            clear_hit_count=Mock(), get_node_data=lambda node: dict(action=dict(param=dict(
                 begin=[926, 625, 1, 1], end=[[926, 385, 1, 1]], duration=[600], end_hold=[1000], contact=0))))
         reader = bag_preset_reader.BagPresetReader(context, "cn", {"potentials": []})
         slots = (7, 8, 9, 11, 12, 13, 14, 15)

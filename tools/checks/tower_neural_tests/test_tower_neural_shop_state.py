@@ -104,7 +104,7 @@ class TowerNeuralShopStateTests(unittest.TestCase):
                 decision = ShopDecision(sim.Action("ENHANCE", price=60), 60, 0)
                 stop = Mock(return_value=False)
 
-                def run_enhancement():
+                def run_enhancement(checkout):
                     state = tracker.state
                     self.assertEqual((state.paidIndex, state.source.returnPhase), (1, "SHOP"))
                     if balance is not None:
@@ -112,7 +112,7 @@ class TowerNeuralShopStateTests(unittest.TestCase):
                         reward.params.potential_source = "enhance"
                         reward.potentials[0].old_level = 1
                         reward.potentials[0].new_level = 3 if rejected else 2
-                        checkout = tracker.session.pending_enhancement
+                        self.assertIs(checkout, tracker.session.pending_enhancement)
                         if rejected:
                             with self.assertRaises(sim.InvalidState):
                                 checkout.observe_reward(tracker, reward)

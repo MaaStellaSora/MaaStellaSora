@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from custom.climb_tower.climb_tower_potential.context import Potential
 
 from .critic.rules import MAX_POTENTIAL_LEVEL
-from .interactor import Interactor
+from .interactor import Interactor, failed_pipeline_step
 from .ui_flow import with_frame_context
 from .name_matching import clean_name
 from .observation import PotentialObservationIncomplete
@@ -23,7 +23,7 @@ class PendingPotentialTake:
     page_signature: tuple
     page_key: tuple | None = None
     data: object = None
-    evidence: dict[str, str] = field(default_factory=dict)
+    evidence: dict[str, str | dict] = field(default_factory=dict)
     offer_id: str | None = None
 
     @property
@@ -331,7 +331,11 @@ def finish_potential_take(screen, pending, *, confirm_selection):
                       POTENTIAL_NODE + "选中补点": select_box})
     task = Interactor.run_observed_task(screen.context, POTENTIAL_NODE + "选中",
         {name: with_frame_context(screen, observer) for name, observer in observers.items()})
-    if confirmation is None or not task or not task.status.succeeded or screen.context.tasker.stopping:
+    if screen.context.tasker.stopping:
+        return False
+    if confirmation is None or not task or not task.status.succeeded:
+        pending.evidence["pipeline_failure"] = dict(failed_pipeline_step(screen.context, task),
+            selection_confirmed=selected_recorded, transition_confirmed=confirmation is not None)
         return False
     pending.evidence["take_confirmation"] = confirmation
     return True

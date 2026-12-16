@@ -64,6 +64,8 @@ class EnhancementCheckout:
     model_wallet: int | None = None
     reward_observed: bool = False
     reward_taken: bool = False
+    pipeline_succeeded: bool | None = None
+    pipeline_failure: dict | None = None
 
     @classmethod
     def begin(cls, tracker, decision: ShopDecision):
@@ -232,7 +234,7 @@ class ShopFlow:
         session.pending_enhancement = checkout
         shop_returned = False
         try:
-            shop_returned = self.handler._enhance()
+            shop_returned = self.handler._enhance(checkout)
         finally:
             session.pending_enhancement = None
             checkout.finish(self.tracker, shop_returned=shop_returned)

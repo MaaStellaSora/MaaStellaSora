@@ -48,6 +48,10 @@ class PurchaseCapture:
     def run(self, context, override, *, entry="星塔_节点_商店_购物_购买道具_agent"):
         result = context.run_task(entry, override)
         self.pipeline_succeeded = bool(result and result.status.succeeded)
+        if not self.pipeline_succeeded and not context.tasker.stopping:
+            # Offline wallet export also imports this module without MaaFramework.
+            from .interactor import failed_pipeline_step
+            self.result["pipeline_failure"] = failed_pipeline_step(context, result)
         return self.pipeline_succeeded
 
     @cached_property

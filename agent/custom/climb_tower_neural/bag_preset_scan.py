@@ -2,7 +2,7 @@
 import numpy as np
 
 from .bag_cursor import park_bag_cursor
-from .bag_navigation import CONTROLS, SKILLS_READY, _knob, _collection_tab, _click_target
+from .bag_navigation import CONTROLS, SKILLS_READY, _collection_tab, _click_target
 from .bag_preset_card import read_detail_title
 from .bag_preset_image import collection_visible, scrollbar_rows, selected_card
 from .bag_preset_reader import BagPresetReader
@@ -35,9 +35,8 @@ class _DisplayEvidence:
             self.switching = "collection_tab"
             return _click_target(center, self.reader.capture_size) if center else None
         for name, control in CONTROLS.items():
-            try:
-                knob = _knob(image, control["roi"])
-            except ValueError:
+            knob = self.reader.read_control(image, name)
+            if knob is None:
                 return None
             if knob["right"] != control["right"]:
                 self.switching = name
@@ -48,11 +47,8 @@ class _DisplayEvidence:
         image = self.reader.record_frame(raw)
         if self.switching == "collection_tab":
             return HIT if collection_visible(context, image) else None
-        try:
-            control = CONTROLS[self.switching]
-            return HIT if _knob(image, control["roi"])["right"] == control["right"] else None
-        except (ValueError, KeyError):
-            return None
+        knob = self.reader.read_control(image, self.switching)
+        return HIT if knob and knob["right"] == CONTROLS[self.switching]["right"] else None
 
     def original(self, context, raw):
         image = self.reader.record_frame(raw)
@@ -61,11 +57,8 @@ class _DisplayEvidence:
             center = _collection_tab(context, image, self.reader.language) if skills and skills.hit else None
         else:
             control = CONTROLS[self.switching]
-            try:
-                knob = _knob(image, control["roi"])
-            except ValueError:
-                return None
-            center = knob["center"] if knob["right"] != control["right"] else None
+            knob = self.reader.read_control(image, self.switching)
+            center = knob["center"] if knob and knob["right"] != control["right"] else None
         return _click_target(center, self.reader.capture_size) if center else None
 
 
@@ -74,43 +67,31 @@ class _ScrollEvidence:
 
     def __init__(self, reader):
         self.reader = reader
-        self.before_top = reader.screenshot()
-        reader.remember_view(self.before_top)
-        self.top_steps = 0
-        self.scrolls = 0
-        self.stopped = False
+        self.before_top = None
+        reader.remember_view(reader.screenshot())
 
     def at_top(self, _, raw):
         image = self.reader.record_frame(raw)
         rows = scrollbar_rows(image)
         viewport = np.s_[95:686, 352:944]
-        unchanged = self.top_steps and np.mean(np.abs(image[viewport].astype(np.int16)
-            - self.before_top[viewport].astype(np.int16))) < 1
-        if len(rows) and rows.min() < 12 or unchanged or self.top_steps >= 7:
+        unchanged = self.before_top is not None and not len(rows) and np.mean(np.abs(
+            image[viewport].astype(np.int16) - self.before_top[viewport].astype(np.int16))) < 1
+        if (len(rows) and rows[0] < 12) or unchanged:
             self.reader.remember_view(image)
             return HIT
         return None
 
     def top_swipe(self, _, raw):
         self.before_top = self.reader.record_frame(raw)
-        self.top_steps += 1
         return HIT
-
-    def all_done(self, _context, _raw):
-        return HIT if self.reader.party_complete() or self.stopped or self.scrolls >= 18 else None
 
     def swipe(self, _, raw):
         self.reader.remember_view(self.reader.record_frame(raw))
-        self.scrolls += 1
         return HIT
 
     def shifted(self, _, raw):
-        image = self.reader.record_frame(raw)
-        shift = self.reader.apply_scroll(image)
-        if shift is None:
-            return None
-        self.stopped = abs(shift) < 3
-        return HIT
+        shift = self.reader.apply_scroll(self.reader.record_frame(raw))
+        return HIT if shift is not None else None
 
 
 class _DetailEvidence:
@@ -122,18 +103,23 @@ class _DetailEvidence:
         self.alternate = None
         self.old_title = ""
         self.previous_title = None
+        self.failure = None
 
     def _title(self, image):
         return read_detail_title(self.reader.context, image)
 
     def _selected_title(self, image, box):
         if not selected_card(image, box):
+            self.failure = "target_not_selected"
             return None
         try:
             if abs(self.reader.view_shift(image)) >= 3:
+                self.failure = "list_moved"
                 return None
         except ValueError:
+            self.failure = "list_overlap_unconfirmed"
             return None
+        self.failure = "empty_title"
         return self._title(image)
 
     def _click_card(self, box):
@@ -149,12 +135,14 @@ class _DetailEvidence:
         image = self.reader.record_frame(raw)
         target = self.reader.detail_target()
         if target is None:
+            self.failure = "no_detail_target"
             return None
         self.target = target
         self.old_title = clean_name(self._title(image), keep_long_vowel=True)
         self.alternate = None
         self._observe_title(None)
         if not self.old_title and not selected_card(image, target.box):
+            self.failure = "previous_title_unreadable"
             return None
         return self._click_card(target.box)
 
@@ -164,7 +152,10 @@ class _DetailEvidence:
         key = clean_name(text, keep_long_vowel=True)
         valid = key and (key != self.old_title or self.target.matches_list_name(key))
         if not self._observe_title(key if valid else None):
+            if key:
+                self.failure = "unstable_title" if valid else "unchanged_title"
             return None
+        self.failure = None
         self.reader.confirm_detail(self.target, text, image)
         return HIT
 
@@ -172,6 +163,7 @@ class _DetailEvidence:
         self.reader.record_frame(raw)
         candidate = self.reader.alternate_detail(self.target, self.old_title)
         if candidate is None:
+            self.failure = "no_alternate_card"
             return None
         self.alternate = candidate
         self._observe_title(None)
@@ -179,10 +171,13 @@ class _DetailEvidence:
 
     def alternate_title(self, raw):
         image = self.reader.record_frame(raw)
-        text = self._selected_title(image, self.alternate[0]) if self.alternate else None
+        text = self._selected_title(image, self.alternate[0])
         key = clean_name(text, keep_long_vowel=True)
         valid = key and key == self.alternate[1]
         if not self._observe_title(key if valid else None):
+            if key:
+                self.failure = "unstable_title" if valid else "title_mismatch"
+            self.failure = "alternate_" + self.failure
             return None
         self.old_title = key
         self._observe_title(None)
@@ -216,7 +211,9 @@ def read_preset_pages(reader):
         "显示就绪": display.ready, "切换": display.switch_target, "切换完成": display.switched,
         "切换补点": display.original, "已置顶": scroll.at_top,
         "页面完整": lambda *_: HIT if reader.page_complete() else None,
-        "扫描完成": scroll.all_done, "滚动完成": scroll.shifted,
+        "扫描完成": lambda *_: HIT if reader.party_complete() else None,
+        "已到底": lambda *_: HIT if reader.at_bottom() else None,
+        "滚动完成": scroll.shifted,
         "另选卡片": details.alternate_target,
     }.items()}
     observers.update({PREFIX + name: with_frame_context(reader, callback) for name, callback in {
@@ -224,12 +221,19 @@ def read_preset_pages(reader):
         "返回目标卡": details.alternate_title,
     }.items()})
     observers.update({SCROLL_TOP_NODE: scroll.top_swipe, SCROLL_NODE: scroll.swipe})
+    for node in (SCROLL_TOP_NODE, SCROLL_NODE):
+        context.clear_hit_count(node)
     result = Interactor.run_observed_task(context, PREFIX + "准备显示", observers,
                                          overrides=_swipe_overrides(context, reader.capture_size))
     if context.tasker.stopping:
         return None
     if not result or not result.status.succeeded or not reader.page_complete():
-        raise ValueError("背包当前可见页未读全：" + ", ".join(reader.unread_fields()))
+        issues = reader.unread_fields()
+        if details.failure:
+            issues.append("detail:" + details.failure)
+        raise ValueError("背包当前可见页未读全：" + ", ".join(issues))
+    if not reader.party_complete() and not reader.at_bottom():
+        raise ValueError("背包扫描未到达底部且整队卡片未读全")
     return reader.result()
 
 

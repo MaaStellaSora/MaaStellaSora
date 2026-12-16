@@ -264,6 +264,7 @@
         "timeout": 60000
     },
     "星塔_神经网络_背包潜能_向下": {
+        "max_hit": 18,
         "action": {
             "type": "Swipe",
             "param": {
@@ -297,6 +298,7 @@
         ]
     },
     "星塔_神经网络_背包潜能_置顶": {
+        "max_hit": 7,
         "action": {
             "type": "Swipe",
             "param": {

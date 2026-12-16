@@ -152,19 +152,18 @@ class ObservedShopHandler(ShopHandler):
                 self.collector.emit("shop_refresh_result", phase="after", coin_after=None, **outcome)
         return result
 
-    def _enhance(self):
-        self.interactor.last_enhance_pipeline_succeeded = None
+    def _enhance(self, checkout):
         cost = self.data.current_enhancement_cost
         estimate = getattr(self.data, "estimated_enhancement_cost", None)
         fields = {"estimated_enhancement_cost": estimate} if estimate is not None else {}
         failure = None
         with observe_operation(self.collector, "enhancement_result", self.data, **fields) as operation:
             if operation is None:
-                return super()._enhance()
+                return super()._enhance(checkout)
             operation_id = operation.links["operation_id"]
             with self.collector.session.purchase_wallet_capture(operation_id) as wallets:
                 try:
-                    result = super()._enhance()
+                    result = super()._enhance(checkout)
                 except Exception as error:
                     failure, result = error, None
         outcome = operation.result_fields(result)
@@ -174,7 +173,9 @@ class ObservedShopHandler(ShopHandler):
             outcome["debit_confirmed"] = None
         origin, take_id = self.collector.rewards.last_enhancement_take
         confirmation_id = take_id if origin == operation_id else None
-        outcome.update(pipeline_succeeded=self.interactor.last_enhance_pipeline_succeeded,
+        if checkout.pipeline_failure is not None:
+            outcome["pipeline_failure"] = checkout.pipeline_failure
+        outcome.update(pipeline_succeeded=checkout.pipeline_succeeded,
                        operation_confirmed=confirmation_id is not None, confirmation_record_id=confirmation_id,
                        confirmation_basis="enhancement_reward_take",
                        confirmation_status="confirmed" if confirmation_id is not None else "unconfirmed")

@@ -201,6 +201,7 @@
         "timeout": 3000,
         "next": [
             "星塔_神经网络_背包预设_扫描完成",
+            "星塔_神经网络_背包预设_已到底",
             "星塔_神经网络_背包潜能_向下"
         ],
         "on_error": [
@@ -208,6 +209,18 @@
         ]
     },
     "星塔_神经网络_背包预设_扫描完成": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0
+    },
+    "星塔_神经网络_背包预设_已到底": {
         "recognition": {
             "type": "Custom",
             "param": {

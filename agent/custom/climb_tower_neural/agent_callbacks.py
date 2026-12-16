@@ -150,7 +150,7 @@ class PotentialTake(RuntimeCallback, CustomAction):
                 operation_id=selection.get("operation_id"), reward_chain_id=selection.get("reward_chain_id"))
         if not context.tasker.stopping:
             self.runtime.stop_model(context, "potential_take_unconfirmed", phase="potential_take",
-                missing=("confirmed_potential_take",))
+                missing=("confirmed_potential_take",), pipeline_failure=pending.evidence.get("pipeline_failure"))
         return False
 
 

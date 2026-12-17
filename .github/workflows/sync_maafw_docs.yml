@@ -2,7 +2,7 @@ name: Sync MaaFramework Protocol Docs
 
 on:
   schedule:
-    - cron: "10 0 * * *" # UTC 00:10 每天运行
+    - cron: "37 19 * * 2" # UTC 19:37 每周二运行
 
   workflow_dispatch:
 

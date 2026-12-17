@@ -1,0 +1,278 @@
+"""Public note rules and observations consumed by the joint model."""
+from fractions import Fraction
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "agent"))
+from custom.climb_tower_neural.note_catalog import note_ids
+from custom.climb_tower_neural.note_ledger import NoteLedger
+from custom.climb_tower_neural.note_interval import NoteEventChoice
+from custom.climb_tower_neural.note_bag import BagInventoryRead
+from custom.climb_tower_neural import note_page_reader
+from custom.climb_tower_neural.note_decision import NoteDecisionInventory
+from custom.climb_tower_neural.note_runtime import NoteRuntime
+
+
+IDS = note_ids()
+
+
+class JointObservationTests(unittest.TestCase):
+    def test_reward_results_keep_independent_inventory_boundaries(self):
+        with self.subTest("opening supplies"):
+            self.check_opening_supply()
+        for second_on_result_page in (True, False):
+            with self.subTest(second_on_result_page=second_on_result_page):
+                self.check_consecutive_battle_rewards(second_on_result_page)
+        for event_result in ("separate", "unseen", "already_mixed"):
+            with self.subTest(event_result=event_result):
+                self.check_event_reward_boundary(event_result)
+        with self.subTest("bag read separates an unclicked event"):
+            self.check_pre_click_event_boundary()
+        with self.subTest("same-revision stock cannot separate an unclicked event"):
+            self.check_pre_click_event_refusal()
+        with self.subTest("event stops before a click is confirmed"):
+            self.check_stopped_event_boundary()
+        with self.subTest("battle followed directly by an event"):
+            self.check_late_battle_floor_confirmation()
+
+    def make_note_runtime(self):
+        collector = Mock(enabled=True)
+        collector.note_observation = collector.emit
+        notes = NoteRuntime(SimpleNamespace(collector=collector, logger=Mock(), tracker=None,
+            session=SimpleNamespace(run_confirmed=True)))
+        notes.ledger = NoteLedger()
+        notes.runtime.note_decisions = NoteDecisionInventory(notes, notes.runtime.logger)
+        return notes, collector
+
+    def check_opening_supply(self):
+        notes, collector = self.make_note_runtime()
+        ledger = notes.ledger
+        aqua = "melody_of_aqua"
+        ledger.begin_run(dict(counts={aqua: 7}, complete=True), "光土")
+        ledger.begin_battle("battle_1", floor=1, opening_included=True)
+        ledger.require_scope(ledger.inventory.visible_melodies)
+        counts = dict.fromkeys(ledger.inventory.visible_melodies, 0)
+        counts["melody_of_pummel"] = 3
+        ledger.stage_inventory(dict(complete=True, counts=counts))
+        ledger.observe(dict(counts=dict(counts, melody_of_pummel=None)), page="result")
+        with patch.object(notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(None, True)) as read:
+            self.assertEqual(notes.runtime.note_decisions.complete_battle_inventory(None, page="stable_battle_reward"), (True, True))
+            self.assertEqual((ledger.reward_closed, ledger.closed_battle_count), (False, 0))
+            ledger.observe(dict(counts=counts), page="result")
+            self.assertEqual(notes.runtime.note_decisions.complete_battle_inventory(None, page="stable_battle_reward"), (True, False))
+            read.assert_called_once()
+        self.assertEqual((ledger.reward_closed, ledger.pending_source, ledger.closed_battle_count), (True, None, 1))
+        delta, = [call.kwargs for call in collector.emit.call_args_list if call.args == ("note_delta",)]
+        self.assertEqual((delta["after_carried_from_supply"], delta["after"][aqua], delta["total"]), ({aqua: 7}, 7, 3))
+        self.assertIsNone(ledger.inventory.snapshot["counts"][aqua])
+
+    def check_consecutive_battle_rewards(self, second_on_result_page):
+        notes, collector = self.make_note_runtime()
+        ledger = notes.ledger
+        ledger.begin_run(dict(counts={}, complete=True), "光土")
+        ledger.closed_battle_count = 4  # Natural battles 1, 3, 4 and 6 already settled.
+        ledger.finish_reward()
+        notes.floor = 6
+        counts = dict.fromkeys(ledger.inventory.visible_melodies, 0)
+        before_next_offer = dict(counts, melody_of_pummel=3)
+        after_second_battle = dict(before_next_offer, melody_of_burst=9)
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+
+        def capture(counts):
+            notes.runtime.note_decisions.observe_result(context, None, observation=dict(counts=counts, complete=True, bar_present=True))
+            self.assertTrue(notes.runtime.note_decisions.finish_result(context))
+
+        with patch.object(note_page_reader, "page_image", return_value=None), patch.object(
+                note_page_reader, "read_until") as retry, patch.object(
+                notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(dict(counts=after_second_battle,
+                                                                   complete=True), True)) as bag:
+            capture(before_next_offer)
+            self.assertEqual((ledger.pending_source, ledger.closed_battle_count), (None, 5))
+            capture(before_next_offer)
+            self.assertEqual(ledger.closed_battle_count, 5)
+
+            if second_on_result_page:
+                capture(after_second_battle)
+            needs_inventory = notes.observe_natural_battle(6, floor=8,
+                source_basis="observed_natural_reward_route")
+            self.assertEqual(needs_inventory, not second_on_result_page)
+            if needs_inventory:
+                notes.runtime.note_decisions.complete_battle_inventory(context, page="stable_natural_potential")
+                bag.assert_called_once()
+            else:
+                bag.assert_not_called()
+
+            capture(after_second_battle)
+            retry.assert_not_called()
+        self.assertEqual((ledger.pending_source, ledger.closed_battle_count), (None, 6))
+        notes.confirm_battle_route(6)
+        first, second = [call.kwargs for call in collector.emit.call_args_list if call.args == ("note_delta",)]
+        confirmed = {call.kwargs["operation_id"]: call.kwargs["floor"] for call in collector.emit.call_args_list
+                     if call.args == ("note_source_floor_confirmed",)}
+        self.assertEqual([first["total"], second["total"]], [3, 9])
+        self.assertIn(first["floor"], (None, 7))
+        self.assertIn(second["floor"], (None, 8))
+        self.assertEqual([confirmed.get(row["operation_id"], row["floor"]) for row in (first, second)], [7, 8])
+        self.assertTrue(first.get("independently_observed", True))
+        self.assertTrue(second.get("independently_observed", True))
+        self.assertEqual(first["after"]["melody_of_pummel"], second["before"]["melody_of_pummel"])
+
+    def check_event_reward_boundary(self, event_result):
+        notes, collector = self.make_note_runtime()
+        ledger = notes.ledger
+        ledger.begin_run(dict(counts={}, complete=True), "光土")
+        ledger.closed_battle_count = 6
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        effect = dict(operation="gain", selection="random", count=5, probability=[1, 1])
+        counts = dict.fromkeys(ledger.inventory.visible_melodies, 0)
+        event_counts = dict(counts, melody_of_burst=3, melody_of_focus=1, melody_of_lux=1)
+        battle_counts = dict(event_counts, melody_of_ultimate=3)
+
+        def capture(counts):
+            notes.runtime.note_decisions.observe_result(context, None, observation=dict(counts=counts, complete=True, bar_present=True))
+            self.assertTrue(notes.runtime.note_decisions.finish_result(context))
+
+        notes.runtime.note_decisions.before_event(context, event_id="event_9", note_effect=effect, option_id=10708,
+                           model_event_id=107, floor=9, floor_confirmed=True, floor_candidates=(9,))
+        notes.confirm_event_choice(result_after_click=event_result != "unseen")
+        with patch.object(note_page_reader, "page_image", return_value=None), patch.object(notes.runtime.note_decisions, "_read_full_inventory") as bag:
+            if event_result == "separate":
+                capture(event_counts)
+                self.assertIsNone(ledger.pending_source)
+                capture(event_counts)
+                self.assertEqual(ledger.closed_battle_count, 6)
+            elif event_result == "already_mixed":
+                capture(battle_counts)
+                self.assertEqual(ledger.pending_source, "event")
+            self.assertTrue(notes.observe_natural_battle(7, floor=10,
+                source_basis="observed_natural_reward_route"))
+            capture(battle_counts)
+            bag.assert_not_called()
+        self.assertEqual((ledger.pending_source, ledger.closed_battle_count), (None, 7))
+        deltas = [call.kwargs for call in collector.emit.call_args_list if call.args == ("note_delta",)]
+        if event_result == "separate":
+            self.assertEqual([(row["source_type"], row["floor"], row["total"]) for row in deltas],
+                             [("event", 9, 5), ("battle", 10, 3)])
+            self.assertEqual(deltas[0]["after"], deltas[1]["before"])
+        else:
+            interval, = deltas
+            self.assertEqual((interval["source_type"], interval["total"]), ("combined_interval", 8))
+            self.assertEqual([source["source_type"] for source in interval["mixed_sources"]],
+                             ["event", "battle"])
+
+    def check_pre_click_event_boundary(self):
+        notes, collector = self.make_note_runtime()
+        ledger = notes.ledger
+        ledger.begin_run(dict(counts={}, complete=True), "光土")
+        ledger.begin_event("event_2", NoteEventChoice(floor_candidates=(2,)))
+        notes.confirm_event_choice()
+        ledger.begin_battle("battle_3", floor=3)
+        ledger.begin_event("event_3", NoteEventChoice(floor_candidates=(3,), spends_notes=True))
+
+        scope = ledger.inventory.visible_melodies
+        observation = dict(counts=dict.fromkeys(scope, 0), scope_melodies=list(scope), complete=True)
+        with patch.object(notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(observation, True)) as read:
+            self.assertEqual(notes.runtime.note_decisions.prepare_event_inventory(None), (True, True))
+            read.assert_called_once()
+
+        delta, = [call.kwargs for call in collector.emit.call_args_list if call.args == ("note_delta",)]
+        self.assertEqual([row["operation_id"] for row in delta["mixed_sources"]], ["event_2", "battle_3"])
+        self.assertEqual(delta["event_components"], delta["mixed_sources"][:1])
+        self.assertEqual(delta["event_floor_candidates"], [2])
+        self.assertEqual(delta["event_click_inventory_revision"], 0)
+        self.assertEqual(ledger.pending_operation_id, "event_3")
+
+    def check_pre_click_event_refusal(self):
+        notes, collector = self.make_note_runtime()
+        model_intervals = []
+        notes.runtime.joint = SimpleNamespace(observe_interval=model_intervals.append)
+        ledger = notes.ledger
+        ledger.begin_run(dict(counts={}, complete=True), "光土")
+        ledger.begin_battle("battle_1", floor=1, source_basis="natural_reward_result")
+        ledger.begin_event("event_2", NoteEventChoice(spends_notes=True))
+        pending = ledger.pending_operation_id
+
+        self.assertEqual(notes.runtime.note_decisions.prepare_event_inventory(None), (True, False))
+        self.assertEqual(ledger.pending_operation_id, pending)
+        self.assertEqual(ledger.closed_battle_count, 0)
+        self.assertEqual(model_intervals, [])
+        self.assertNotIn("note_delta", [call.args[0] for call in collector.emit.call_args_list])
+
+        ledger.observe(dict(counts=dict.fromkeys(ledger.inventory.visible_melodies, 0)), page="event")
+        self.assertEqual(notes.runtime.note_decisions.prepare_event_inventory(None), (True, False))
+        delta, = [call.kwargs for call in collector.emit.call_args_list if call.args == ("note_delta",)]
+        self.assertEqual((delta["operation_id"], delta["reason"]),
+                         ("battle_1", "next_event_menu_observation"))
+        closed, = model_intervals
+        self.assertEqual([source.operation_id for source in closed.sources], ["battle_1"])
+        self.assertEqual(closed.before_counts, delta["before"])
+        self.assertEqual(closed.after_counts, delta["after"])
+        self.assertEqual(ledger.pending_operation_id, "event_2")
+
+    def check_stopped_event_boundary(self):
+        notes, collector = self.make_note_runtime()
+        intervals = []
+        notes.runtime.joint = SimpleNamespace(observe_interval=intervals.append)
+        ledger = notes.ledger
+        ledger.begin_run(dict(counts={}, complete=True), "光土")
+        ledger.begin_event("event_2", NoteEventChoice(), floor=2, analysis_eligible=True, probability_eligible=True)
+        notes.confirm_event_choice(event_id="event_2")
+        ledger.begin_event("event_3", NoteEventChoice(floor_candidates=(3,)))
+        notes.finish("event_transition_unconfirmed", final=True)
+
+        interval, = intervals
+        self.assertEqual([source.operation_id for source in interval.history_sources], ["event_2"])
+        delta, = [call.kwargs for call in collector.emit.call_args_list if call.args == ("note_delta",)]
+        self.assertFalse(delta["complete"])
+        self.assertIn("event_click_unconfirmed", delta["issues"])
+        confirmed, attempted = delta["event_components"]
+        self.assertEqual(confirmed["source_basis"], "confirmed_event_choice")
+        self.assertEqual(attempted["source_basis"], "event_choice_unconfirmed")
+        self.assertFalse(attempted["analysis_eligible"])
+        self.assertFalse(attempted["probability_eligible"])
+
+    def check_late_battle_floor_confirmation(self):
+        notes, collector = self.make_note_runtime()
+        ledger = notes.ledger
+        ledger.begin_run(dict(counts={}, complete=True), "光土")
+        ledger.closed_battle_count = 9  # Floor 13 is the last confirmed battle.
+        ledger.finish_reward()
+        notes.floor = 13
+        counts = dict(dict.fromkeys(ledger.inventory.visible_melodies, 0), melody_of_pummel=3)
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        with patch.object(note_page_reader, "page_image", return_value=None):
+            notes.runtime.note_decisions.observe_result(context, None, observation=dict(counts=counts, complete=True, bar_present=True))
+            self.assertTrue(notes.runtime.note_decisions.finish_result(context))
+        delta, = [call.kwargs for call in collector.emit.call_args_list if call.args == ("note_delta",)]
+        self.assertIsNone(delta["floor"])
+        notes.confirm_battle_route(9)
+        notes.confirm_battle_route(10)
+        notes.confirm_battle_route(10)
+        confirmation, = [call.kwargs for call in collector.emit.call_args_list
+                         if call.args == ("note_source_floor_confirmed",)]
+        self.assertEqual((confirmation["operation_id"], confirmation["floor"], confirmation["floor_source"]),
+                         (delta["operation_id"], 14, "confirmed_battle_route"))
+
+    def test_event_forecast_uses_the_live_note_rule(self):
+        from custom.climb_tower_neural import event_rules
+        from custom.climb_tower_neural.joint.vendor.actor.NeuralNetwork.trainer.stella.joint_current import world
+        marginal = world.event_branches(105, 10502)
+        self.assertEqual({branch["coin_delta"]: branch["p"] for branch in marginal},
+                         {650: Fraction(200, 389), -200: Fraction(189, 389)})
+        effect = dict(event_rules.note_descriptor(12002), selection="specified",
+                      melody="melody_of_aqua", count=4, probability=[1, 3])
+        world._note_outcomes.cache_clear()
+        self.addCleanup(world._note_outcomes.cache_clear)
+        with patch.dict(event_rules.RULES["note_effects"], {"12002": effect}):
+            branches = world.event_branches(120, 12002)
+        self.assertEqual([(b["p"], b["specified_note"], b["specified_count"]) for b in branches],
+                         [(Fraction(2, 3), None, 0), (Fraction(1, 3), IDS["melody_of_aqua"], 4)])
+
+
+if __name__ == "__main__":
+    unittest.main()

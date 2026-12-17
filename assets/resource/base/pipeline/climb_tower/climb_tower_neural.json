@@ -16,6 +16,42 @@
             "星塔_入口_agent"
         ]
     },
+    "星塔_神经网络_星塔探索补点等待": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_星塔探索补点"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 3000,
+        "next": [
+            "星塔_属性塔选择_agent",
+            "星塔_神经网络_星塔探索补点"
+        ]
+    },
+    "星塔_神经网络_星塔探索补点": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_出发_主界面",
+                    "星塔_星塔探索按钮_agent"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "星塔_属性塔选择_agent"
+        ]
+    },
     "星塔_神经网络_清晰场景标记": {
         "recognition": {
             "type": "TemplateMatch",
@@ -211,46 +247,6 @@
             }
         }
     },
-    "星塔_神经网络_预设OCR": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    ".+"
-                ],
-                "threshold": 0.3
-            }
-        }
-    },
-    "星塔_神经网络_预设卡片边界": {
-        "recognition": {
-            "type": "ColorMatch",
-            "param": {
-                "lower": [
-                    [
-                        255,
-                        255,
-                        255
-                    ]
-                ],
-                "upper": [
-                    [
-                        255,
-                        255,
-                        255
-                    ]
-                ],
-                "roi": [
-                    350,
-                    95,
-                    593,
-                    591
-                ],
-                "connected": true,
-                "count": 100
-            }
-        }
-    },
     "星塔_神经网络_预设点击": {
         "action": {
             "type": "Click"
@@ -295,7 +291,10 @@
             "threshold": 0.98,
             "rate_limit": 100
         },
-        "description": "慢滑并在终点按住后松手，等待首列卡片连续稳定；末行其余列会透出场景动画。"
+        "description": "慢滑并在终点按住后松手，等待首列卡片连续稳定；末行其余列会透出场景动画。",
+        "next": [
+            "星塔_神经网络_背包预设_滚动完成"
+        ]
     },
     "星塔_神经网络_背包潜能_置顶": {
         "action": {
@@ -325,7 +324,10 @@
             "threshold": 0.98,
             "rate_limit": 100
         },
-        "description": "慢滑并在终点按住后松手，等待首列卡片连续稳定后再判断置顶。"
+        "description": "慢滑并在终点按住后松手，等待首列卡片连续稳定后再判断置顶。",
+        "next": [
+            "星塔_神经网络_背包预设_检查置顶"
+        ]
     },
     "星塔_神经网络_运行环境": {
         "attach": {

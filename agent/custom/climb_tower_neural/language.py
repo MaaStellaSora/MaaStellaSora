@@ -1,10 +1,7 @@
 """Resolve the active game's language and its catalogue name field."""
 import json
 
-if __package__:
-    from .paths import data_path
-else:
-    from paths import data_path
+from .paths import data_path
 
 
 _LOCALES = json.loads(data_path("locales.json").read_text(encoding="utf-8"))

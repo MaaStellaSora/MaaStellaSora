@@ -5,7 +5,38 @@
             "label": "$interface.task.领取任务奖励.label",
             "entry": "任务_入口",
             "description": "$interface.task.领取任务奖励.description",
-            "group": ["daily"]
+            "group": ["daily"],
+            "option": [
+                "领取任务奖励_与旅人互动"
+            ]
         }
-    ]
+    ],
+    "option": {
+        "领取任务奖励_与旅人互动": {
+            "type": "switch",
+            "label": "$interface.task.option.领取任务奖励_与旅人互动.label",
+            "description": "$interface.task.option.领取任务奖励_与旅人互动.description",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "label": "Yes",
+                    "pipeline_override": {
+                        "任务_与旅人互动": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "label": "No",
+                    "pipeline_override": {
+                        "任务_与旅人互动": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        }
+    }
 }

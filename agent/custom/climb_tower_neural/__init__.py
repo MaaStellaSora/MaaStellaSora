@@ -5,7 +5,14 @@ from pathlib import Path
 _runtime = None
 _task_sink = None
 _lazy_callbacks = {}
+_runtime_callbacks = {}
 TASK_ENTRY = "星塔_神经网络_入口"
+
+
+class RuntimeCallback:
+    def __init__(self, runtime):
+        super().__init__()
+        self.runtime = runtime
 
 
 def register():
@@ -14,7 +21,7 @@ def register():
         from .maa_hook import ValueModelRuntime
         module_dir = Path(__file__).resolve().parent
         _runtime = ValueModelRuntime(module_dir, module_dir.parents[2])
-        _runtime.register()
+        _register_runtime_callbacks(_runtime)
     return _runtime
 
 
@@ -33,7 +40,7 @@ def _register_lazy_callbacks():
     from maa.custom_action import CustomAction
     from maa.custom_recognition import CustomRecognition
     from maa.tasker import TaskerEventSink
-    from .interactor import FrameObservation
+    from .interactor import FRAME_RECOGNITION, PIPELINE_ACTION, FrameObservation, PipelineAction
     from .shop_ui.purchase import SHOP_PRICE_RECOGNITION, ShopItemPrice
 
     def register_lazy_action(name):
@@ -43,7 +50,7 @@ def _register_lazy_callbacks():
                 runtime = _load_supported_runtime()
                 if runtime is None:
                     return False
-                return runtime.callbacks[name].run(context, argv)
+                return _runtime_callbacks[name].run(context, argv)
 
         return LazyAction
 
@@ -54,7 +61,7 @@ def _register_lazy_callbacks():
                 runtime = _load_supported_runtime()
                 if runtime is None:
                     return CustomRecognition.AnalyzeResult(box=None, detail={})
-                return runtime.callbacks[name].analyze(context, argv)
+                return _runtime_callbacks[name].analyze(context, argv)
 
         return LazyRecognition
 
@@ -73,18 +80,42 @@ def _register_lazy_callbacks():
                 self.current = None
 
     bindings = json.loads((Path(__file__).parent / "agent_bindings.json").read_text(encoding="utf-8"))
-    for binding in bindings["actions"].values():
+    for binding in bindings["actions"]:
         name = binding["name"]
         _lazy_callbacks[name] = register_lazy_action(name)
-    for binding in bindings["recognitions"].values():
+    for binding in bindings["recognitions"]:
         name = binding["name"]
         _lazy_callbacks[name] = register_lazy_recognition(name)
-    AgentServer.custom_recognition("stella_value_frame_observation")(FrameObservation)
+    AgentServer.custom_recognition(FRAME_RECOGNITION)(FrameObservation)
+    AgentServer.custom_action(PIPELINE_ACTION)(PipelineAction)
     # Maa exchanges the available names when the client connects. A shop may be
     # hours after that handshake; publish its price reader before loading any model.
     AgentServer.custom_recognition(SHOP_PRICE_RECOGNITION)(ShopItemPrice)
     _task_sink = LazyTaskSink()
     AgentServer.add_tasker_sink(_task_sink)
+
+
+def _register_runtime_callbacks(runtime):
+    from maa.agent.agent_server import AgentServer
+    from utils.logger import get_logger
+    from . import agent_callbacks
+    from .sampling_events import TowerContextSink, TowerTaskSink
+
+    runtime.ui_logs.attach(get_logger("custom"))
+    bindings = json.loads((runtime.root / "agent_bindings.json").read_text(encoding="utf-8"))
+    for kind, attach in (
+        ("actions", AgentServer.register_custom_action),
+        ("recognitions", AgentServer.register_custom_recognition),
+    ):
+        for binding in bindings[kind]:
+            name = binding["name"]
+            callback = getattr(agent_callbacks, binding["handler"])(runtime)
+            _runtime_callbacks[name] = callback
+            if name not in _lazy_callbacks and not attach(name, callback):
+                raise RuntimeError(f"无法注册神经网络节点：{name}")
+    AgentServer.add_context_sink(TowerContextSink(runtime.collector))
+    _register_task_sink(TowerTaskSink(runtime))
+    runtime.logger.debug("[神经网络] 独立 Agent 节点已注册；每次任务读取一次游戏当前预设。")
 
 
 def _load_supported_runtime():

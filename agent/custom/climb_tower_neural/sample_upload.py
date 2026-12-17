@@ -12,9 +12,11 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from .sampling_data import timestamp, write_json
-from .research_data import FORMAT, export_payload
-from .research_store import CONSENT_SOURCE, DATABASE_FILE, recycle_file, valid_upload_consent
+from .research_journal import timestamp
+from .sampling_journal import write_json
+from .research_database import DATABASE_FILE, export_payload
+from .research_store import CONSENT_SOURCE, recycle_file, valid_upload_consent
+from .research_tables import FORMAT
 from .research_wire import WIRE_SCHEMA_VERSION, upload_payload
 from .paths import data_path
 
@@ -29,7 +31,6 @@ class SampleUpload:
         self.app_dir, self.module_root, self.directory = Path(app_dir), Path(module_root), Path(directory)
         self.logger = logger
         self.wake = threading.Event()
-        self.stop = threading.Event()
         self.thread = None
         self.attempt_finished = threading.Condition()
         self.opener = urllib.request.build_opener(_RejectRedirects())
@@ -73,7 +74,7 @@ class SampleUpload:
         self.thread.start()
 
     def _worker(self):
-        while not self.stop.is_set():
+        while True:
             self.wake.clear()
             try:
                 delay = self.flush()

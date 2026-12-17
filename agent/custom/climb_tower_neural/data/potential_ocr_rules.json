@@ -4,5 +4,6 @@
     "level_band": [
         430,
         30
-    ]
+    ],
+    "level_marker_bottom_padding": 3
 }

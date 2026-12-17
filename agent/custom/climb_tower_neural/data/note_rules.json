@@ -1,6 +1,5 @@
 {
     "schema_version": 1,
-    "source": "Local NoteRules.json and online_disc_catalog_comparison.json; JP client CN/JP localization names",
     "notes": [
         {
             "id": 90011,
@@ -1070,6 +1069,26 @@
             ],
             "name_zh": "紧急救援",
             "name_ja": "隊長のつとめ"
+        },
+        {
+            "id": 214070,
+            "aliases": [],
+            "secondary_group_ids": [
+                40701,
+                40702
+            ],
+            "name_zh": "乐在其中",
+            "name_ja": "幸せの秘密"
+        },
+        {
+            "id": 214071,
+            "aliases": [],
+            "secondary_group_ids": [
+                40711,
+                40712
+            ],
+            "name_zh": "欢迎回家",
+            "name_ja": "おかえりなさい"
         }
     ],
     "concerto_groups": {
@@ -7985,6 +8004,184 @@
                 },
                 "score": 600
             }
+        ],
+        "40701": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ignis": 10,
+                    "melody_of_pummel": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ignis": 25,
+                    "melody_of_pummel": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ignis": 40,
+                    "melody_of_pummel": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ignis": 55,
+                    "melody_of_pummel": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ignis": 70,
+                    "melody_of_pummel": 70
+                },
+                "score": 600
+            }
+        ],
+        "40702": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ignis": 15,
+                    "melody_of_luck": 15,
+                    "melody_of_pummel": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ignis": 30,
+                    "melody_of_luck": 30,
+                    "melody_of_pummel": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ignis": 45,
+                    "melody_of_luck": 45,
+                    "melody_of_pummel": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ignis": 60,
+                    "melody_of_luck": 60,
+                    "melody_of_pummel": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ignis": 75,
+                    "melody_of_luck": 75,
+                    "melody_of_pummel": 75
+                },
+                "score": 600
+            }
+        ],
+        "40711": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ignis": 10,
+                    "melody_of_burst": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ignis": 25,
+                    "melody_of_burst": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ignis": 40,
+                    "melody_of_burst": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ignis": 55,
+                    "melody_of_burst": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ignis": 70,
+                    "melody_of_burst": 70
+                },
+                "score": 600
+            }
+        ],
+        "40712": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_skill": 15,
+                    "melody_of_pummel": 15,
+                    "melody_of_ignis": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_skill": 30,
+                    "melody_of_pummel": 30,
+                    "melody_of_ignis": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_skill": 45,
+                    "melody_of_pummel": 45,
+                    "melody_of_ignis": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_skill": 60,
+                    "melody_of_pummel": 60,
+                    "melody_of_ignis": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_skill": 75,
+                    "melody_of_pummel": 75,
+                    "melody_of_ignis": 75
+                },
+                "score": 600
+            }
         ]
     },
     "concerto_names": {
@@ -8603,18 +8800,22 @@
         "40692": {
             "name_ja": "果てなき旅路",
             "name_zh": "无尽航界"
-        }
-    },
-    "catalog_source": {
-        "source_client_region": "JP",
-        "source_archive_sha256": "4da896ece070bb150ded112a5b4160451f0d602fcda2e05037cd9c6ca1bc5a77",
-        "table_sha256": {
-            "Character": "d3218ba6bed0e02c3a8270b12c1ae55f37ec91eebbf632b92f3e867013ecbc2a",
-            "CharPotential": "9dfcf4616d179bf99ffb778bfabc0a2a8efccdfa5f1b9e2b342cd6df7e32be6d",
-            "Potential": "338958e40beb3ede3f03a2933734f27f3db64994ea74c8aa02f5fdccbefc65c9",
-            "Item": "a78108ef8309fa2c3d28c4b073df73b34cff7789cedfd5efd2046c0492f64374",
-            "Disc": "40c68559a0b76260f87e74f99366801079ad11b831640224e3305ffcc77df7a1",
-            "SecondarySkill": "61ec7fa47f93f7f3afa561e07c72da9a336593db275dcefe8f312e9815f10c45"
+        },
+        "40701": {
+            "name_ja": "舞い散る楓葉",
+            "name_zh": "红枫漫舞"
+        },
+        "40702": {
+            "name_ja": "咲き誇る炎",
+            "name_zh": "炽焰锦簇"
+        },
+        "40711": {
+            "name_ja": "炎を束ねて",
+            "name_zh": "聚火成炬"
+        },
+        "40712": {
+            "name_ja": "帰路を照らす灯",
+            "name_zh": "灯火归途"
         }
     }
 }

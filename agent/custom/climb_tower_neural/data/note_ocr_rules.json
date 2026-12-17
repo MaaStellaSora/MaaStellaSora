@@ -2,8 +2,7 @@
     "ocr": {
         "threshold": 0.6,
         "numeric_confidence": 0.85,
-        "numeric_pattern": "\\d+",
-        "whitespace_pattern": "\\s+"
+        "numeric_pattern": "\\d+"
     },
     "icons": {
         "template": "ClimbTower_agent/melodies/{melody}.png",
@@ -150,7 +149,6 @@
                 65,
                 26
             ]
-
         ],
         "count_retry_scale": 2,
         "title_count_offset": [
@@ -162,27 +160,6 @@
         "maximum_pages": 4
     },
     "setup": {
-        "main_name_regions": [
-            [
-                30,
-                502,
-                280,
-                34
-            ],
-            [
-                320,
-                502,
-                280,
-                34
-            ],
-            [
-                615,
-                502,
-                280,
-                34
-            ]
-
-        ],
         "supply_region": [
             1178,
             244,
@@ -222,7 +199,6 @@
                 135,
                 31
             ]
-
         ],
         "card_regions": [
             [
@@ -261,7 +237,6 @@
                 280,
                 72
             ]
-
         ],
         "level_offset": [
             206,
@@ -320,7 +295,6 @@
                 302,
                 65
             ]
-
         ],
         "settlement_title_height": 33,
         "settlement_level_offset_y": 34,
@@ -332,31 +306,6 @@
             81,
             29
         ]
-    },
-    "floor": {
-        "region": [
-            226,
-            136,
-            90,
-            75
-        ],
-        "digits": [
-            242,
-            156,
-            68,
-            45
-        ],
-        "inner_digits": [
-            247,
-            156,
-            60,
-            45
-        ],
-        "pattern": "(?:0[1-9]|1[0-9]|20)",
-        "scale": 3,
-        "accepted_confidence": 0.8,
-        "confirmed_confidence": 0.85,
-        "minimum_variants": 2
     },
     "cross_checks": {
         "requirement_regions": {
@@ -389,7 +338,6 @@
                     90,
                     42
                 ]
-
             ],
             "settlement": [
                 [
@@ -517,13 +465,6 @@
             "inactive": "未[発發发][動动]|未激活(?:状态)?|未解[锁鎖]|Inactive|Not activated|미발동|비활성",
             "level": "(?:[Ll][Vv][.:]?|等级|等級|レベル|Level|레벨)\\s*(\\d+)",
             "maximum": "(?:(?:[Ll][Vv][.:]?|レベル|等级|等級|Level|레벨)\\s*)?(?:MAX|最大|满级|滿級|최대)"
-        },
-        "event": {
-            "note": "音符|notes?|음표",
-            "potential": "素質|潜能|潛能|potential|잠재력",
-            "spend": "(?:消耗|消費)[^，,。;；]*音符|音符[^，,。;；]*(?:消耗|消費)|(?:spend|consume)[^.]*notes?|음표.*(?:소모|소비)",
-            "random": "随机|隨機|ランダム|random|무작위|랜덤",
-            "amount": "(\\d+)\\s*[个個枚][^，,、。;；\\d]{0,12}音符|音符[^，,、。;；\\d]*?(\\d+)\\s*[个個枚]|(\\d+)\\s*(?:notes?|음표)|음표\\s*(\\d+)\\s*개"
         }
     }
 }

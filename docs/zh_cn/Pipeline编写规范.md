@@ -2,7 +2,7 @@
 
 本文约定本项目 Pipeline 的文件组织、字段排列和覆盖写法，适用于 `assets/resource/*/pipeline/`，以及 `assets/interface.json`、`assets/interface/tasks/` 中的 `pipeline_override`。新增和修改节点时使用同一套写法，便于跨模块阅读和审查。
 
-字段含义与执行行为以实际使用版本的 [MaaFramework Pipeline 协议](https://github.com/MaaXYZ/MaaFramework/blob/main/docs/zh_cn/3.1-任务流水线协议.md)和 [Project Interface v2 协议](https://github.com/MaaXYZ/MaaFramework/blob/main/docs/zh_cn/3.3-ProjectInterfaceV2协议.md)为准；本文规定项目内的表达方式。采用新的框架字段时，同时核对发行依赖版本与客户端支持情况。
+字段含义与执行行为以实际使用版本的 [MaaFramework Pipeline 协议](maafw/3.1-任务流水线协议.md)和 [Project Interface v2 协议](maafw/3.3-ProjectInterfaceV2协议.md)为准；本文规定项目内的表达方式。采用新的框架字段时，同时核对发行依赖版本与客户端支持情况。
 
 ## 文件组织与命名
 
@@ -88,7 +88,7 @@
 }
 ```
 
-`JumpBack` 表示子流程结束后回到父节点重新检测后继，具体行为见上游[节点属性](https://github.com/MaaXYZ/MaaFramework/blob/main/docs/zh_cn/3.1-任务流水线协议.md#节点属性)。
+`JumpBack` 表示子流程结束后回到父节点重新检测后继，具体行为见上游[节点属性](maafw/3.1-任务流水线协议.md#节点属性)。
 
 `next` 按顺序尝试识别，先命中的节点取得执行机会，因此数组顺序属于流程语义。整理时保留 `next`、`on_error`、模板列表及其他参数数组的原有顺序。文件名和节点定义位置用于组织源码，流程关系通过节点引用表达。
 

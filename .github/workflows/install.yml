@@ -18,6 +18,8 @@ on:
       - "assets/resource/**"
       - "assets/requirements*.txt"
       - "assets/CONTACT"
+      - "assets/welcome.md"
+      - "assets/welcome_mxu.md"
       - "agent/**"
       - "assets/logo.ico"
       - "README.md"

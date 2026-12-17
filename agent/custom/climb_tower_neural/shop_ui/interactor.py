@@ -20,30 +20,6 @@ class ShopInteractor(Interactor):
     recognize_item_name_quantity = NativeShopInteractor.recognize_item_name_quantity
     is_specified_drink = NativeShopInteractor.is_specified_drink
 
-    def enter_shopping(self):
-        """进入商店层购物界面。"""
-        run_result = self.context.run_task("星塔_节点_商店_商店层_进入购物界面_agent")
-        self.image = self.context.tasker.controller.cached_image
-        if not (run_result and run_result.status.succeeded):
-            logger.error(
-                "$agent.custom.action.climb_tower_shop.interactor.enter_shopping.shop_open_failed"
-            )
-            return False
-        logger.debug("进入购物界面成功")
-        return True
-
-    def back_to_main_page(self):
-        """返回商店层主界面。"""
-        run_result = self.context.run_task("星塔_节点_商店_万能返回商店层_agent")
-        self.update_image()
-        if not (run_result and run_result.status.succeeded):
-            logger.error(
-                "$agent.custom.action.climb_tower_shop.interactor.back_to_main_page.shop_return_failed"
-            )
-            return False
-        logger.debug("返回商店层主界面成功")
-        return True
-
     def enhance(self) -> bool:
         """强化"""
         pipeline_override = {

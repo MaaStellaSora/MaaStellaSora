@@ -7,9 +7,10 @@ Guessed display names break ties but never become trusted aliases.
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import product
+from typing import Literal
 
 from .language import catalog_name_fields
-from .name_matching import clean_name, identity_key
+from .name_matching import NameMatch, clean_name, identity_key
 
 
 def matches_target(observed, target):
@@ -32,6 +33,8 @@ class CardBinding:
     items: tuple
     estimated: bool = False
     method: str = "known_catalogue"
+    runtime_status: Literal["confirmed", "inferred"] | None = None
+    catalogue_match: NameMatch | None = None
 
     @property
     def item(self):
@@ -40,6 +43,12 @@ class CardBinding:
 
 def _key(item):
     return item["role"], item.get("identity", identity_key(item))
+
+
+def matches_held_level(item, observed, levels, pending_level):
+    # A following reward page can already show the selected upgrade before Take commits it.
+    key = _key(item)
+    return levels.get(key, 0) == observed or pending_level == (key, observed)
 
 
 def _names(item):
@@ -64,18 +73,17 @@ class ProvisionalCardMatcher:
     def __init__(self):
         self.aliases = {}
         self.display_names = {}
-        self.inferred_held_groups = set()
-        self.inferred_acquisitions = {}
 
     def name_candidates(self, items, name, rarity):
         key = clean_name(name)
         return [item for item in items if item["rarity_class"] == rarity
                 and key in (self.aliases.get(_key(item)) or _names(item))]
 
-    def correct_held_slots(self, readings, candidates, items, levels):
+    def correct_held_slots(self, readings, candidates, items, levels, holdings):
         """Propose transfers from tentative holdings; a page probe must stay read-only."""
         corrections = {}
-        if not self.inferred_acquisitions:
+        inferred_acquisitions = holdings.tentative_titles()
+        if not inferred_acquisitions:
             return corrections
         reserved = {_key(row) for choices in candidates for row in choices}
         for index, (reading, known) in enumerate(zip(readings, candidates)):
@@ -83,14 +91,14 @@ class ProvisionalCardMatcher:
                 continue
             # Identify the visible card without letting a previous guess veto its name or target.
             unheld_reading = CardReading(reading.name, reading.rarity_class, reading.target_level)
-            binding = self.resolve_page([unheld_reading], [[]], items, {})[0]
+            binding = self.resolve_page([unheld_reading], [[]], items, {}, inferred_groups=holdings.inferred_groups)[0]
             if (binding.estimated or binding.item is None or _key(binding.item) in reserved
                     or levels.get(_key(binding.item), 0)):
                 continue
             donors = [_key(item) for item in items if item["rarity_class"] == reading.rarity_class
-                      and _key(item) in self.inferred_acquisitions and _key(item) not in reserved
+                      and _key(item) in inferred_acquisitions and _key(item) not in reserved
                       and levels.get(_key(item)) == reading.old_level]
-            matching = [key for key in donors if self.inferred_acquisitions[key] == clean_name(reading.name)]
+            matching = [key for key in donors if inferred_acquisitions[key] == clean_name(reading.name)]
             donors = matching or donors
             if len(donors) == 1:
                 corrections[index] = donors[0], _key(binding.item)
@@ -99,15 +107,8 @@ class ProvisionalCardMatcher:
         return {i: pair for i, pair in corrections.items() if all(keys.count(key) == 1 for key in pair)}
 
     def resolve_page(self, readings, known_candidates, provisional_items,
-                     identity_levels, *, pending_level=None, full_pool_slots=None,
+                     identity_levels, *, pending_level=None, inferred_groups=frozenset(), full_pool_slots=None,
                      preferred_pool_slots=None, ribbon_hints=None):
-        def held_levels(item):
-            key = _key(item)
-            levels = {identity_levels.get(key, 0)}
-            if pending_level is not None and key == pending_level[0]:
-                levels.add(pending_level[1])
-            return levels
-
         slots = sorted(provisional_items, key=lambda item:
                        (item["bag_display_index"], item["role"], str(_key(item)[1])))
         provisional_role = slots[0]["role"] if slots else None
@@ -127,10 +128,10 @@ class ProvisionalCardMatcher:
                           and matches_target(reading.target_level, item["target_level"])]
             compatible = [item for item in metadata
                           if (reading.old_level is None or reading.old_level < 0 or
-                               reading.old_level in held_levels(item))]
+                              matches_held_level(item, reading.old_level, identity_levels, pending_level))]
             # A guessed acquisition changes the model's levels, but neither
             # that level nor the other slots' inferred absence proves identity.
-            if (provisional_role, reading.rarity_class) in self.inferred_held_groups:
+            if (provisional_role, reading.rarity_class) in inferred_groups:
                 evidence_choices[index] = metadata
             name = clean_name(reading.name)
             ranked = []

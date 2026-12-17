@@ -14,6 +14,7 @@ PROJECT_FILES = {
     "README.md": "README.md",
     "LICENSE": "LICENSE",
     "assets/CONTACT": "CONTACT",
+    "assets/welcome.md": "welcome.md",
     "assets/requirements.txt": "requirements.txt",
 }
 REQUIRED_OCR_FILES = ("det.onnx", "rec.onnx", "keys.txt")

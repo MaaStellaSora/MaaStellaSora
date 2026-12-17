@@ -8,14 +8,14 @@
         "ko_kr": "i18n/ko_kr.json"
     },
     "name": "MaaStellaSora",
-    "label": "MaaStellaSora",
     "description": "$interface.description",
     "contact": "$interface.contact",
     "license": "MIT",
-    "welcome": "首次使用！欢迎使用 MaaStellaSora",
+    "welcome": [
+        "welcome.md"
+    ],
     "github": "https://github.com/MaaStellaSora/MaaStellaSora",
     "version": "0.9.5",
-    "custom_title": "MaaStellaSora",
     "mirrorchyan_rid": "SSAH",
     "mirrorchyan_multiplatform": true,
     "agent": {
@@ -140,6 +140,7 @@
         "interface/tasks/invite_select_cn.json",
         "interface/tasks/activity.json",
         "interface/tasks/activity_challenge.json",
+        "interface/tasks/event_stage_auto_pushing.json",
         "interface/tasks/fight.json",
         "interface/tasks/quest.json",
         "interface/tasks/friend.json",

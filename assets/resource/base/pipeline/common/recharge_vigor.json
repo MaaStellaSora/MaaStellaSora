@@ -1,0 +1,180 @@
+{
+    "干劲回复_入口": {
+        "description": "通过干劲补充窗口标题进入流程。",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "干劲补充"
+                ],
+                "roi": [
+                    315,
+                    70,
+                    300,
+                    60
+                ]
+            }
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "干劲回复_使用限时饮料",
+            "干劲回复_没识别到可用资源"
+        ]
+    },
+    "__干劲回复_识别限时饮料": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "common/vigor/limited_time.png",
+                    "common/vigor/limited_time_24h.png"
+                ],
+                "roi": [
+                    600,
+                    140,
+                    210,
+                    440
+                ],
+                "order_by": "Vertical"
+            }
+        }
+    },
+    "干劲回复_没识别到可用资源": {
+        "focus": {
+            "Node.Action.Succeeded": "$pipeline.干劲回复_没识别到可用资源.focus.Node.Action.Succeeded"
+        }
+    },
+    "__干劲回复_识别饮料使用按钮": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "使 ?用"
+                ],
+                "roi": "__干劲回复_识别限时饮料",
+                "roi_offset": [
+                    140,
+                    -35,
+                    60,
+                    30
+                ]
+            }
+        }
+    },
+    "干劲回复_使用限时饮料": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__干劲回复_识别限时饮料",
+                    "__干劲回复_识别饮料使用按钮"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "干劲回复_确认使用界面"
+        ]
+    },
+    "干劲回复_确认使用界面": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "道具使用"
+                ],
+                "roi": [
+                    315,
+                    110,
+                    450,
+                    70
+                ]
+            }
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "干劲回复_点击确认使用"
+        ]
+    },
+    "干劲回复_点击确认使用": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "使 ?用"
+                ],
+                "roi": [
+                    525,
+                    485,
+                    230,
+                    75
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "干劲回复_使用结果"
+        ]
+    },
+    "干劲回复_使用结果": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_点击空白处继续"
+                ]
+            }
+        },
+        "pre_wait_freezes": 100,
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "干劲回复_使用结果",
+            "干劲回复_补充窗口"
+        ]
+    },
+    "干劲回复_补充窗口": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "close.png"
+                ],
+                "roi": [
+                    900,
+                    70,
+                    75,
+                    60
+                ]
+            }
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "干劲回复_关闭补充窗口"
+        ]
+    },
+    "干劲回复_关闭补充窗口": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "干劲回复_补充窗口"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "[Anchor]战斗出发节点"
+        ]
+    }
+}

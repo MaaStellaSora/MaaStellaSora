@@ -1,6 +1,4 @@
 """Read repeated note counts from the visible result and assist panels."""
-from __future__ import annotations
-
 import re
 import unicodedata
 

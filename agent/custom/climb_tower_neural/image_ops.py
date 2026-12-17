@@ -38,13 +38,6 @@ def in_range(image, lower, upper):
     return matches.all(axis=-1) if image.ndim == 3 else matches
 
 
-def normalize_gray(gray):
-    low, high = int(gray.min()), int(gray.max())
-    if high == low:
-        return np.zeros_like(gray)
-    return np.rint((gray.astype(np.float32) - low) * (255 / (high - low))).astype(np.uint8)
-
-
 def _sample_positions(start, length, scale):
     return ((np.arange(start, start + length) + .5) / scale - .5).astype(np.float32)
 

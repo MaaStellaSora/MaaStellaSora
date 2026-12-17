@@ -1,0 +1,48 @@
+{
+    "task": [
+        {
+            "name": "活动自动推图",
+            "label": "$interface.task.活动自动推图.label",
+            "entry": "活动自动推图_入口",
+            "description": "$interface.task.活动自动推图.description",
+            "group": ["other"],
+            "option": [
+                "使用限时干劲回复资源"
+            ]
+        }
+    ],
+    "option": {
+        "使用限时干劲回复资源": {
+            "type": "switch",
+            "label": "$interface.task.option.使用限时干劲回复资源.label",
+            "description": "$interface.task.option.使用限时干劲回复资源.description",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "label": "Yes",
+                    "pipeline_override": {
+                        "干劲回复_入口": {
+                            "enabled": true
+                        },
+                        "活动自动推图_干劲耗尽": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "label": "No",
+                    "pipeline_override": {
+                        "干劲回复_入口": {
+                            "enabled": false
+                        },
+                        "活动自动推图_干劲耗尽": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        }
+    }
+}

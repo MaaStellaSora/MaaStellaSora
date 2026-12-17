@@ -1,18 +1,16 @@
-"""Current v6/r4 public-belief game kernel for fresh training.
+"""Frozen public mechanics and forced continuation for live potential inference.
 
-Derived by rule migration from the previously supplied sampler source; no legacy
-state, replay, label or checkpoint schema is accepted. Hidden Latent values stay
-inside simulation and never enter a policy. All random kernels use integer draws
-and public posteriors are Fractions. Missing specified game rules raise ModelGap.
+Event lookahead samples only the route to the next visible decision. Integer
+random draws and exact Fraction posteriors preserve the shipped seed stream.
+Full-action replay and snapshot assertions live in the regression fixtures.
 """
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from fractions import Fraction
 from functools import lru_cache
-from math import comb, gcd, isfinite
-from numbers import Real
+from math import gcd
 from random import Random
 from typing import Any, Iterable
 
@@ -20,7 +18,6 @@ F = Fraction
 ONE = F(1)
 ZERO = F(0)
 MODEL_VERSION = "state_space_v6_20261115_r4"
-MODEL_ALIASES = frozenset((MODEL_VERSION,))
 INITIAL_POOL_LENGTHS = (3, 9, 3, 9, 3, 9)
 PRICES = (60, 120, 180, 260, 340, 540, 740)
 DRINK_PRICES = (100, 160, 200)
@@ -100,20 +97,9 @@ class PublicState:
 
 
 @dataclass(frozen=True, slots=True)
-class Latent:
-    gE: int = 0
-    fE: int = 0
+class CoinLatent:
     gC: int = 0
     fC: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class Transition:
-    state: PublicState
-    observation: PublicState
-    latent: Latent
-    reward: int
-    terminal: bool
 
 
 ROUTE = (
@@ -321,33 +307,6 @@ DOMINANCE = {
 }
 
 
-def initial_843() -> PublicState:
-    """The explicit ordered 8+4+3 preset given in specification section 1.3."""
-    return initial_from_pools(((6,0,6),(6,6,0,0,6,6,6,0,6),
-                               (6,0,6),(6,6,0,0,0,0,0,0,0),
-                               (6,0,0),(0,6,6,0,0,0,0,0,0)))
-
-
-def initial_from_pools(pools: Iterable[Iterable[int]]) -> PublicState:
-    """Create an initial state from ALL 36 ordered non-core target levels.
-
-    Pool order is role1 rare/common, role2 rare/common, role3 rare/common.
-    Each role retains its complete 3-rare/9-common frozen catalogue; target
-    zero means non-preset, not removed. Any 0..12 selected targets per role
-    and any integer target level 1..6 are supported.
-    """
-    raw = tuple(tuple(p) for p in pools)
-    if tuple(map(len,raw)) != INITIAL_POOL_LENGTHS:
-        raise InvalidState("INITIAL_CATALOGUE_INCOMPLETE", "six complete pools of lengths 3,9,3,9,3,9 required; retain target-zero IDs")
-    if any(not isinstance(x,Real) or isinstance(x,bool) or not isfinite(x)
-           or x!=int(x) or not 0<=x<=6 for p in raw for x in p):
-        raise InvalidState("six ordered target vectors with values 0..6 required")
-    ps = tuple(tuple(int(x) for x in p) for p in raw)
-    state=PublicState(pools=ps,cap=sum(map(sum,ps)))
-    validate_state(state)
-    return state
-
-
 def score(s: PublicState) -> int:
     return _inventory_score(s.H)
 
@@ -355,19 +314,6 @@ def score(s: PublicState) -> int:
 @lru_cache(maxsize=8192)
 def _inventory_score(inventory) -> int:
     return sum(min(t, level) * n for _, _, t, level, n in inventory)
-
-
-def total_score(s: PublicState) -> int:
-    return score(s) + 6
-
-
-def is_terminal(s: PublicState) -> bool:
-    return s.phase == "END"
-
-
-def state_key(s: PublicState) -> PublicState:
-    """Exact immutable public-state key; contains no hidden latent particle."""
-    return s
 
 
 def action_key(a: Action) -> str:
@@ -481,10 +427,11 @@ def _weighted_fraction(rng: Random, probabilities: tuple[Fraction, ...]) -> int:
     return _weighted_int(rng, _fraction_weights(probabilities))
 
 
-def sample_latent(s: PublicState, rng: Random) -> Latent:
-    e = s.eBel[_weighted_fraction(rng, tuple(row[2] for row in s.eBel))]
+def sample_latent(s: PublicState, rng: Random) -> CoinLatent:
+    # Keep the frozen sampler's enhancement draw so event seeds retain their coin/page stream.
+    _weighted_fraction(rng, tuple(row[2] for row in s.eBel))
     c = s.cBel[_weighted_fraction(rng, tuple(row[2] for row in s.cBel))]
-    return Latent(e[0], e[1], c[0], c[1])
+    return CoinLatent(c[0], c[1])
 
 
 def _hist_change(H: tuple, cat: tuple, delta: int) -> tuple:
@@ -641,24 +588,9 @@ def _enhance_posterior(belief: tuple, observed_bonus: bool | None) -> tuple:
     return tuple((g, f, p/total) for (g, f), p in sorted(mass.items()))
 
 
-def _enhance(s: PublicState, rng: Random, latent: Latent) -> tuple[PublicState, Latent]:
-    eligible = [row[:4] for row in s.H if row[3] < 6 for _ in range(row[4])]
-    if not eligible:
-        raise InvalidState("no enhancement candidates")
-    picked = sorted(rng.sample(eligible, min(3, len(eligible))))
-    p = _enhance_prob(latent.gE, latent.fE)
-    b = _bern(rng, p.numerator, p.denominator)
-    ng, nf = _enhance_latent(latent.gE, latent.fE, b)
-    visible_b = None if all(row[3] == 5 for row in picked) else b
-    eBel = _enhance_posterior(s.eBel, visible_b)
-    offer = tuple((0, *row, min(6, row[3]+1+int(b)), 0) for row in picked)
-    return (replace(s, phase="ENHANCE_PAGE", offer=offer, eBel=eBel),
-            replace(latent, gE=ng, fE=nf))
-
-
-def _shelf(s: PublicState, rng: Random, first: bool, *, initial: bool = False) -> PublicState:
-    u, v = rng.sample(range(10), 2)
-    y, bonus = int(u < 6), int(v < 8)
+def _shelf(s: PublicState, rng: Random, *, initial: bool = False) -> PublicState:
+    u, _ = rng.sample(range(10), 2)
+    y = int(u < 6)
     x = min(2, sum(_bern(rng, 65-5*y, 100) for _ in range(4)))
     b = int(s.shopOrdinal == 1)
     ng, nm = 2-b+x, b+y
@@ -720,7 +652,7 @@ def _coin_belief_outputs(node: int, k: int, belief: tuple) -> dict:
     return out
 
 
-def _advance(s: PublicState, rng: Random, latent: Latent) -> tuple[PublicState,Latent]:
+def _advance(s: PublicState, rng: Random, latent: CoinLatent) -> tuple[PublicState,CoinLatent]:
     paths=_coin_paths(s.node,s.k,latent.gC,latent.fC)
     _,desc,nxt=paths[_weighted_fraction(rng,tuple(row[0] for row in paths))]
     belief=_coin_belief_outputs(s.node,s.k,s.cBel).get(desc)
@@ -745,122 +677,21 @@ def _event_draw(s: PublicState, rng: Random) -> PublicState:
     return replace(s,phase="EVENT",eventId=eid,eventOptions=EVENT_DATA[eid][1],seen=s.seen if eid==121 else tuple(sorted(set(s.seen)|{eid})))
 
 
-def visible_event(s: PublicState, event_id: int, visible_ids: Iterable[int], disabled_ids: Iterable[int]=()) -> PublicState:
-    if event_id not in EVENT_DATA:
-        raise ModelGap("UNKNOWN_EVENT",event_id)
-    _,pred,opts = EVENT_DATA[event_id]
-    v = set(visible_ids)
-    if not v.issubset(opts):
-        raise ModelGap("UNKNOWN_EVENT_OPTION",tuple(v-set(opts)))
-    ids = (v.intersection(pred)-set(disabled_ids)) | {0}
-    return replace(s,phase="EVENT",eventId=event_id,eventOptions=tuple(sorted(ids)),seen=s.seen if event_id==121 else tuple(sorted(set(s.seen)|{event_id})))
-
-
-def visible_event_menu(s: PublicState, event_id: int, ordered_option_ids: Iterable[int],
-                       failed_indexes: Iterable[int]=()) -> PublicState:
-    """Translate the UI's zero-based FailedIdxes using the actual displayed order.
-
-    Static option IDs never mean button positions. The free close action remains
-    available independently of the server's non-close option list.
-    """
-    ids=tuple(ordered_option_ids)
-    disabled=tuple(failed_indexes)
-    if any(type(i) is not int or not 0<=i<len(ids) for i in disabled):
-        raise InvalidState("INVALID_FAILED_OPTION_INDEX")
-    return visible_event(s,event_id,ids,tuple(ids[i] for i in disabled))
-
-
-def _event_option(s: PublicState, a: Action, rng: Random) -> PublicState:
-    if s.eventId!=121 and s.eventId not in s.seen:
-        raise InvalidState("displayed event must already count as seen")
-    t = replace(s,phase="ADVANCE",eventId=0,eventOptions=())
-    if a.kind == "SKIP_EVENT":
-        return t
-    cost,outcomes = EVENT_DATA[s.eventId][2][a.index]
-    probabilities = tuple(F(row[0],row[1]) for row in outcomes)
-    n,d,delta,kind,scope = outcomes[_weighted_fraction(rng,probabilities)]
-    t = replace(t,coins=t.coins+delta)
-    if kind == "none":
-        return t
-    if scope == "support_random":
-        src = Source(kind,"bound",2+rng.randrange(2))
-    else:
-        src = Source(kind,"main" if scope=="main" else "any")
-    return replace(t,phase="DRAW",source=src)
-
-
-def _single_step(s: PublicState, a: Action, rng: Random, latent: Latent) -> tuple[PublicState, Latent]:
-    if a.kind == "SELECT":
-        return _select(s,a.index), latent
-    if a.kind == "REROLL":
-        return replace(s,coins=s.coins-40,phase="DRAW",offer=()), latent
-    if a.kind == "BUY":
-        stock = [list(row) for row in s.stock]; stock[a.type-1][a.index-1] -= 1
-        t = replace(s,coins=s.coins-a.price,stock=tuple(map(tuple,stock)),phase="DRAW",offer=(),
-                    source=Source("regular","main" if a.type==2 else "any",0,"SHOP"))
-        return t, latent
-    if a.kind == "ENHANCE":
-        t = replace(s,coins=s.coins-a.price,freeEnhance=False,
-                    paidIndex=s.paidIndex if s.freeEnhance else min(6,s.paidIndex+1),
-                    source=Source("regular","any",0,"SHOP",False))
-        return _enhance(t,rng,latent)
-    if a.kind == "RESTOCK":
-        return _shelf(replace(s,coins=s.coins-100,restocks=s.restocks-1),rng,False), latent
-    if a.kind == "LEAVE":
-        return replace(s,phase=s.shopReturnPhase,stock=EMPTY_STOCK,offer=(),source=None,paidIndex=0,firstInitial=False),latent
-    if a.kind in ("EVENT_OPTION","SKIP_EVENT"):
-        return _event_option(s,a,rng),latent
-    if a.kind == "ADVANCE":
-        return _advance(s,rng,latent)
-    if a.kind == "CONFIRM_CORE":
-        return replace(s,phase="ADVANCE"),latent
-    if a.kind == "GENERATE_PAGE":
-        return _regular_page(s,rng),latent
-    if a.kind == "GENERATE_EVENT":
-        return _event_draw(s,rng),latent
-    if a.kind == "OPEN_SHOP":
-        return _shelf(s,rng,s.firstInitial,initial=True),latent
-    raise InvalidState("unrecognized action")
-
-
-def _drain_forced(s: PublicState, rng: Random, latent: Latent) -> tuple[PublicState,Latent]:
+def advance_to_decision(s: PublicState, rng: Random, latent: CoinLatent | None=None) -> PublicState:
+    """Sample only forced route steps, stopping at the next visible decision."""
+    latent = sample_latent(s,rng) if latent is None else latent
     while s.phase in FORCED_PHASES:
-        s,latent = _single_step(s,FORCED_ACTIONS[s.phase],rng,latent)
-    return s,latent
-
-
-def advance_to_decision(s: PublicState, rng: Random, latent: Latent | None=None) -> Transition:
-    """Collapse forced UI actions, conditioning beliefs at EVERY boundary.
-
-    CORE balances remain observation boundaries even though no choice is
-    made there. Battles 7/8 and (when no NPC) 14/15 are observed jointly, as
-    specified in section 9.2. EVENT/PAGE/ENHANCE_PAGE/SHOP are never automatically decided.
-    """
-    latent = sample_latent(s,rng) if latent is None else latent
-    s,latent = _drain_forced(s,rng,latent)
-    # Forced transitions display offers or move between interfaces; none
-    # confirms an ordinary potential. The six cores are a fixed constant.
-    return Transition(s,s,latent,0,is_terminal(s))
-
-
-def step(s: PublicState, a: Action, rng: Random, latent: Latent | None=None,
-         collapse_forced: bool=True, validate_action: bool=True) -> Transition:
-    """Apply a public action and sample its current-rule outcomes.
-
-    validate_action=False is ONLY for trusted planning loops that obtained
-    `a` from legal_actions(the SAME immutable state). External/software calls
-    retain the default validation; do not use this flag to accept UI input.
-    """
-    if validate_action and a not in legal_actions(s):
-        raise InvalidState(f"illegal action {a} in phase {s.phase}")
-    before = score(s)
-    latent = sample_latent(s,rng) if latent is None else latent
-    t,latent = _single_step(s,a,rng,latent)
-    if t.restocks < 0 or any(x<0 for row in t.stock for x in row):
-        raise InvalidState("negative refresh count or inventory")
-    if collapse_forced:
-        t,latent = _drain_forced(t,rng,latent)
-    return Transition(t,t,latent,score(t)-before,is_terminal(t))
+        if s.phase == "ADVANCE":
+            s,latent = _advance(s,rng,latent)
+        elif s.phase == "CORE":
+            s = replace(s,phase="ADVANCE")
+        elif s.phase == "DRAW":
+            s = _regular_page(s,rng)
+        elif s.phase == "EVENT_DRAW":
+            s = _event_draw(s,rng)
+        elif s.phase == "SHOP_UNSEEN":
+            s = _shelf(s,rng,initial=True)
+    return s
 
 
 def to_jsonable(obj: Any) -> Any:
@@ -873,164 +704,3 @@ def to_jsonable(obj: Any) -> Any:
     if isinstance(obj,dict):
         return {str(k):to_jsonable(v) for k,v in obj.items()}
     return obj
-
-
-def state_from_dict(data: dict) -> PublicState:
-    d = dict(data)
-    if "modelVersion" in d:
-        if "model" in d and d["model"]!=d["modelVersion"]:
-            raise InvalidState("MODEL_VERSION_CONFLICT")
-        d["model"]=d.pop("modelVersion")
-    required={f.name for f in fields(PublicState)}
-    if required-set(d):
-        raise InvalidState("INPUT_INCOMPLETE",sorted(required-set(d)))
-    if set(d)-required:
-        raise InvalidState("INPUT_UNKNOWN_FIELDS",sorted(set(d)-required))
-    def integer(x):
-        if not isinstance(x,Real) or isinstance(x,bool) or not isfinite(x) or x!=int(x):
-            raise InvalidState("NONINTEGER_STATE_FIELD",repr(x))
-        return int(x)
-    for key in ("node","floor","cap","h","coins","paidIndex","restocks","shopOrdinal","k","eventId"):
-        d[key]=integer(d[key])
-    for key in ("P","Q","freeEnhance","firstInitial"):
-        if d[key] not in (False,True,0,1):raise InvalidState("NONBOOLEAN_STATE_FIELD",key)
-        d[key]=bool(d[key])
-    for key in ("H","pools","stock","offer"):
-        if key in d:
-            d[key] = tuple(tuple(integer(v) for v in row) for row in d[key])
-    for key in ("seen","eventOptions"):
-        if key in d:
-            d[key] = tuple(integer(x) for x in d[key])
-    for key in ("eBel","cBel"):
-        if key in d:
-            b=[]
-            for row in d[key]:
-                p=row[-1]
-                if isinstance(p,dict):p=F(integer(p["numerator"]),integer(p["denominator"]))
-                elif isinstance(p,(list,tuple)):p=F(*p)
-                else:p=F(p)
-                b.append((*map(integer,row[:-1]),p))
-            d[key]=tuple(b)
-    if isinstance(d.get("source"),dict):
-        src=dict(d["source"])
-        if set(src)!={f.name for f in fields(Source)}:raise InvalidState("SOURCE_INCOMPLETE_OR_UNKNOWN_FIELDS")
-        src["boundRole"]=integer(src["boundRole"])
-        if src["rerollAllowed"] not in (False,True,0,1):raise InvalidState("SOURCE_REROLL_FLAG")
-        src["rerollAllowed"]=bool(src["rerollAllowed"])
-        d["source"] = Source(**src)
-    elif not d.get("source"):
-        d["source"] = None
-    state=PublicState(**d)
-    validate_state(state)
-    return state
-
-
-def validate_state(s: PublicState) -> None:
-    """Validate a COMPLETE software snapshot; never fill missing history."""
-    if not isinstance(s,PublicState):
-        raise InvalidState("INVALID_PUBLIC_STATE_TYPE")
-    if not isinstance(s.model,str):
-        raise InvalidState("UNSUPPORTED_MODEL_VERSION")
-    if s.model != MODEL_VERSION:
-        raise InvalidState("MODEL_VERSION_MISMATCH",s.model)
-    integer_fields=("node","floor","cap","h","coins","paidIndex","restocks","shopOrdinal","k","eventId")
-    for name in integer_fields:
-        if type(getattr(s,name)) is not int:
-            raise InvalidState("DIRECT_STATE_REQUIRES_INTEGER",name)
-    for name in ("P","Q","freeEnhance","firstInitial"):
-        if type(getattr(s,name)) is not bool:
-            raise InvalidState("DIRECT_STATE_REQUIRES_BOOLEAN",name)
-    for name in ("H","pools","stock","offer"):
-        rows=getattr(s,name)
-        if not isinstance(rows,tuple) or any(not isinstance(row,tuple) for row in rows):
-            raise InvalidState("DIRECT_STATE_REQUIRES_IMMUTABLE_TUPLES",name)
-        if any(type(v) is not int for row in rows for v in row):
-            raise InvalidState("DIRECT_STATE_REQUIRES_INTEGER",name)
-    for name in ("seen","eventOptions"):
-        values=getattr(s,name)
-        if not isinstance(values,tuple) or any(type(v) is not int for v in values):
-            raise InvalidState("DIRECT_STATE_REQUIRES_INTEGER_TUPLE",name)
-    for name in ("eBel","cBel"):
-        rows=getattr(s,name)
-        if not isinstance(rows,tuple) or any(not isinstance(row,tuple) for row in rows):
-            raise InvalidState("DIRECT_STATE_REQUIRES_IMMUTABLE_TUPLES",name)
-        if any(type(v) is not int for row in rows for v in row[:-1]):
-            raise InvalidState("DIRECT_STATE_REQUIRES_INTEGER",name)
-    phases=FORCED_PHASES|frozenset(("PAGE","ENHANCE_PAGE","EVENT","SHOP","END"))
-    if not isinstance(s.model,str) or not s.model or s.phase not in phases:
-        raise InvalidState("UNKNOWN_STATE_MODEL_OR_PHASE")
-    if not 1<=s.node<=len(ROUTE)+1 or not 0<=s.floor<=20:
-        raise InvalidState("ROUTE_POSITION_OUT_OF_RANGE")
-    if s.floor!=(0 if s.node==1 else ROUTE[s.node-2][1]):
-        raise InvalidState("FLOOR_NODE_MISMATCH")
-    if s.cap<0 or not 0<=s.h<=10 or not 0<=s.k<=4:
-        raise InvalidState("NEGATIVE_OR_OUT_OF_RANGE_RESOURCE")
-    if not 0<=s.paidIndex<=6 or not 0<=s.restocks<=2 or not 0<=s.shopOrdinal<=4:
-        raise InvalidState("SHOP_COUNTER_OUT_OF_RANGE")
-    if s.freeEnhance and s.paidIndex!=0:raise InvalidState("FREE_ENHANCEMENT_WITH_PAID_HISTORY")
-    if s.h>=10 and s.Q:raise InvalidState("NONCANONICAL_Q_AT_H10")
-    if len(s.stock)!=2 or any(len(row)!=3 or any(n<0 for n in row) for row in s.stock):
-        raise InvalidState("INVALID_STOCK")
-    if sum(map(sum,s.stock))>8:raise InvalidState("STOCK_EXCEEDS_EIGHT_SLOTS")
-    if len(s.pools)!=6 or any(not 0<=x<=6 for p in s.pools for x in p):
-        raise InvalidState("INVALID_ORDERED_POOLS")
-    if any(len(row)!=5 for row in s.H):raise InvalidState("INVALID_H_SHAPE")
-    if any(r not in (1,2,3) or q not in (1,2) or not 0<=t<=6 or not 1<=l<=6 or n<1 for r,q,t,l,n in s.H):
-        raise InvalidState("INVALID_LEARNED_CATEGORY")
-    if len({row[:4] for row in s.H})!=len(s.H) or tuple(sorted(s.H))!=s.H:
-        raise InvalidState("NONCANONICAL_H")
-    if sum(row[4] for row in s.H)>36:
-        raise InvalidState("LEARNED_COUNT_EXCEEDS_36")
-    if s.cap!=sum(row[2]*row[4] for row in s.H)+sum(map(sum,s.pools)):
-        raise InvalidState("TARGET_CAP_POOL_H_MISMATCH")
-    for role in (1,2,3):
-        for quality,expected in ((1,3),(2,9)):
-            total=sum(row[4] for row in s.H if row[0]==role and row[1]==quality)+len(s.pools[2*(role-1)+quality-1])
-            if total!=expected:
-                raise InvalidState("ROLE_QUALITY_CATALOGUE_MISMATCH",(role,quality,total,expected))
-    for name,width in (("eBel",3),("cBel",3)):
-        bel=getattr(s,name)
-        if not bel or any(len(row)!=width for row in bel):raise InvalidState("INVALID_BELIEF_SHAPE",name)
-        if any(not isinstance(row[-1],F) or row[-1]<=0 for row in bel) or sum((row[-1] for row in bel),ZERO)!=ONE:
-            raise InvalidState("INVALID_BELIEF_MASS",name)
-        if any(not 0<=row[0]<=5 or not 0<=row[1]<=3 or (row[0]==5 and row[1]!=0) for row in bel):
-            raise InvalidState("INVALID_BELIEF_COUNTER",name)
-        if len({row[:-1] for row in bel})!=len(bel):raise InvalidState("DUPLICATE_BELIEF_ROWS",name)
-    if s.source is not None:
-        src=s.source
-        if not isinstance(src,Source) or src.rarity not in ("regular","common","rare") or src.roleMode not in ("any","main","bound"):
-            raise InvalidState("INVALID_POTENTIAL_SOURCE")
-        if type(src.boundRole) is not int or type(src.rerollAllowed) is not bool:
-            raise InvalidState("DIRECT_SOURCE_REQUIRES_CANONICAL_TYPES")
-        if src.returnPhase not in ("ADVANCE","SHOP","END") or (src.roleMode=="bound" and src.boundRole not in (1,2,3)):
-            raise InvalidState("INVALID_POTENTIAL_SOURCE_BINDING")
-    if s.phase in ("DRAW","PAGE","ENHANCE_PAGE") and s.source is None:
-        raise InvalidState("SOURCE_REQUIRED_FOR_POTENTIAL_PHASE")
-    if s.phase in ("PAGE","ENHANCE_PAGE"):
-        if not 1<=len(s.offer)<=3 or any(len(c)!=7 for c in s.offer):raise InvalidState("INVALID_VISIBLE_OFFER")
-        old_counts=Counter()
-        for c in s.offer:
-            new,r,q,t,old,level,idx=c
-            if r not in (1,2,3) or q not in (1,2) or not 0<=t<=6 or not 1<=level<=6:
-                raise InvalidState("INVALID_VISIBLE_CANDIDATE")
-            if new==1:
-                if s.phase!="PAGE" or old!=0 or level>3:raise InvalidState("INVALID_NEW_CANDIDATE")
-                pool=s.pools[2*(r-1)+q-1]
-                if not 1<=idx<=len(pool) or pool[idx-1]!=t:raise InvalidState("VISIBLE_NEW_POOL_MISMATCH")
-            elif new==0:
-                old_counts[(r,q,t,old)]+=1
-                if idx!=0 or not 1<=old<6 or level not in ({old+1} if s.phase=="PAGE" else {min(6,old+1),min(6,old+2)}):
-                    raise InvalidState("INVALID_OLD_CANDIDATE")
-            else:raise InvalidState("INVALID_CANDIDATE_NEW_FLAG")
-        counts={row[:4]:row[4] for row in s.H}
-        if any(n>counts.get(cat,0) for cat,n in old_counts.items()):raise InvalidState("VISIBLE_OLD_H_MISMATCH")
-    elif s.offer:
-        raise InvalidState("OFFER_OUTSIDE_SELECTION_PHASE")
-    if 121 in s.seen or len(set(s.seen))!=len(s.seen) or any(e not in EVENT_DATA for e in s.seen):raise InvalidState("INVALID_EVENT_SEEN_SET")
-    if s.phase=="EVENT":
-        if (s.eventId!=121 and s.eventId not in s.seen) or s.eventId not in EVENT_DATA:raise InvalidState("EVENT_MUST_ALREADY_BE_SEEN")
-        if any(e not in EVENT_DATA[s.eventId][2] for e in s.eventOptions) or 0 not in s.eventOptions:
-            raise InvalidState("INVALID_CURRENT_EVENT_OPTIONS")
-
-
-state_to_dict = to_jsonable

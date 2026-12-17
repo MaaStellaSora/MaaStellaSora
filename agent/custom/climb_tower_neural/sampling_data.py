@@ -1,117 +1,19 @@
 """Run-scoped game observations and confirmed actions for state-space research."""
-from collections import defaultdict
-from contextlib import closing, contextmanager
-from contextvars import ContextVar
-from dataclasses import fields, is_dataclass
-from datetime import datetime
-from enum import Enum
+from contextlib import contextmanager
 from pathlib import Path
 import hashlib
 import json
 import os
 import sqlite3
-import threading
-import time
 import uuid
 
-from .critic.rules import MAX_POTENTIAL_LEVEL, shared_enhancement_bonus
-from .language import catalog_name_field, catalog_name_fields
-
-from .event_mapping import has_potential_reward
-from .sampling_evidence import ObservedInventory, ReadEvidence, observation_signature, raw_ocr, recognition_roi
-from .name_matching import NameMatch, clean_name, identity_key, match_name
-from .research_data import compact_preset, compact_record
-from .research_store import DATABASE_FILE, ResearchStore, valid_upload_consent
-from .sampling_journal import JournalRollbackError, append_record, repair_journal, rollback
-from .session import LINK_FIELDS, RunSession
-
-
-VERSION = "maa-run-observations-20261115.1"
-SCHEMA_VERSION = 4
-SKIP_FIELDS = {"image", "raw_image", "draw_images", "layout", "potential_layouts"}
-
-
-def timestamp():
-    return datetime.now().astimezone().isoformat(timespec="milliseconds")
-
-
-def snapshot(value):
-    if isinstance(value, Enum):
-        return value.name
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, Path):
-        return value.name
-    if is_dataclass(value):
-        return {f.name: snapshot(getattr(value, f.name)) for f in fields(value)
-                if not f.name.startswith("_") and f.name not in SKIP_FIELDS}
-    if isinstance(value, dict):
-        return {str(k): snapshot(v) for k, v in value.items() if str(k) not in SKIP_FIELDS}
-    if isinstance(value, (list, tuple)):
-        return [snapshot(v) for v in value]
-    if hasattr(value, "__dict__"):
-        return {k: snapshot(v) for k, v in vars(value).items()
-                if not k.startswith("_") and k not in SKIP_FIELDS}
-    if hasattr(value, "__slots__"):
-        return {k: snapshot(getattr(value, k)) for k in value.__slots__
-                if not k.startswith("_") and k not in SKIP_FIELDS and hasattr(value, k)}
-    return None
-
-
-def write_json(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        for attempt in range(6):
-            try:
-                temporary.replace(path)
-                break
-            except PermissionError as error:
-                if os.name != "nt" or error.winerror not in (5, 32) or attempt == 5:
-                    raise
-                # A reader or competing replacement briefly holds the Windows file.
-                time.sleep(.01)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def process_alive(pid):
-    if pid == os.getpid():
-        return True
-    import ctypes
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
-    kernel.OpenProcess.restype = ctypes.c_void_p
-    kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
-    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    handle = kernel.OpenProcess(0x1000, False, pid)
-    if not handle:
-        return ctypes.get_last_error() == 5  # An elevated, running Maa may deny access.
-    try:
-        code = ctypes.c_uint32()
-        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
-    finally:
-        kernel.CloseHandle(handle)
-
-
-class SamplingContext:
-    """A view passed only to our callbacks; the actual Maa Context is untouched."""
-    __slots__ = ("_context", "_collector")
-
-    def __init__(self, context, collector):
-        self._context = context
-        self._collector = collector
-
-    def __getattr__(self, name):
-        return getattr(self._context, name)
-
-    def run_recognition(self, entry, *args, **kwargs):
-        result = self._context.run_recognition(entry, *args, **kwargs)
-        if isinstance(entry, str) and "星塔" in entry:
-            self._collector.record_recognition(entry, args, kwargs, result)
-        return result
+from .potential_catalogue import PotentialNameIndex
+from .research_compaction import compact_preset, snapshot
+from .research_journal import ObservationWriteError, ResearchJournal, timestamp
+from .research_store import ResearchStore
+from .sampling_evidence import ObservedInventory, ReadCapture
+from .sampling_rewards import SamplingRewards, reward_candidates
+from .session import RunSession
 
 
 class SamplingCollector:
@@ -127,47 +29,56 @@ class SamplingCollector:
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_config_load_failed", {"error": str(error)})
             self.config = {"enabled": False}
         self.enabled = self.config.get("enabled", True)
+        self._loaded = False
         self.directory = self.app_dir / "debug/tower_sampling"
-        self.research_store = ResearchStore(self.directory)
+        self.journal = ResearchJournal(self.directory, logger, app_dir=self.app_dir)
+        self.research_store = ResearchStore(self.directory, logger)
         self.session_id = uuid.uuid4().hex
         self.task_id = None
-        self.sequence = 0
-        self.lock = threading.RLock()
-        self._read = ContextVar("tower_sampling_read", default=None)
+        self.lock = self.journal.lock
+        self.reads = ReadCapture(self.session, lambda: self.enabled and self.run_confirmed)
         self.inventory = ObservedInventory()
-        self.offer_index = 0
         self.last_wallet = None
-        self._pending_potential_floor = None
-        self._potential_floor_reads = {}
         self._last_pool_observation = None
         self._initial_pool_order_evidence = []
-        self._observations = {}
-        self.tracker = None
         self.preset = None
         self.preset_id = None
         self.target_vector = None
-        self.names = defaultdict(list)
-        self.local_names = defaultdict(list)
+        self._potential_names = None
+        self._known_name_fallback = False
         self.language = "unknown"
-        self.run = None
-        self.reward = None
-        self.last_enhancement_take = (None, None)
-        self.pending_selection = None
-        self.start_pending = False
-        self.run_confirmed = False
-        self._journal_rollback = {}
-        self._pending_journal_gap = None
-        self._pending_archives = set()
+        self.run_metadata = {}
+        self.rewards = SamplingRewards(self.session)
         self._finish_holds = 0
         self._deferred_finish = None
         self.settlement_seen = False
         self.settlement_result = None
-        self.event = None
         self.stock_scan_id = None
         self.upload = None
 
     def context(self, context):
-        return context if not self.enabled or isinstance(context, SamplingContext) else SamplingContext(context, self)
+        return self.reads.context(context) if self.enabled else context
+
+    @property
+    def run(self):
+        return self.journal.active_run
+
+    def note_observation(self, event_type, **payload):
+        with self.lock:
+            if self.enabled and self.run_confirmed:
+                # Field inventory read inside a dialogue action can precede its click.
+                if ((event_type == "note_source_started" and payload.get("source_type") == "battle"
+                     and payload.get("floor_complete"))
+                        or (event_type == "note_inventory_observed" and payload.get("page") == "field"
+                            and payload.get("complete") and (self.session.event_snapshot() or {}).get("clicked"))):
+                    self.rewards.close_event_reward()
+                return self.emit(event_type, **payload)
+
+    def shop_entered(self, node_name):
+        with self.lock:
+            if self.enabled and self.run_confirmed:
+                self.rewards.close_event_reward()
+                return self.emit("lifecycle_observed", lifecycle_type="shop_entry", node_name=node_name)
 
     def loaded(self):
         if not self.enabled:
@@ -179,179 +90,38 @@ class SamplingCollector:
             self.enabled = False
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_initialize_failed", {"error": str(error)})
 
-    def _safe(self, value):
-        if isinstance(value, str):
-            for path, replacement in ((self.app_dir, "$APP"), (Path.home(), "$USER")):
-                value = value.replace(str(path), replacement).replace(path.as_posix(), replacement)
-            return value
-        if isinstance(value, dict):
-            return {k: self._safe(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [self._safe(v) for v in value]
-        return value
-
     def emit(self, event_type, *, record_id=None, **payload):
         if not self.enabled:
             return
         try:
             with self.lock:
-                if not self.run_confirmed and event_type not in {
-                        "task_start", "task_end", "exploration_start",
-                        "exploration_start_confirmed", "exploration_end"}:
-                    return
-                # A potential-bearing event can instead roll a non-potential
-                # outcome. Once a real scene boundary is seen, its next reward
-                # must not be borrowed by a later battle page.
-                # Field inventory reads inside the dialogue action precede its
-                # click confirmation and do not end that event's reward chain.
-                if ((event_type == "note_source_started" and payload.get("source_type") == "battle"
-                     and payload.get("floor_complete"))
-                        or (event_type == "note_inventory_observed" and payload.get("page") == "field"
-                            and payload.get("complete") and self.event and self.event["clicked"])
-                        or (event_type == "lifecycle_observed" and payload.get("lifecycle_type") == "shop_entry")):
-                    self._clear_event_reward()
-                if event_type not in {"task_start", "task_end"}:
-                    header = {key: payload[key] for key in ("original_preset", "target_vector") if key in payload}
-                    payload = compact_record(event_type, snapshot(payload))
-                    if payload is None:
-                        return
-                    payload.update(header)
-                key = event_type, payload.get("page")
-                previous = self._observations.get(key)
-                signature = (observation_signature(payload) if event_type in {
-                    "note_floor_observed", "note_inventory_observed", "note_inventory_skipped"} else None)
-                if previous and signature == previous["signature"] and not self._pending_journal_gap:
-                    if event_type == "note_floor_observed":
-                        self._remember_floor(payload, previous["record_id"], previous["timestamp"])
-                    return previous["record_id"]
-                sequence = self.sequence + 1
-                run_id = self.run["run_id"] if self.run else None
-                run_sequence = self.run["record_count"] + 1 if self.run else None
-                row = dict(schema_version=SCHEMA_VERSION, collector_version=VERSION, event_type=event_type,
-                           record_type=event_type, timestamp=timestamp(), record_id=record_id or uuid.uuid4().hex,
-                           session_id=self.session_id,
-                           task_id=self.task_id, run_id=run_id, exploration_id=run_id,
-                           sequence=sequence, run_sequence=run_sequence,
-                           lang_type=self.language, observer="maa_local_UI_and_cached_OCR",
-                           server_confirmed=False, preset_id=self.preset_id,
-                           target_vector_complete=self.target_vector is not None)
-                row.update(payload)
-                row.update(session_id=self.session_id,
-                           task_id=self.task_id, run_id=run_id, exploration_id=run_id,
-                           sequence=sequence, run_sequence=run_sequence)
-                folder = self.directory / ("runs" if run_id else "sessions")
-                path = folder / f"{run_id or self.session_id}.jsonl"
-                self.sequence = sequence
-                if self.run:
-                    self.run["record_count"] = run_sequence
-                    self.run["last_sequence"] = sequence
-                if self._pending_journal_gap:
-                    row["journal_gap"] = self._pending_journal_gap
                 try:
-                    folder.mkdir(parents=True, exist_ok=True)
-                    if path in self._journal_rollback:
-                        rollback(path, self._journal_rollback[path])
-                        self._journal_rollback.pop(path)
-                    data = (json.dumps(self._safe(snapshot(row)), ensure_ascii=False) + "\n").encode("utf-8")
-                    append_record(path, data)
-                except OSError as error:
-                    if isinstance(error, JournalRollbackError):
-                        self._journal_rollback[path] = error.offset
-                    if self.run:
-                        gap = self.run.setdefault("journal_gap", dict(
-                            affected_from_sequence=sequence, affected_from_run_sequence=run_sequence,
-                            missing_record_count=0))
-                        gap.update(affected_through_missing_sequence=sequence,
-                                   affected_through_missing_run_sequence=run_sequence,
-                                   missing_record_count=gap["missing_record_count"] + 1)
-                        self.run["journal_integrity_complete"] = False
+                    written = self.journal.append_observation(event_type, payload, record_id=record_id,
+                        session_id=self.session_id, task_id=self.task_id, language=self.language,
+                        preset_id=self.preset_id, target_vector_complete=self.target_vector is not None)
+                except ObservationWriteError as error:
+                    if error.gap_start is not None:
                         self.inventory.uncertain("journal_record_missing",
-                                                 from_sequence=gap["affected_from_sequence"])
-                        self._pending_journal_gap = dict(gap)
-                        # Preserve the missing interval even if the process exits
-                        # before a later successful record can carry it.
-                        try:
-                            write_json(self.directory / "queue" / f"{run_id}.open.json", self.run)
-                        except OSError as marker_error:
-                            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed",
-                                              {"error": str(marker_error)})
+                                                 from_sequence=error.gap_start)
                     raise
-                self._pending_journal_gap = None
-                if signature is not None:
-                    self._observations[key] = dict(signature=signature, record_id=row["record_id"], timestamp=row["timestamp"])
-                if event_type == "note_floor_observed":
-                    self._remember_floor(payload, row["record_id"], row["timestamp"])
                 try:
-                    if not self.run and event_type == "task_end":
+                    if written is not None and event_type == "task_end" and not self.run:
                         self.research_store.release_session(self.session_id)
                 except (OSError, TypeError, ValueError, sqlite3.Error) as error:
                     self.logger.error("$agent.custom.action.climb_tower_neural.sampling_database_failed", {"error": str(error)})
-                return row["record_id"]
+                return written
         except (OSError, TypeError, ValueError) as error:
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_record_failed", {"error": str(error)})
-
-    def _remember_floor(self, payload, record_id, observed_at):
-        floor = (dict(floor=payload["floor"], record_id=record_id, page=payload.get("page"),
-                      source="floor_hud", timestamp=observed_at)
-                 if payload.get("complete") and payload.get("source") == "floor_hud"
-                 and payload.get("floor") is not None else None)
-        if payload.get("page") == "potential":
-            self._pending_potential_floor = floor
-
-    def new_read(self, kind, **links):
-        parent = self._read.get()
-        inherited = dict(parent.links) if parent else {}
-        inherited.update(self.session.current_action_links)
-        inherited.update({key: value for key, value in links.items() if key in LINK_FIELDS})
-        read = ReadEvidence(kind, inherited)
-        if kind == "potential_callback":
-            self._potential_floor_reads[read.read_id] = self._pending_potential_floor
-        self._pending_potential_floor = None
-        return read
-
-    @property
-    def current_read(self):
-        return self._read.get()
-
-    @contextmanager
-    def capture(self, kind=None, *, read=None, **links):
-        read = read if read is not None else self.new_read(kind, **links)
-        token = self._read.set(read)
-        try:
-            yield read
-        finally:
-            self._read.reset(token)
-            if read.kind == "potential_callback":
-                self._potential_floor_reads.pop(read.read_id, None)
-
-    def record_recognition(self, entry, args, kwargs, result):
-        if not self.enabled or not self.run_confirmed:
-            return
-        read = self._read.get()
-        raw = snapshot(result)
-        roi = recognition_roi(entry, args, kwargs)
-        override = kwargs.get("pipeline_override", args[1] if len(args) > 1 else {})
-        origin = dict(override.get(entry, {}).get("attach", {})) if isinstance(override, dict) else {}
-        native_reco_id = raw.get("reco_id") if isinstance(raw, dict) else None
-        if native_reco_id is None:
-            native_reco_id = getattr(result, "reco_id", None)
-        locator_id = origin.get("source_locator_reco_id")
-        # OCR attempts support the current read in memory. Persist its game
-        # value and quality at the business boundary, rather than every poll.
-        record_id = uuid.uuid4().hex
-        if read:
-            read.recognitions.append(dict(record_id=record_id, node_name=entry, roi=roi, raw_result=raw,
-                native_reco_id=native_reco_id, purpose=origin.get("purpose"), source_locator_reco_id=locator_id))
 
     def record_wallet(self, observation, *, native_reco_id=None):
         """Record the UI's final wallet reading without interpreting its OCR again."""
         if not self.enabled or not self.run_confirmed:
             return
-        read = self._read.get()
-        fields = dict(read_id=read.read_id, read_kind=read.kind, **read.links) if read else {}
+        read = self.reads.current
+        fields = dict(read_kind=read.kind, **read.links) if read else {}
         fields.update(observation)
         observation_id = fields.pop("observation_id")
-        fields["preceding_event_id"] = self.event["event_id"] if self.event else None
+        fields["preceding_event_id"] = self.rewards.event_context().get("event_id")
         recognition = read.recognition_by_id(native_reco_id) if read else None
         wallet_id = self.emit("wallet_observed", record_id=observation_id, **fields)
         self.last_wallet = dict(fields, record_id=wallet_id,
@@ -361,9 +131,21 @@ class SamplingCollector:
     def owned_fields(self):
         return self.inventory.fields()
 
-    def begin_task(self, language, strategy):
-        self.finish_at_boundary("task_restarted")
-        self.run_confirmed = self.start_pending = False
+    def begin_task(self, language, strategy, *, concerto_weight=0.0, model_id=None, recording_enabled=None):
+        self._retry_archives()
+        close_before_settings = recording_enabled is None or self.enabled
+        if close_before_settings:
+            self._finish_boundary_run("task_restarted")
+        if recording_enabled is not None:
+            self.enabled = recording_enabled
+            if self.enabled and not self._loaded:
+                self.loaded()
+                self._loaded = self.enabled
+            # Preserve the restart retry after recorder initialization.
+            self._retry_archives()
+            if not close_before_settings:
+                self._finish_boundary_run("task_restarted")
+        self._reset_run_observations()
         if not self.enabled:
             return
         if self.upload:
@@ -374,46 +156,30 @@ class SamplingCollector:
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_journal_cleanup_failed", {"error": str(error)})
         self.task_id = uuid.uuid4().hex
         self.language = language
-        self.tracker = self.preset = self.preset_id = self.target_vector = None
-        self.names.clear()
-        self.local_names.clear()
-        self.start_pending = False
-        self._pending_potential_floor = None
-        self._potential_floor_reads.clear()
-        self._last_pool_observation = None
+        self.run_metadata = {"concerto_weight": concerto_weight}
+        if model_id is not None:
+            self.run_metadata["model_id"] = model_id
+        interface = self.app_dir / "interface.json"
+        if interface.is_file():
+            version = json.loads(interface.read_text(encoding="utf-8-sig")).get("version")
+            if version:
+                self.run_metadata["maa_version"] = version
+        self.preset = self.preset_id = self.target_vector = None
+        self._potential_names = None
+        self._known_name_fallback = False
         self._initial_pool_order_evidence = []
-        self._observations.clear()
-        self.reward = self.pending_selection = self.event = None
         self.emit("task_start", strategy=strategy, observation_policy="stable_pages_only_v1")
 
-    def bind_preset(self, preset, tracker):
+    def bind_preset(self, preset, name_index: PotentialNameIndex | None = None):
         if not self.enabled or not self.run_confirmed:
             return
-        if self.run:
-            tracker.run_id = self.run["run_id"]
-        self.preset, self.tracker = compact_preset(snapshot(preset)), tracker
+        self.preset = compact_preset(snapshot(preset))
+        self._potential_names = name_index if name_index is not None else PotentialNameIndex(preset)
+        self._known_name_fallback = name_index is not None
         self.target_vector = [level for pool in preset["pools"] for level in pool]
         self._initial_pool_order_evidence = [{key: row[key] for key in (
             "role", "character_id", "quality", "region", "status", "basis") if key in row}
             for row in preset.get("pool_order_evidence", [])]
-        identities = []
-        self.names.clear()
-        self.local_names.clear()
-        for member in preset["party"]:
-            for target in member["targets"]:
-                identities.append(dict(target, role=member["role"], character_id=member["character_id"]))
-        identities.extend(preset.get("recognition_catalog", []))
-        for item in identities:
-            for field in catalog_name_fields():
-                if item.get(field):
-                    key = clean_name(item[field])
-                    if not any((identity_key(existing), existing.get("role")) ==
-                               (identity_key(item), item.get("role")) for existing in self.names[key]):
-                        self.names[key].append(item)
-                    if field == catalog_name_field(self.language) and not any(
-                            (identity_key(existing), existing.get("role")) ==
-                            (identity_key(item), item.get("role")) for existing in self.local_names[key]):
-                        self.local_names[key].append(item)
         key = [{"role": m["role"], "character_id": m["character_id"], "targets": m["targets"]}
                for m in preset["party"]]
         self.preset_id = hashlib.sha256(json.dumps(key, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
@@ -430,145 +196,62 @@ class SamplingCollector:
             for member in preset.get("bag_party", [])],
             source="visible_bag_inventory", **self.owned_fields())
 
-    def start_intent(self, node):
+    @property
+    def run_confirmed(self):
+        return self.journal.run_confirmed
+
+    @property
+    def start_pending(self):
+        return bool(self.run and self.run.get("awaiting_start"))
+
+    def start_intent(self, node, run_id):
         with self.lock:
-            if self.start_pending:
-                return self.run["run_id"] if self.run else None
-            self.finish_at_boundary("new_game_started")
-            self.start_pending = True
-            self.run_confirmed = False
-            if not self.enabled:
-                return
-            self._start_run(node)
-            return self.run["run_id"]
+            self._reset_run_observations()
+            if self.enabled:
+                self._start_run(node, run_id)
+            return run_id
 
     def confirm_start(self, evidence):
         """Confirm only the pending new run at its first successful entry anchor."""
         with self.lock:
-            if not self.start_pending or (self.enabled and (not self.run or not self.run.get("awaiting_start"))):
+            if not self.start_pending:
                 return False
-            self.start_pending = False
-            self.run_confirmed = True
-            if not self.enabled:
-                return True
-            self.run.update(full_run_start_observed=True, awaiting_start=False)
+            self.journal.confirm_start()
             self.inventory = ObservedInventory(full_start=True)
             record_id = self.emit("exploration_start_confirmed", full_run_start_observed=True,
                 boundary_evidence=evidence, start_attempt_record_id=self.run.get("start_attempt_record_id"),
                 **self.owned_fields())
-            self.run["start_confirmation_record_id"] = record_id
-            try:
-                write_json(self.directory / "queue" / f"{self.run['run_id']}.open.json", self.run)
-            except OSError as error:
-                self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed", {"error": str(error)})
+            self.journal.record_start_confirmation(record_id)
             return True
 
     def ensure_run(self):
         """Only an explicit new-game click creates a run; callbacks cannot attach."""
         return self.run["run_id"] if self.enabled and self.run_confirmed and self.run else None
 
-    def _start_run(self, evidence):
-        self._pending_journal_gap = None
-        run_id = uuid.uuid4().hex
-        if self.tracker:
-            self.tracker.run_id = run_id
-        self.run = dict(run_id=run_id, session_id=self.session_id,
-                        pid=os.getpid(), started_at=timestamp(), record_count=0,
-                        full_run_start_observed=False, awaiting_start=self.start_pending, language=self.language,
-                        unresolved_candidate_count=0)
-        if self.upload:
-            self.run["research_upload"] = self.upload.consent_for_run(run_id)
+    def _reset_run_observations(self):
+        """Reset recording state; RunSession owns the runtime occurrences."""
         self.inventory = ObservedInventory()
-        self.offer_index = 0
         self.last_wallet = None
-        self._pending_potential_floor = None
-        self._potential_floor_reads.clear()
         self._last_pool_observation = None
-        self._observations.clear()
-        self.reward = self.pending_selection = self.event = None
+        self.journal.reset_observations()
+        self.rewards.reset()
         self.stock_scan_id = None
         self.settlement_seen = False
         self.settlement_result = None
-        try:
-            write_json(self.directory / "queue" / f"{run_id}.open.json", self.run)
-        except OSError as error:
-            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed", {"error": str(error)})
-        self.run["start_attempt_record_id"] = self.emit("exploration_start", full_run_start_observed=self.run["full_run_start_observed"],
+
+    def _start_run(self, evidence, run_id):
+        manifest = dict(run_id=run_id, session_id=self.session_id,
+                        pid=os.getpid(), started_at=timestamp(), record_count=0,
+                        full_run_start_observed=False, awaiting_start=True, language=self.language)
+        if self.upload:
+            manifest["research_upload"] = self.upload.consent_for_run(run_id)
+        self.journal.open_run(manifest)
+        record_id = self.emit("exploration_start", full_run_start_observed=False,
                   observation_policy="stable_pages_only_v1",
-                  resumed=False, boundary_evidence=evidence, start_status="awaiting_entry",
+                  resumed=False, boundary_evidence=evidence, start_status="awaiting_entry", **self.run_metadata,
                   original_preset=self.preset, target_vector=self.target_vector,
                   **self.owned_fields())
-
-    def potential(self, potential, *, name_readings=(), resolved_item=None):
-        value = snapshot(potential)
-        row = {key: value[key] for key in ("index", "name", "rarity", "old_level", "new_level") if key in value}
-        role = getattr(getattr(potential, "trekker", None), "index", -1) + 1
-        runtime_item = bool(resolved_item and (resolved_item.get("provisional")
-                            or any(key.startswith("identity_runtime_") for key in resolved_item)))
-        if runtime_item:
-            resolution = NameMatch((resolved_item,), "runtime_resolved_item", 1.)
-            matches, item = resolution.items, resolved_item
-        else:
-            resolution = match_name(row.get("name", ""), self.names, role=role or None,
-                                    rarity=row.get("rarity"), preferred=self.local_names, party_bound=True)
-            matches = resolution.items
-            item = matches[0] if len(matches) == 1 else None
-            if item is None and self.tracker is not None and role in getattr(self.tracker, "local_roles", {}):
-                item = self.tracker.identify(row.get("name", ""), role=role, rarity=row.get("rarity"))
-                matches = (item,)
-        runtime_status = resolved_item.get("identity_runtime_status") if resolved_item is not None else None
-        runtime_unconfirmed = runtime_item and runtime_status != "confirmed"
-        if runtime_unconfirmed:
-            item = None
-        resolved_role = item["role"] if item else role or None
-        core = row.get("rarity") == "core"
-        before, after = row.get("old_level"), row.get("new_level")
-        before = before if before is not None and before >= 0 else None
-        after = after if after is not None and after >= 1 else None
-        # Fragments belong to one OCR result; repeated reads are independent evidence.
-        name = clean_name(row.get("name"))
-        sources = [reading.get("raw_result") or {} for reading in name_readings]
-        name_complete = bool(name and sources and len(name) >= len(resolution.matched_alias) and all(
-            source.get("hit") and name == clean_name(" ".join(r.get("text", "") for r in source.get("filtered_results", [])))
-            for source in sources))
-        name_confidence = min((r.get("score", 0.) for source in sources
-                               for r in source.get("filtered_results", [])), default=None)
-        validated = bool(item and role in (1, 2, 3) and resolution.method == "closest_name"
-                         and resolution.similarity >= resolution.minimum_similarity
-                         and resolution.similarity_gap >= resolution.minimum_gap
-                         and name_complete and name_confidence >= .85)
-        row.update(potential_id=item.get("potential_id") if item else None,
-                   local_identity=item.get("local_identity") if item else None,
-                   local_identity_namespace=item.get("local_identity_namespace") if item else None,
-                   catalog_id_namespace=item.get("catalog_id_namespace") if item else None,
-                   character_id=item.get("character_id") if item else None,
-                   role=resolved_role,
-                   target_level=item["target_level"] if item else None,
-                   identity_basis=(item.get("identity_basis") or resolution.method + ("_and_role" if role else "_unique_in_party")) if item else "unresolved",
-                   identity_name=(item.get(catalog_name_field(self.language)) if item else None),
-                   identity_similarity=None if runtime_item else resolution.similarity,
-                   identity_inferred=runtime_unconfirmed or bool(item and resolution.method == "closest_name" and not validated),
-                   identity_match_validated=validated,
-                   identity_matched_alias=resolution.matched_alias or None,
-                   identity_runner_up_similarity=resolution.runner_up_similarity,
-                   identity_similarity_gap=resolution.similarity_gap,
-                   identity_minimum_similarity=resolution.minimum_similarity,
-                   identity_minimum_gap=resolution.minimum_gap,
-                   identity_name_input_complete=name_complete,
-                   identity_name_min_confidence=name_confidence,
-                   id_candidates=[m["potential_id"] for m in matches if m.get("potential_id") is not None],
-                   local_identity_candidates=[m["local_identity"] for m in matches if m.get("local_identity")],
-                   canonical_rarity=item["rarity_class"] if item else None,
-                   trekker_index=resolved_role-1 if resolved_role else None, core=core,
-                   level_before=before, offered_level_after=after,
-                   level_after=min(after, 1 if core else MAX_POTENTIAL_LEVEL) if after is not None and after >= 0 else None,
-                   level_delta=after-before if after is not None and before is not None else None,
-                   is_new=before == 0 if before is not None else None,
-                   level_basis="Maa_core_0_to_1_convention" if core else "card_level_OCR")
-        if runtime_status is not None:
-            row.update(identity_runtime_status=runtime_status,
-                       identity_runtime_basis=resolved_item.get("identity_runtime_basis"))
-        return row
+        self.journal.record_start_attempt(record_id)
 
     @contextmanager
     def defer_finish(self):
@@ -586,473 +269,127 @@ class SamplingCollector:
             if pending is not None:
                 self.finish_run(**pending)
 
-    def finish_at_boundary(self, reason):
+    def _retry_archives(self):
         with self.lock:
-            for marker in tuple(self._pending_archives):
-                self._try_recover_marker(marker)
-        self.finish_run("settlement_saved" if self.settlement_seen else reason,
-                        completion_observed=self.settlement_seen, settlement=self.settlement_result)
+            self.research_store.retry_closed_runs()
 
-    def finish_run(self, reason, *, completion_observed, settlement=None):
+    def finish_at_boundary(self, reason, *, task_status=None):
+        self._retry_archives()
+        self._finish_boundary_run(reason, task_status=task_status)
+
+    def _finish_boundary_run(self, reason, *, task_status=None):
+        self.finish_run("settlement_saved" if self.settlement_seen else reason,
+                        completion_observed=self.settlement_seen, settlement=self.settlement_result,
+                        task_status=task_status)
+
+    def finish_run(self, reason, *, completion_observed, settlement=None, task_status=None):
         with self.lock:
             if self._finish_holds:
                 if self._deferred_finish is None:
                     self._deferred_finish = dict(reason=reason, completion_observed=completion_observed,
-                                                 settlement=settlement)
+                                                 settlement=settlement, task_status=task_status)
                 return
-        if not self.enabled or not self.run:
-            self.run_confirmed = self.start_pending = False
-            return
-        ready = None
-        with self.lock:
-            if not self.run:
+            if not self.enabled or not self.run:
                 return
-            if self.pending_selection:
-                self.inventory.uncertain("take_not_confirmed", offer_id=self.pending_selection["offer_id"])
+            pending_selection = self.rewards.selection_snapshot()
+            if pending_selection:
+                self.inventory.uncertain("take_not_confirmed", offer_id=pending_selection["offer_id"])
             final_inventory = self.owned_fields()
             final_inventory["final_owned"] = final_inventory.pop("owned")
+            terminal = {"task_status": task_status} if task_status is not None else {}
             end_record = self.emit("exploration_end", completion_observed=completion_observed, reason=reason,
                       **final_inventory,
                       settlement=settlement,
                       last_wallet_observation_id=(self.last_wallet or {}).get("record_id"),
-                      pending_selection=snapshot(self.pending_selection),
-                      full_run_start_observed=self.run["full_run_start_observed"])
-            manifest = dict(self.run, ended_at=timestamp(), reason=reason,
-                            completion_observed=completion_observed,
-                            complete=(self.run["full_run_start_observed"] and completion_observed
-                                      and self.run.get("journal_integrity_complete", True)),
-                            owned_history_complete=self.inventory.complete,
-                            target_vector_complete=self.target_vector is not None, preset_id=self.preset_id,
-                            research_database=DATABASE_FILE, collector_version=VERSION)
-            marker = self.directory / "queue" / f"{self.run['run_id']}.open.json"
-            if not end_record:
-                try:
-                    write_json(marker, manifest)
-                except OSError as error:
-                    self.logger.error("$agent.custom.action.climb_tower_neural.sampling_marker_open_failed", {"error": str(error)})
-            if end_record:
-                try:
-                    path = self.directory / "runs" / f"{self.run['run_id']}.jsonl"
-                    self.research_store.checkpoint(path)
-                    ready = self._release_run(path, manifest)
-                except (OSError, TypeError, ValueError, sqlite3.Error) as error:
-                    self._pending_archives.add(marker)
-                    self.logger.error("$agent.custom.action.climb_tower_neural.sampling_finalize_failed", {"error": str(error)})
-            self.run = None
-            self.run_confirmed = False
-            self._pending_journal_gap = None
-            self.start_pending = False
-            self.reward = self.pending_selection = self.event = None
-            self._pending_potential_floor = None
-            self._potential_floor_reads.clear()
+                      pending_selection=snapshot(pending_selection),
+                      full_run_start_observed=self.run["full_run_start_observed"], **terminal)
+            ready = self.research_store.close_run(self.journal, end_record, ended_at=timestamp(), reason=reason,
+                    completion_observed=completion_observed, owned_history_complete=self.inventory.complete,
+                    target_vector_complete=self.target_vector is not None, preset_id=self.preset_id, **terminal)
+            self.rewards.clear_active()
         if ready and self.upload:
             self.upload.finish_run(ready)
 
-    def _release_run(self, path, manifest):
-        ready = self.directory / "queue" / f"{manifest['run_id']}.ready.json"
-        authorized = valid_upload_consent(manifest)
-        if authorized and not ready.exists():
-            # Publish once, only after the database commit. The worker may pick it up immediately.
-            write_json(ready, {key: manifest[key] for key in ("run_id", "session_id", "pid",
-                                                              "research_database", "research_upload")})
-        self.research_store.release_run(path)
-        return ready if authorized else None
-
     def recover_interrupted(self):
-        self.directory.mkdir(parents=True, exist_ok=True)
-        # A separate database serializes recovery through journal cleanup without
-        # holding the research database's writer lock. Closing releases it on exit.
-        with closing(sqlite3.connect(self.directory / ".recovery.lock", timeout=0)) as lock:
-            try:
-                lock.execute("BEGIN IMMEDIATE")
-            except sqlite3.OperationalError as error:
-                if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
-                    raise
-                return
-            with self.lock:
-                self._recover_interrupted()
-
-    def _recover_interrupted(self):
-        sessions = set()
-        for marker in (self.directory / "queue").glob("*.open.json"):
-            session = self._try_recover_marker(marker)
-            if session and session != self.session_id:
-                sessions.add(session)
-        # A process can exit after committing its last run but before task_end.
-        for folder, pattern in (("queue", "*.ready.json"), ("sent", "*.json")):
-            for marker in (self.directory / folder).glob(pattern):
-                try:
-                    manifest = json.loads(marker.read_text(encoding="utf-8"))
-                    session = manifest.get("session_id")
-                    if (manifest.get("research_database") and session
-                            and (self.directory / "sessions" / f"{session}.jsonl").exists()
-                            and not process_alive(manifest["pid"])):
-                        sessions.add(session)
-                except FileNotFoundError:
-                    continue
-                except (OSError, KeyError, TypeError, ValueError) as error:
-                    self.logger.error("$agent.custom.action.climb_tower_neural.sampling_recovery_failed", {"marker": marker.name, "error": str(error)})
-        for session in sessions:
-            try:
-                self.research_store.release_session(session)
-            except (OSError, TypeError, ValueError) as error:
-                self.logger.error("$agent.custom.action.climb_tower_neural.sampling_journal_cleanup_failed", {"error": str(error)})
-
-    def _try_recover_marker(self, marker):
-        try:
-            session = self._recover_marker(marker)
-        except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as error:
-            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_recovery_failed", {"marker": marker.name, "error": str(error)})
-        else:
-            self._pending_archives.discard(marker)
-            return session
-
-    def _recover_marker(self, marker):
-        try:
-            manifest = json.loads(marker.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return
-        run_id = manifest["run_id"]
-        if uuid.UUID(run_id).hex != run_id or marker.name != f"{run_id}.open.json":
-            raise ValueError("Invalid sampling run ID")
-        # Only this collector can retry its own closed runs while its PID is alive.
-        if marker not in self._pending_archives and process_alive(manifest["pid"]):
-            return
-        path = self.directory / "runs" / f"{manifest['run_id']}.jsonl"
-        status = self.research_store.run_status(run_id)
-        if status and status != "open":
-            # A previous recovery may have committed before cleanup was interrupted.
-            manifest["research_database"] = DATABASE_FILE
-            self._release_run(path, manifest)
-            return manifest["session_id"]
-        if not path.exists():
-            if status:
-                raise ValueError("Missing journal for a checkpointed sampling run")
-            # The open marker is written before the first observation.
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch(exist_ok=True)
-        count, last, settlement_save, start_confirmation = 0, {}, None, None
-        damage = repair_journal(path)
-        if damage:
-            manifest["journal_integrity_complete"] = False
-        with path.open("rb+") as stream:
-            for line in stream:
-                last = json.loads(line)
-                count += 1
-                if (last.get("event_type") == "lifecycle_observed"
-                        and last.get("lifecycle_type") == "settlement_save"):
-                    settlement_save = last
-                if (last.get("event_type") == "exploration_start_confirmed"
-                        and last.get("full_run_start_observed") is True):
-                    start_confirmation = last
-            has_end = last.get("event_type") == "exploration_end"
-            full_start = bool(manifest["full_run_start_observed"] or start_confirmation)
-            completion = last.get("completion_observed", False) if has_end else settlement_save is not None
-            reason = (last.get("reason") if has_end else "settlement_saved" if completion
-                      else "process_ended_without_settlement")
-            if not has_end:
-                row = {key: last.get(key) for key in ("task_id", "lang_type", "preset_id",
-                       "target_vector_complete", "target_vector")}
-                row.update(schema_version=SCHEMA_VERSION, collector_version=VERSION,
-                           event_type="exploration_end", record_type="exploration_end", record_id=uuid.uuid4().hex,
-                           run_id=manifest["run_id"], exploration_id=manifest["run_id"],
-                           session_id=manifest["session_id"],
-                           sequence=max(last.get("sequence", 0), manifest.get("last_sequence", 0)) + 1,
-                           run_sequence=max(last.get("run_sequence") or count, manifest["record_count"]) + 1,
-                           timestamp=timestamp(), reason=reason, observer="local_log_recovery",
-                           completion_observed=completion,
-                           full_run_start_observed=full_start,
-                           completion_evidence_record_id=(settlement_save or {}).get("record_id"),
-                           boundary_recovered=True, server_confirmed=False)
-                if manifest.get("journal_gap"):
-                    row["journal_gap"] = manifest["journal_gap"]
-        if not has_end:
-            append_record(path, (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8"))
-        manifest.pop("data_file", None)
-        manifest.update(research_database=DATABASE_FILE,
-                        full_run_start_observed=full_start, awaiting_start=False,
-                        start_confirmation_record_id=(start_confirmation or {}).get("record_id"),
-                        complete=full_start and completion and manifest.get("journal_integrity_complete", True),
-                        completion_observed=completion,
-                        record_count=(last if has_end else row).get("run_sequence", count + (not has_end)),
-                        target_vector_complete=last.get("target_vector_complete", False),
-                        preset_id=last.get("preset_id"), collector_version=VERSION,
-                        reason=reason, recovered_at=timestamp(),
-                        ended_at=last.get("timestamp", manifest["started_at"]))
-        self.research_store.checkpoint(path)
-        self._release_run(path, manifest)
-        return manifest["session_id"]
-
-    def reward_chain(self, source):
-        if not self.ensure_run():
-            return
-        if not self.reward or self.reward["closed"]:
-            read = self._read.get()
-            self.reward = dict(reward_chain_id=uuid.uuid4().hex, source=source, pages=[],
-                               page=None, refresh_operation_id=None, closed=False,
-                               origin_operation_id=read.links.get("operation_id") if read else None)
-        return self.reward
+        with self.lock:
+            self.research_store.recover_interrupted(self.session_id)
 
     def prepare_offer(self, data):
-        chain = self.reward_chain(data.params.potential_source)
-        if chain is None:
+        if not self.ensure_run():
             return
-        if chain["page"] is None:
-            source_raw = data.params.potential_source
-            source = ("core" if data.core_potential else "level_up" if data.level_upped
-                      else source_raw if source_raw != "default" else "unknown")
-            chain["source_fields"] = dict(source=source, source_attribution="Maa_attach_and_banner")
-            event = self.event
-            pending = event and event.get("potential_reward_pending")
-            if event:
-                # Only the first reward after this click can consume the event;
-                # explicit sources and core/level banners consume it as well.
-                event["potential_reward_pending"] = False
-            if source == "unknown" and pending:
-                selection = event["selection"]
-                chain["source_fields"].update(source="event", source_inferred=True,
-                    source_attribution="confirmed_event_choice_and_following_reward_page",
-                    event_id=event["event_id"], source_event_id=event["event_id"],
-                    source_evidence=dict(event_choice_record_id=selection["record_id"],
-                        event_click_record_id=event["click_record_id"],
-                        selected_box=selection["selected_box"], selected_text=selection["selected_text"],
-                        displayed_consequence=selection["displayed_consequence"],
-                        selection_basis="selected_box_in_observed_event_menu",
-                        reward_page_basis="default_without_core_or_level_up_banner"))
-            self._new_offer_page(chain)
-        return chain["page"]
-
-    def _clear_event_reward(self):
-        if self.event:
-            self.event["potential_reward_pending"] = False
-            self.event["reward_boundary_seen"] = True
-        if self.reward and self.reward.get("source_fields", {}).get("source") == "event":
-            self.reward["closed"] = True
-
-    def _new_offer_page(self, chain):
-        self.offer_index += 1
-        previous = chain["pages"][-1] if chain["pages"] else None
-        page = dict(offer_id=uuid.uuid4().hex, offer_index=self.offer_index,
-                    refresh_index=len(chain["pages"]),
-                    refresh_parent_offer_id=previous["offer_id"] if previous else None,
-                    refresh_operation_id=chain["refresh_operation_id"],
-                    observation_count=0, fingerprint=None)
-        chain["pages"].append(page)
-        chain["page"] = page
-        return page
+        read = self.reads.current
+        source_raw = data.params.potential_source
+        source = ("core" if data.core_potential else "level_up" if data.level_upped
+                  else source_raw if source_raw != "default" else "unknown")
+        return self.rewards.prepare_offer(source_raw, source, read.links.get("operation_id") if read else None)
 
     def observe_offer(self, data, read=None):
         if not self.ensure_run():
             return
-        chain = self.reward_chain(data.params.potential_source)
-        page = self.prepare_offer(data)
-        repeated = page["observation_count"] > 0
-        offer_id = page["offer_id"]
-        read = read if read is not None else self.new_read("potential_page", offer_id=offer_id)
-        name_node = "星塔_神经网络_潜能_识别潜能名称"
-        names = read.matching(name_node)
-        level_nodes = ("星塔_神经网络_潜能_识别潜能等级", "星塔_神经网络_潜能_识别潜能等级后值")
-        levels = read.matching(level_nodes)
-        candidates = []
-        for slot, potential in enumerate(data.potentials):
-            name_roi = getattr(potential, "core_potential_name_roi" if potential.rarity == "core" else "general_potential_name_roi", None)
-            level_roi = getattr(potential, "general_potential_level_roi", None)
-            def adjusted(roi):
-                if roi is None:
-                    return None
-                x, y, width, height = roi
-                return [x, max(0, y-data.params.selected_potential_offset) if potential.selected else y, width, height]
-            name_roi, level_roi = adjusted(name_roi), adjusted(level_roi)
-            name = read.matching_within(name_node, name_roi) if name_roi else names[slot:slot+1]
-            level = read.matching_within(level_nodes, level_roi) if level_roi else levels[slot:slot+1]
-            resolved_items = getattr(data, "resolved_items", None)
-            p = self.potential(potential, name_readings=name,
-                               resolved_item=resolved_items[slot] if resolved_items else None)
-            candidates.append(p)
-            errors = []
-            if identity_key(p) is None:
-                errors.append("unresolved_identity")
-            elif not p["identity_name_input_complete"]:
-                errors.append("name_input_incomplete")
-            if p["level_before"] is None or p["offered_level_after"] is None or p["level_before"] < 0 or p["offered_level_after"] < 1:
-                errors.append("level_not_read")
-            if p["canonical_rarity"] is not None and p["rarity"] != p["canonical_rarity"]:
-                errors.append("rarity_catalog_conflict")
-            p.update(slot=slot, initial_level=p["offered_level_after"] if p["is_new"] else None,
-                     recognition_status="ok" if not errors else "unresolved",
-                     recognition_errors=errors)
-            if errors:
-                p["unresolved_values"] = {key: list(dict.fromkeys(row.get("text", "") for row in raw_ocr(records)))
-                    for key, records in (("name", name), ("level", level)) if records}
-        unresolved = sum(p["recognition_status"] != "ok" for p in candidates)
-        read_complete = bool(candidates) and unresolved == 0
-        fingerprint = [(identity_key(p) or p["name"], p["role"], p["rarity"],
-                        p["level_before"], p["offered_level_after"]) for p in candidates]
-        consistent = not repeated or page["fingerprint"] == fingerprint
-        if not repeated:
-            page["fingerprint"] = fingerprint
-        page["observation_count"] += 1
-        page["candidates"] = candidates
-        conflicts = self.inventory.audit(candidates, offer_id)
-        if not repeated:
-            self.run["unresolved_candidate_count"] += unresolved
-        source_raw = data.params.potential_source
-        source_fields = chain["source_fields"]
-        callback = self._read.get()
-        callback_floor = self._potential_floor_reads.pop(callback.read_id, None) if callback else None
-        if source_raw == "default" and callback_floor and not chain.get("floor_observation"):
-            chain["floor_observation"] = callback_floor
-        floor_observation = chain.get("floor_observation")
-        floor_basis = ("same_potential_callback_floor_hud" if floor_observation and not page["refresh_index"]
-                       else "same_reward_chain_floor_hud" if floor_observation
-                       else "not_observed_on_this_reward_chain")
-        owned_history = self.inventory.owned_history_fields()
-        signature = (candidates, consistent, conflicts, data.current_coin, data.refresh_cost, floor_observation, owned_history)
-        if repeated and page.get("observed_signature") == signature:
-            return offer_id
-        page["observed_signature"] = signature
-        bonus_fields = {}
-        if source_raw == "enhance":
-            bonus = None
-            if read_complete and consistent and not conflicts:
-                bonus = shared_enhancement_bonus((p["level_before"], p["offered_level_after"]) for p in candidates)
-            bonus_fields = dict(visible_shared_bonus=bonus, probability_eligible=bonus is not None)
-        self.emit("offer_reobserved" if repeated else "offer_observed", offer_id=offer_id,
-                  offer_index=page["offer_index"], reward_chain_id=chain["reward_chain_id"],
-                  refresh_index=page["refresh_index"], refresh_parent_offer_id=page["refresh_parent_offer_id"],
-                  refresh_operation_id=page["refresh_operation_id"], maa_refresh_count=data.refresh_count,
-                  page_generation_basis="successful_refresh" if page["refresh_index"] else "new_reward_after_confirmed_take_or_run_start",
-                  same_page_read_index=page["observation_count"], recognition_consistent=consistent,
-                  read_id=read.read_id,
-                  origin_operation_id=chain["origin_operation_id"],
-                  source_raw=source_raw, source_type=source_raw, **source_fields,
-                  level_upped=data.level_upped, core_potential=data.core_potential,
-                  candidates=candidates, candidate_read_complete=read_complete,
-                  candidates_complete=read_complete,
-                  recognition_status="ok" if read_complete and consistent else "unresolved",
-                  level_basis="Maa_core_0_to_1_convention" if data.core_potential else "card_level_OCR",
-                  inventory_conflicts=conflicts, **owned_history, **bonus_fields,
-                  main_trekker_index=0, trekker_index_basis="game_preset_party_roles",
-                  coin=data.current_coin, refresh_price=data.refresh_cost,
-                  floor=floor_observation["floor"] if floor_observation else None,
-                  floor_basis=floor_basis,
-                  floor_observation_id=floor_observation["record_id"] if floor_observation else None,
-                  preceding_event_id=self.event["event_id"] if self.event else None,
-                  preceding_event_relation=("confirmed_event_choice_reward_chain" if source_fields["source"] == "event"
-                                            else "last_observed_event_not_reward_attribution"))
+        offer_id = self.prepare_offer(data)["offer_id"]
+        read = read if read is not None else self.reads.new("potential_page", offer_id=offer_id)
+        candidates = reward_candidates(data, read, self.language, self._potential_names,
+                                       known_fallback=self._known_name_fallback)
+        observed = self.rewards.observe_offer(candidates, data, inventory=self.inventory)
+        if observed.record is not None:
+            self.emit(observed.event_type, **observed.record)
         return offer_id
 
     def cache_selection(self, potential, offer_id, operation_id):
         if not self.enabled or not self.run_confirmed:
             return
-        page = self.reward["page"]
-        observed = next((p for p in page["candidates"] if p["slot"] == potential.index), {})
-        selected = dict(observed)
-        self.pending_selection = dict(offer_id=offer_id, operation_id=operation_id,
-            reward_chain_id=self.reward["reward_chain_id"], selected=selected,
-            source_type=self.reward["source"], source_raw=self.reward["source"],
-            **self.reward["source_fields"])
+        self.rewards.cache_selection(potential.index, offer_id, operation_id)
 
     def selection_confirmed(self, evidence):
         if not self.enabled or not self.run_confirmed:
             return
-        if self.event:
-            self.event["potential_reward_pending"] = False
-        if not self.pending_selection:
+        selection = self.rewards.begin_selection_confirmation()
+        if not selection:
             return
         record_id = uuid.uuid4().hex
-        self.pending_selection["selection_observation_complete"] = self.inventory.confirm(
-            self.pending_selection["selected"], record_id)
-        written_id = self.emit("selection_ui_transition_observed", **self.pending_selection,
+        selection["selection_observation_complete"] = self.inventory.confirm(selection["selected"], record_id)
+        written_id = self.emit("selection_ui_transition_observed", **selection,
                                record_id=record_id,
                                operation_confirmed=True, confirmation_basis=evidence,
                                owned_complete=self.inventory.complete, owned_issues=list(self.inventory.issues))
-        if self.reward:
-            if (self.reward.get("source") == "enhance"
-                    and self.reward["reward_chain_id"] == self.pending_selection["reward_chain_id"]):
-                self.last_enhancement_take = self.reward["origin_operation_id"], written_id
-            self.reward["closed"] = True
-        self.pending_selection = None
+        self.rewards.complete_selection(written_id)
 
     def refresh_succeeded(self, offer_id, operation_id):
         if not self.enabled or not self.run_confirmed:
             return
-        chain = self.reward
-        if chain and chain["page"] and chain["page"]["offer_id"] == offer_id:
-            chain["refresh_operation_id"] = operation_id
-            return self._new_offer_page(chain)["offer_id"]
+        return self.rewards.refresh(offer_id, operation_id)
 
-    def model_decision(self, record):
-        observation = record.get("pool_identity_observation")
-        if not self.ensure_run() or observation is None:
-            return
-        observation = dict(pool_identity_observation=observation, **self.inventory.owned_history_fields())
+    def model_decision(self, decision, *, decision_index, pool_observation):
+        self.emit("model_decision", **decision, decision_index=decision_index)
+        observation = dict(pool_identity_observation=pool_observation, **self.inventory.owned_history_fields())
         if observation == self._last_pool_observation:
             return
         first = self._last_pool_observation is None
         self._last_pool_observation = snapshot(observation)
-        chain = self.reward if self.reward and not self.reward["closed"] else None
         self.emit("pool_observed", **observation,
-                  offer_id=chain["page"]["offer_id"] if chain and chain["page"] else None,
-                  event_id=self.event["event_id"] if self.event else None,
+                  offer_id=self.rewards.active_offer_id,
+                  event_id=self.rewards.event_context().get("event_id"),
                   stock_scan_id=self.stock_scan_id,
                   **({"initial_order_evidence": self._initial_pool_order_evidence} if first else {}))
 
-    def event_menu(self, question, choices):
-        if not self.ensure_run():
-            return
-        menu = dict(question=question, choices=snapshot(choices))
-        observed_choices = [dict(ui_index=index, text=choice.get("text"),
-            consequence=choice.get("consequence"), available=choice.get("available"),
-            observations={field: {key: value for key, value in reading.items() if key == "complete"}
-                          for field, reading in choice.get("observations", {}).items()})
-            for index, choice in enumerate(menu["choices"])]
-        observed = dict(question=question, choices=observed_choices)
-        signature = json.dumps(observed, sort_keys=True, ensure_ascii=False)
-        repeated = (self.event and self.event["signature"] == signature
-                    and not self.event["clicked"] and not self.event.get("reward_boundary_seen"))
-        if not repeated:
-            if self.reward:
-                self.reward["closed"] = True
-            self.event = dict(event_id=uuid.uuid4().hex, signature=signature, clicked=False, **menu)
-            self.emit("event_menu_observed", event_id=self.event["event_id"], **observed)
-        else:
-            self.event.update(menu)
+    def event_record_context(self):
+        return self.rewards.event_context()
 
-    def event_choice(self, result, attach):
-        if not self.run_confirmed or self.event is None or result.box is None:
-            return {}
-        self.event["wallet_before"] = (snapshot(self.last_wallet)
-                                       if result.detail.get("observed_coins") is not None else None)
-        selected_box = snapshot(result.box)
-        selected_ui_index = next((index for index, choice in enumerate(self.event["choices"])
-                                  if choice.get("box") == selected_box), None)
-        choice = dict(question=attach.get("last_question"), selected_text=attach.get("last_choice"),
-                  displayed_consequence=attach.get("last_consequence"),
-                  selected_ui_index=selected_ui_index,
-                  event_mapping={key: result.detail[key] for key in (
-                      "event", "option", "quiz_event_id", "selection_basis", "full_visible_menu", "ocr_missing")
-                                 if key in result.detail},
-                  **{key: result.detail[key] for key in ("floor", "floor_confirmed", "floor_candidates")
-                     if key in result.detail},
-                  operation_confirmed=False)
-        if self.event.get("choice_signature") != choice:
-            self.event["choice_signature"] = choice
-            record_id = self.emit("event_choice", event_id=self.event["event_id"], **choice)
-            self.event["choice_record_id"] = record_id
-            matches = [choice for choice in self.event["choices"] if choice.get("box") == selected_box]
-            self.event["selection"] = (dict(record_id=record_id, selected_box=selected_box,
-                selected_text=matches[0]["text"], displayed_consequence=matches[0]["consequence"])
-                if len(matches) == 1 else None)
-        return dict(event_id=self.event["event_id"], event_choice_record_id=self.event.get("choice_record_id"))
-
-    def event_clicked(self, evidence):
-        if not self.run_confirmed or self.event is None or self.event["clicked"]:
+    def event_menu(self, observation):
+        if not self.enabled or not self.run_confirmed or observation is None:
             return
-        self.event["clicked"] = True
-        self.event["click_record_id"] = self.emit("event_choice_click_observed", event_id=self.event["event_id"],
-                  event_choice_record_id=self.event.get("choice_record_id"),
-                  evidence=evidence, server_confirmed=False)
-        selection = self.event.get("selection")
-        self.event["potential_reward_pending"] = bool(selection and not self.event.get("reward_boundary_seen")
-            and has_potential_reward(selection["displayed_consequence"]))
+        if observation.get("reobserved") or self.rewards.observe_event_menu(observation):
+            event_type = "event_menu_reobserved" if observation.get("reobserved") else "event_menu_observed"
+            self.emit(event_type, **{key: value for key, value in observation.items()
+                                     if key not in {"repeated", "reobserved"}})
+
+    def event_choice(self, selection, *, observed_coins=None):
+        if not self.enabled or not self.run_confirmed or selection is None:
+            return None
+        wallet_before = snapshot(self.last_wallet) if observed_coins is not None else None
+        return self.rewards.record_event_choice(selection, wallet_before, self.emit)
+
+    def event_clicked(self, event, evidence):
+        if not self.enabled or not self.run_confirmed or event is None:
+            return
+        self.rewards.record_event_click(event, evidence, self.emit)

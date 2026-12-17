@@ -4,13 +4,20 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural import research_data
+from custom.climb_tower_neural import research_data, research_database
+from custom.climb_tower_neural.potential_catalogue import PotentialNameIndex
+from custom.climb_tower_neural.potential_reading import NAME_NODE
+from custom.climb_tower_neural.purchase_evidence import purchase_wallet_evidence
+from custom.climb_tower_neural.sampling_data import SamplingCollector
+from custom.climb_tower_neural.sampling_evidence import ReadEvidence
 
 
 def candidate(**overrides):
@@ -67,8 +74,8 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         path.parent.mkdir(exist_ok=True)
         path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
         payload = research_data.build_payload(path)
-        research_data.import_payload(self.database, payload)
-        return research_data.export_payload(self.database, "run-1")
+        research_database.insert_compact_payload(self.database, payload)
+        return research_database.export_payload(self.database, "run-1")
 
     def payloads(self, payload):
         return {row["record_id"]: json.loads(row["payload_json"])
@@ -76,11 +83,16 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
 
     def query(self, sql):
         with closing(sqlite3.connect(self.database)) as connection:
+            views = Path(__file__).with_name("fixtures") / "research_views.sql"
+            connection.executescript(views.read_text(encoding="utf-8"))
             return connection.execute(sql).fetchall()
 
     def test_ambiguous_candidates_and_quality_ranges_survive_compaction(self):
         payload = self.project(
-            ("prefix", "note_delta", note_delta()),
+            ("prefix", "note_delta", note_delta(operation_id="battle-before-event", floor=None,
+                floor_complete=False, probability_eligible=False)),
+            ("route", "note_source_floor_confirmed", dict(operation_id="battle-before-event",
+                source_type="battle", floor=14, floor_source="confirmed_battle_route")),
             ("attempt", "selection_result_attempt", dict(operation_id="unconfirmed-selection")),
             ("offer", "offer_observed", offer(candidates=[candidate(potential_id=None,
                 name="ambiguous name", id_candidates=[101, 102], recognition_status="conflict",
@@ -88,6 +100,8 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
             ("after", "note_delta", note_delta(operation_id="battle-4", floor=4)),
         )
         records = self.payloads(payload)
+        self.assertEqual((records["prefix"]["floor"], records["prefix"]["floor_source"]),
+                         (14, "confirmed_battle_route"))
         ambiguous, = records["offer"]["candidates"]
         self.assertEqual(ambiguous["id_candidates"], [101, 102])
         self.assertEqual(ambiguous["parsed_values"], [1, 2])
@@ -102,6 +116,76 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
                          [("prefix", "valid", 1), ("after", "partial", 0)])
         self.assertEqual(self.query("SELECT quality_status,usable_for_draw_statistics FROM potential_draw_validity"),
                          [("suspect", 0)])
+
+    def test_only_fallback_evidence_survives_decision_compaction(self):
+        fallback = dict(model_id="joint", concerto_weight=2, effective_concerto_weight=0,
+                        fallback_reason="unknown_notes", decision_index=2,
+                        action_record={"kind": "SELECT", "index": 1})
+        records = self.payloads(self.project(
+            ("joint", "model_decision", dict(joint_replay={}, values=[])),
+            ("fallback", "model_decision", dict(fallback, joint_replay={}, values=[])),
+        ))
+        self.assertNotIn("joint", records)
+        self.assertEqual(records["fallback"], fallback)
+
+    def test_purchase_receipt_stays_authoritative_when_archived_wallets_disagree(self):
+        before = dict(observation_id="before", coin=1216, coin_complete=True)
+        after = dict(observation_id="after", operation_id="buy", coin=1171, coin_complete=True)
+        receipt = purchase_wallet_evidence("buy", 45, [after], before_wallet=before, pipeline_wallet=after)
+        attempt = dict(operation_id="buy", wallet_before_observation_id="before")
+        result = dict(operation_id="buy", item={"price": 45}, success=True, reward_committed=True)
+        for after_rows, evidence, issue_code in (
+            ([], receipt, "purchase_archive_wallet_missing"),
+            ([("after", "wallet_observed", dict(after, coin=1151))], receipt, "purchase_archive_wallet_conflict"),
+            ([("after", "wallet_observed", after)], {}, None),
+        ):
+            with self.subTest(issue_code=issue_code):
+                payload = self.project(
+                    ("before", "wallet_observed", before),
+                    ("attempt", "purchase_attempt", attempt),
+                    *after_rows,
+                    ("later", "wallet_observed", dict(after, observation_id="later", coin=1151)),
+                    ("result", "purchase_result", dict(result, **evidence)),
+                )
+                stored = self.payloads(payload)["result"]
+                self.assertEqual((stored["coins_before"], stored["coins_after"], stored["purchase_debit"]), (1216, 1171, 45))
+                self.assertIs(stored["operation_confirmed"], True)
+                self.assertEqual(stored["wallet_observation_id"], "after")
+                self.assertEqual(stored["pipeline_wallet_observation_id"], "after" if evidence else "later")
+                issues = [row["code"] for row in payload["tables"]["quality_issues"] if row["record_id"] == "result"]
+                self.assertEqual(issues, [issue_code] if issue_code else [])
+
+    def test_unbound_offer_keeps_ocr_candidates_and_the_optional_known_fallback(self):
+        known = dict(potential_id=101, name_zh_cn="共有名称", rarity_class="rare", target_level=3)
+        local = dict(local_identity="local-slot", name_zh_cn="共有名称", rarity_class="rare",
+                     target_level=0, provisional=True)
+        preset = dict(language="jp", pools=[[3, 0]], party=[dict(
+            role=1, character_id=42, local_potential_catalogue=True, targets=[known, local])])
+        potential = SimpleNamespace(index=0, name="共有名称", rarity="rare", old_level=0, new_level=1,
+                                    trekker=SimpleNamespace(index=0))
+        page = SimpleNamespace(params=SimpleNamespace(potential_source="default"), potentials=[potential],
+                               core_potential=False, level_upped=False, refresh_count=0,
+                               current_coin=200, refresh_cost=10)
+        for shared_index in (False, True):
+            with self.subTest(shared_index=shared_index):
+                collector = SamplingCollector(self.directory / str(shared_index), Mock())
+                collector.begin_task("cn", "name-evidence-test")
+                collector.start_intent("start", collector.session.prepare_run())
+                collector.confirm_start("entered")
+                index = PotentialNameIndex(preset) if shared_index else None
+                collector.bind_preset(preset, index)
+                read = ReadEvidence("potential_page")
+                hits = [dict(text=potential.name, score=.97)]
+                read.recognitions.append(dict(node_name=NAME_NODE,
+                    raw_result=dict(hit=True, filtered_results=hits, all_results=hits)))
+                with patch.object(collector, "emit", wraps=collector.emit) as emit:
+                    collector.observe_offer(page, read)
+                observed, = (call.kwargs["candidates"][0] for call in emit.call_args_list
+                             if call.args == ("offer_observed",))
+                self.assertEqual(observed["id_candidates"], [101])
+                self.assertEqual(observed["local_identity_candidates"], [] if shared_index else ["local-slot"])
+                self.assertEqual(observed["potential_id"], 101 if shared_index else None)
+                self.assertEqual(observed["character_id"], 42 if shared_index else None)
 
 
 if __name__ == "__main__":

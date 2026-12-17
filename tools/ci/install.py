@@ -89,7 +89,6 @@ def transform_interface(interface: dict, version: str, platform_tag: str) -> dic
 
     transformed = json.loads(json.dumps(interface))
     transformed["version"] = version
-    transformed["custom_title"] = f"星塔助手{version}"
     transformed["agent"]["child_exec"] = child_exec
     transformed["agent"]["child_args"] = ["-u", "./agent/main.py"]
     return transformed

@@ -378,6 +378,7 @@
         ]
     },
     "星塔_神经网络_商店_特饮确认购买": {
+        "description": "购买按钮所在区域可能持续变化，点击后以潜能页的「拿走」按钮出现为准。",
         "recognition": {
             "type": "And",
             "param": {
@@ -389,14 +390,10 @@
         "action": {
             "type": "Click"
         },
+        "timeout": 4000,
         "next": [
-            "星塔_神经网络_商店_特饮奖励"
-        ],
-        "post_wait_freezes": {
-            "time": 200,
-            "timeout": 2000
-        },
-        "timeout": 2000
+            "星塔_节点_进入潜能选择_agent"
+        ]
     },
     "星塔_神经网络_商店_购买音符": {
         "recognition": {
@@ -437,22 +434,6 @@
             "timeout": 2000
         },
         "timeout": 2000
-    },
-    "星塔_神经网络_商店_特饮奖励": {
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": [
-                    "星塔_节点_进入潜能选择_agent"
-                ]
-            }
-        },
-        "action": {
-            "type": "DoNothing"
-        },
-        "next": [
-            "星塔_节点_选择潜能_agent"
-        ]
     },
     "星塔_神经网络_商店_读取音符奖励": {
         "recognition": {

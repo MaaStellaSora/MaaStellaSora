@@ -19,7 +19,7 @@ KR_PIPELINE = ROOT / "assets/resource/kr/pipeline/climb_tower"
 # 单测不启动原生 AgentServer 的消息线程；动作逻辑仍使用真实 Python 绑定类型。
 with patch("maa.agent.agent_server.AgentServer.custom_action", side_effect=lambda _name: lambda cls: cls), \
         patch("maa.agent.agent_server.AgentServer.custom_recognition", side_effect=lambda _name: lambda cls: cls):
-    from custom.climb_tower.climb_tower_shop import context as shop_context
+    from custom.climb_tower.climb_tower_shop.main import ShopAction
     from custom.climb_tower.climb_tower_shop.handler import ShopHandler
     from custom.climb_tower.climb_tower_shop.interactor import ShopInteractor
     from custom.climb_tower.climb_tower_event.main import EventRecognition
@@ -85,6 +85,7 @@ class KoreanPotentialLevelTests(unittest.TestCase):
             ("레벨12345", 70, (-1, -1)),
             ("레벨3→4→5", 140, (-1, -1)),
             ("34", 35, (-1, -1)),  # 缺少前缀时不能按短行判定为新潜能
+            ("레벨1t2", 125, (-1, -1)), ("레벨3+4스", 125, (-1, -1)),
             ("레벨1+3", 140, (-1, -1)),  # 宽行只识别到加成，缺少强化后的等级
         ]:
             with self.subTest(text=text, width=width):
@@ -142,87 +143,147 @@ class KoreanPotentialLevelTests(unittest.TestCase):
 
 
 class KoreanShopTests(unittest.TestCase):
-    def handler(self, lang="kr"):
-        with patch.object(shop_context, "Melodies"):
-            data = shop_context.ShopContext(params=SimpleNamespace(lang=lang, item_translations=shop_context.ITEM_TRANSLATIONS))
-        handler = ShopHandler.__new__(ShopHandler)
-        handler.data = data
-        return handler
+    SHOP = "星塔_节点_商店_商店主流程_agent"
+    ITEM = "星塔_节点_商店_购物_识别物品内容_agent"
+    COST = "星塔_节点_商店_识别强化所需金币_agent"
+    PRICE = "星塔_节点_商店_购物_识别物品价格_agent"
+
+    @classmethod
+    def setUpClass(cls):
+        # AgentServer 无法创建 Resource，使用独立进程读取各区服叠加后的节点。
+        command = """
+import json, sys
+from pathlib import Path
+from maa.resource import Resource
+from maa.tasker import Tasker, LoggingLevelEnum
+Tasker.set_stdout_level(LoggingLevelEnum.Off)
+root = Path(sys.argv[1])
+nodes = {}
+for lang in ("cn", "tw", "en", "jp", "kr"):
+    resource = Resource()
+    resource.use_cpu()
+    for layer in (["base"] if lang == "cn" else ["base", lang]):
+        if not resource.post_bundle(root / layer).wait().status.succeeded:
+            raise RuntimeError(layer)
+    nodes[lang] = {name: resource.get_node_data(name) for name in sys.argv[2:]}
+print(json.dumps(nodes))
+"""
+        output = subprocess.check_output(
+            [sys.executable, "-c", command, ROOT / "assets/resource", cls.SHOP, cls.ITEM, cls.COST, cls.PRICE],
+            timeout=60,
+        )
+        cls.nodes = json.loads(output.splitlines()[-1])
+
+    def setUp(self):
+        self.context = Mock()
+        self.context.get_node_data.side_effect = self.nodes["kr"].get
+        self.reader = ShopInteractor(self.context)
+        self.handler = ShopHandler(self.reader, ShopAction._init_data(self.context, self.SHOP))
+
+    def replay(self, node, *words):
+        # 按 OCR 框分别替换、过滤，原文和过滤结果保持独立。
+        recognition = self.nodes["kr"][node]["recognition"]
+        self.assertEqual(recognition["type"], "OCR")
+        param = recognition["param"]
+        raw, filtered = [], []
+        for i, word in enumerate(words):
+            box = [410 + 90 * i, 380, 85, 30]
+            raw.append(OCRResult(box=box, score=0.99, text=word))
+            text = apply_ocr_replacements(word, param["replace"])
+            if any(re.search(pattern, text) for pattern in param["expected"]):
+                filtered.append(OCRResult(box=box, score=0.99, text=text))
+        self.context.run_recognition.return_value = SimpleNamespace(all_results=raw, filtered_results=filtered)
 
     def test_item_name_and_quantity(self):
-        # 「체력의소리초15」来自实机日志（「×」被识别成「초」），其余按游戏文本的格式构造
-        handler = self.handler()
-        for text, expected in [
-            ("체력의소리초15", ("melody_of_stamina", 15)),
-            ("물의 소리×5", ("melody_of_aqua", 5)),
-            ("물의 소 리 × 5", ("melody_of_aqua", 5)),
-            ("집품의소리x15", ("melody_of_focus", 15)),
-            ("잠재력 특제 음료", ("potential_drink", 1)),
-            ("잠재력특제음료", ("potential_drink", 1)),
+        # 「체력의소리초15」来自实机日志。其余用例覆盖乘号漏识别、分框及数量缺失。
+        roi = self.handler.data.params.item_rois[0]
+        for words, expected in [
+            (["체력의소리초15"], ("melody_of_stamina", 15)),
+            (["체력의소리초1", "5"], ("melody_of_stamina", 15)),
+            (["체력의소리", "1", "5"], ("melody_of_stamina", 15)),
+            (["체력의소리", "초15"], ("melody_of_stamina", 15)),
+            (["물의 소 리 × 5"], ("melody_of_aqua", 5)),
+            (["물의", "소리", "5"], ("melody_of_aqua", 5)),
+            (["물의소리5"], ("melody_of_aqua", 5)),
+            (["집품의소리x15"], ("melody_of_focus", 15)),
+            (["행운의소리켰5"], ("melody_of_luck", 5)),
+            (["행운의소리", "앙5"], ("melody_of_luck", 5)),
+            (["잠재력", "특제 음료"], ("potential_drink", 1)),
+            (["물의 소리"], ("melody_of_aqua", 0)),
+            (["물의소리제5"], ("melody_of_aqua", 0)),
         ]:
-            with self.subTest(text=text):
-                self.assertEqual(handler._parse_item_name(text), expected)
+            with self.subTest(words=words):
+                self.replay(self.ITEM, *words)
+                self.assertEqual(self.handler._get_item_name_and_quantity(roi), expected)
+                self.context.run_recognition.assert_called_once_with(
+                    self.ITEM, self.reader.image, {self.ITEM: {"recognition": {"param": {"roi": roi["name_roi"]}}}},
+                )
+                self.context.run_recognition.reset_mock()
+
+    def test_korean_keywords_do_not_match_other_products(self):
+        aliases = [(key, re.sub(r"\s+", "", alias))
+                   for key, translations in self.handler.data.params.item_translations.items() for alias in translations["kr"]]
+        for key, name in aliases:
+            with self.subTest(key=key, name=name):
+                self.assertTrue(name)
+                self.assertEqual({owner for owner, word in aliases if word in name}, {key})
+
+    def test_non_korean_item_parsing(self):
         # 构造其他区服的输入，验证原有的词典和大小写、空格及乘号处理。
         for lang, text in [("cn", "水之音×5"), ("tw", "水之音x5"),
                            ("en", "Melody of Water X 5"), ("jp", "水の音符×5")]:
             with self.subTest(lang=lang):
-                self.assertEqual(self.handler(lang)._parse_item_name(text), ("melody_of_aqua", 5))
+                self.context.get_node_data.side_effect = self.nodes[lang].get
+                handler = ShopHandler(self.reader, ShopAction._init_data(self.context, self.SHOP))
+                self.assertEqual(handler._parse_item_name(text), ("melody_of_aqua", 5))
 
     def test_price(self):
         # 韩服 OCR 会把价格前的金币图标识别成「0」，并把原价和折扣价连在一起（「0200100」= 原价 200、折扣价 100）
-        price = kr_replace("climb_tower_agent_sub_shop.json", "星塔_节点_商店_购物_识别物品价格_agent")
+        roi = self.handler.data.params.item_rois[0]
         for raw, expected in [
             ("0200", 200), ("0200160", 160), ("0200100", 100), ("0400'", 400), ('"040o"', 400),
             ('090"', 90), ('6%072"', 72), ('09072"', 72), ('O9072"', 72), ('09045"', 45), ("04%0320", 320),
         ]:
             with self.subTest(raw=raw):
-                self.assertEqual(ShopHandler._clean_and_extract_price([price(raw)]), expected)
+                self.replay(self.PRICE, raw)
+                self.assertEqual(self.handler._get_item_price(roi), expected)
 
     def test_enhancement_cost_ignores_icon(self):
-        node = "星塔_节点_商店_识别强化所需金币_agent"
-        # AgentServer 无法创建 Resource，在独立的 MaaFramework 进程中读取叠加后的节点。
-        command = """
-import json, sys
-from maa.resource import Resource
-from maa.tasker import Tasker, LoggingLevelEnum
-Tasker.set_stdout_level(LoggingLevelEnum.Off)
-resource = Resource()
-for layer in sys.argv[2:]:
-    if not resource.post_bundle(layer).wait().succeeded:
-        raise RuntimeError(layer)
-print(json.dumps(resource.get_node_data(sys.argv[1])))
-"""
-        assets = ROOT / "assets/resource"
-        output = subprocess.check_output(
-            [sys.executable, "-c", command, node, assets / "base", assets / "kr"], timeout=60,
-        )
-        node_data = json.loads(output.splitlines()[-1])
-        recognition = node_data["recognition"]
-        self.assertEqual(recognition["type"], "OCR")
-        param = recognition["param"]
-        context = Mock()
-        context.get_node_data.return_value = node_data
-        reader = ShopInteractor(context)
-        # 回放来自实机日志的 OCR 输出。最后一项是构造的无费用输入。
+        # 费用按钮与潜能选择页的等级文字可能处在同一区域。
         for raw, expected in [
             ("2강화무료이", 0), ("2강화[무료이", 0), ("강화[무료이", 0),
             ("2강화[60이", 60), ("2강화[120이", 120), ("2강화[180이", 180), ("강화180이", 180),
-            ("강화", -1),
+            ("강화(무료+)", 0), ("é 강화(260 )", 260), ("강화", -1),
+            ("무료", 0), ("120", 120), ("레벨 2", -1), ("레벨 4→5", -1), ("−4", -1),
         ]:
             with self.subTest(raw=raw):
-                text = apply_ocr_replacements(raw, param["replace"])
-                result = OCRResult(box=[410, 380, 140, 30], score=0.99, text=text)
-                accepted = any(re.search(pattern, text) for pattern in param["expected"])
-                context.run_recognition.return_value = SimpleNamespace(
-                    all_results=[result], filtered_results=[result] if accepted else [],
-                )
-                self.assertEqual(reader.get_enhancement_cost(), expected)
-                context.run_recognition.assert_called_once_with(node, reader.image, {})
-                context.run_recognition.reset_mock()
+                self.replay(self.COST, raw)
+                self.assertEqual(self.reader.get_enhancement_cost(), expected)
+                self.context.run_recognition.assert_called_once_with(self.COST, self.reader.image, {})
+                self.context.run_recognition.reset_mock()
 
 
 class KoreanEventRuleTests(unittest.TestCase):
     rules = json.loads((ROOT / "agent/agent_config/ascension_event_kr.json").read_text(encoding="utf-8"))
+
+    def test_auto_advance_reads_the_entire_label(self):
+        # 避免「자동 진행 중」被分成两个框后，前一框误触发已开启的按钮。
+        flow = json.loads((KR_PIPELINE / "climb_tower_agent.json").read_text(encoding="utf-8"))
+        params = flow["星塔_韩服_开启自动前进_agent"]["recognition"]["param"]
+        icon, label = [item["recognition"] for item in params["all_of"]]
+        self.assertEqual(icon["type"], "TemplateMatch")
+        self.assertTrue(label["param"]["only_rec"])
+        pattern = label["param"]["expected"][0]
+        self.assertRegex("자동 진행", pattern)
+        self.assertNotRegex("자동 진행 중", pattern)
+
+    def test_variable_reward_probability(self):
+        # 与其他区服相同，650 币的概率不固定。构造另一项，防止未命中规则时回退到首项而误通过。
+        for rate in ("30%", "42.5%", "{0}%", "55％"):
+            self.check_choice("赌局", [("A", "30획득"), ("B", f"{rate} 확률로 650 획득")], "B")
+        self.check_choice("赌局", [("A", "300획득"), ("B", "42.5%확률로650으획득57.5%확률로200으차감")], "B")
+        for amount in ("6501", "65000", "65"):
+            self.check_choice("赌局", [("A", f"30% 확률로 {amount} 획득"), ("B", "30획득")], "B")
 
     def test_logged_events(self):
         cases = [
@@ -244,22 +305,25 @@ class KoreanEventRuleTests(unittest.TestCase):
                 ("신중하게행동하는게좋아", "100으소모1개의랜럼일반잠재력획득"), ("됐어", "300획득")], "신중하게행동하는게좋아"),
         ]
         for question, choices, expected in cases:
-            with self.subTest(question=question):
-                # 正确项均不在首位，未命中任何规则时的默认选择必须使测试失败。
-                self.assertNotEqual(choices[0][0], expected)
-                node = "星塔_节点_进行对话选择_agent"
-                context = Mock()
-                context.get_node_data.return_value = {"attach": {"rules": self.rules, "lang_type": "kr"}}
-                rows = [Choice(text, consequence, [i, 0, 1, 1]) for i, (text, consequence) in enumerate(choices)]
-                event = EventRecognition()
-                with patch.object(event, "_get_question_text", return_value=question), \
-                        patch.object(event, "_get_choice_texts", return_value=rows):
-                    result = event.analyze(context, SimpleNamespace(node_name=node, image=None))
-                selected = rows[result.box[0]]
-                self.assertEqual(selected.text, expected)
-                context.override_pipeline.assert_called_once_with({node: {"attach": {
-                    "last_question": question, "last_choice": expected, "last_consequence": selected.consequence,
-                }}})
+            self.check_choice(question, choices, expected)
+
+    def check_choice(self, question, choices, expected):
+        with self.subTest(question=question, choices=choices):
+            # 正确项均不在首位，未命中任何规则时的默认选择必须使测试失败。
+            self.assertNotEqual(choices[0][0], expected)
+            node = "星塔_节点_进行对话选择_agent"
+            context = Mock()
+            context.get_node_data.return_value = {"attach": {"rules": self.rules, "lang_type": "kr"}}
+            rows = [Choice(text, consequence, [i, 0, 1, 1]) for i, (text, consequence) in enumerate(choices)]
+            event = EventRecognition()
+            with patch.object(event, "_get_question_text", return_value=question), \
+                    patch.object(event, "_get_choice_texts", return_value=rows):
+                result = event.analyze(context, SimpleNamespace(node_name=node, image=None))
+            selected = rows[result.box[0]]
+            self.assertEqual(selected.text, expected)
+            context.override_pipeline.assert_called_once_with({node: {"attach": {
+                "last_question": question, "last_choice": expected, "last_consequence": selected.consequence,
+            }}})
 
 
 if __name__ == "__main__":

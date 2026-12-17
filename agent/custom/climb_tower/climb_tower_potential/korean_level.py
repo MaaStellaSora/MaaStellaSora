@@ -7,16 +7,12 @@ from utils import logger as logger_module
 logger = logger_module.get_logger(__name__)
 
 
-def _bonus(digits: str) -> int | None:
-    """无加成为 0；加成前多出的 4 是 OCR 误读的加号。"""
-    if not digits:
-        return 0
-    match = re.fullmatch(r"4?([1-9])", digits)
-    return int(match[1]) if match else None
+# 第一组是基础等级，第二组是加成。OCR 会把加号读成 4 或 t，也可能漏掉。
+_LEVEL = re.compile(r"([1-9])(?:[+4t]?([1-9]))?")
 
 
 def parse_korean_level(text: str, width: int) -> tuple[int, int]:
-    """读取基础等级，忽略额外加成；读数不完整或有歧义时返回 (-1, -1)。"""
+    """读取基础等级，忽略额外加成。读数不完整或有歧义时返回 (-1, -1)。"""
     unknown = (-1, -1)
     text = "".join(text.split())
     body = text.removeprefix("레벨")
@@ -27,45 +23,34 @@ def parse_korean_level(text: str, width: int) -> tuple[int, int]:
     if old > MAX_POTENTIAL_LEVEL:
         return unknown
 
-    # 例如「341」依次匹配基础等级 3、误读成 4 的加号和加成 1。加号也可能被读成 t 或完全漏掉。
-    level_with_bonus = r"([1-9])(?:[+4t]?[1-9])?"
     parts = re.split(r"→|->", body)
     if len(parts) == 2:
-        left = re.fullmatch(level_with_bonus, parts[0])
-        right = re.fullmatch(level_with_bonus, parts[1].removeprefix("레벨").rstrip("'%스소"))
+        left = _LEVEL.fullmatch(parts[0])
+        right = _LEVEL.fullmatch(parts[1].removeprefix("레벨").rstrip("'%스소"))
         if left and right and old < int(right[1]) <= MAX_POTENTIAL_LEVEL:
             return old, int(right[1])
         return unknown
     if len(parts) != 1:
         return unknown
 
-    single = re.fullmatch(level_with_bonus, body)
     if len(body) == 1 or width < 90:
         # 前缀丢失后，窄框内的「34」既可能是 3+4，也可能是分框的 3→4。
         if body == text and re.fullmatch(r"[1-9]{2}", body) and old < int(body[1]) <= MAX_POTENTIAL_LEVEL:
             return unknown
-        return (0, old) if single else unknown
-    if single and "+" in body:
-        return unknown  # 宽行只读到一侧的「等级+加成」，不能把加成解释为新等级。
+        return (0, old) if _LEVEL.fullmatch(body) else unknown
 
     # 宽行是强化。实机见过箭头漏识或误读为 0、大等符号，行末还可能混入韩文。
-    # 只接受样本里出现过的误字，避免从技能说明中拼出等级。
-    if body == text:
-        numeric_part = body
-        allowed = r"[0-9+t]+"
-    else:
-        numeric_part = body.rstrip("'%스소")
-        allowed = r"[0-9+t大]+"
-    if not re.fullmatch(allowed, numeric_part):
-        return unknown
-    digits = "".join(re.findall(r"[0-9]", numeric_part))
+    # 按原字符逐处尝试分隔，只有两边加成一致且新等级唯一时才接受。
+    line = body.rstrip("'%스소") if body != text else body
     candidates = set()
-    for i in range(1, len(digits)):
-        new = int(digits[i])
-        if old < new <= MAX_POTENTIAL_LEVEL:
-            before = _bonus(digits[1:i].removesuffix("0"))
-            after = _bonus(digits[i + 1:])
-            if before is not None and before == after:
+    for i in range(1, len(line)):
+        left = line[:i]
+        if left.endswith("0") or (body != text and left.endswith("大")):
+            left = left[:-1]
+        before, after = _LEVEL.fullmatch(left), _LEVEL.fullmatch(line[i:])
+        if before and after and before[2] == after[2]:
+            new = int(after[1])
+            if old < new <= MAX_POTENTIAL_LEVEL:
                 candidates.add(new)
     return (old, candidates.pop()) if len(candidates) == 1 else unknown
 

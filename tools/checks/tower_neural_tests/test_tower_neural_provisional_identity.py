@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agent"))
-from custom.climb_tower_neural import bag_preset_reader, bag_preset_scan
+from custom.climb_tower_neural import bag_preset_reader, bag_preset_scan, preset_tool
 from custom.climb_tower_neural.bag_preset_card import BagCard
 from custom.climb_tower_neural.observation import PotentialObservationIncomplete
 from custom.climb_tower_neural.potential_catalogue import PotentialNameIndex
@@ -21,6 +21,18 @@ def card(name, target, old=0):
 
 
 class ProvisionalIdentityTests(unittest.TestCase):
+    def test_one_missing_title_needs_distinct_exact_peers_of_its_own_quality(self):
+        rows = [dict(name_zh_cn=name, item_stype=41, item_rarity=2)
+                for name in ("飚速手推车", "第二张", "第三张")]
+        missing = dict(rarity_class="common", name_confirmed=False)
+        peers = [dict(name=name, rarity_class="common", name_confirmed=True)
+                 for name in ("第二张", "速手推车")]
+        cards = [missing, *peers, dict(rarity_class="rare")]
+        self.assertIs(preset_tool._remaining_card(missing, cards, rows, "name_zh_cn"), rows[2])
+        for text in ("第二张", "第二", "无关名称"):
+            peers[1]["name"] = text
+            self.assertIsNone(preset_tool._remaining_card(missing, cards, rows, "name_zh_cn"))
+
     def test_late_scroll_motion_is_applied_once_and_stillness_is_not_the_bottom(self):
         import numpy as np
 

@@ -296,8 +296,45 @@
             }
         },
         "next": [
+            "星塔_神经网络_商店_核心潜能离店已确认",
             "星塔_神经网络_商店_决策准备"
         ]
+    },
+    "星塔_神经网络_商店_强化卡面": {
+        "description": "拿走按钮在核心奖励页也会出现，等普通或稀有卡的品质标记出现再交给强化处理。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_节点_进入潜能选择_agent",
+                    {
+                        "recognition": {
+                            "type": "Or",
+                            "param": {
+                                "any_of": [
+                                    "星塔_节点_选择潜能_识别普通潜能数量_agent",
+                                    "星塔_节点_选择潜能_识别稀有潜能数量_agent"
+                                ]
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "timeout": 5000,
+        "next": [
+            "星塔_节点_选择潜能_agent"
+        ]
+    },
+    "星塔_神经网络_商店_核心潜能离店已确认": {
+        "description": "强化子流程已识别到下一层核心潜能。结束商店，把未领取的奖励交给星塔总循环。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "post_delay": 0
     },
     "星塔_神经网络_商店_选择离店": {
         "recognition": {

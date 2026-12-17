@@ -23,7 +23,7 @@ class ConfirmedShelfRefresh:
 
 
 @dataclass(frozen=True)
-class RefreshQuote:
+class ShopQuote:
     coin: int
     price: int
 
@@ -66,8 +66,8 @@ class ShopHandler:
     def scan_completeness(self):
         return ShelfCompleteness.inspect(self._scan_items, self.data.params)
 
-    def read_main_page_info(self, *, read_coin=False):
-        """确认商店主页，顺带读取强化费；交易后还需读到新的钱包。"""
+    def read_main_page_info(self, *, read_coin=False, reward_wallet=None):
+        """确认商店主页，优先使用本页余额，缺读时只沿用本次强化已核对的扣后余额。"""
         coin_read = not read_coin
         self.data.current_enhancement_cost = -1
         self.data.estimated_enhancement_cost = None
@@ -85,6 +85,9 @@ class ShopHandler:
                 self._update_enhancement_cost()
             if not coin_read:
                 self.update_coin()
+                if self.data.current_coin < 0 and reward_wallet is not None:
+                    self.session.use_reward_wallet(reward_wallet)
+                    self.data.current_coin = reward_wallet["coin"]
                 coin_read = self.data.current_coin >= 0
             return True if self.data.shop_type and coin_read else None
 
@@ -126,7 +129,7 @@ class ShopHandler:
         """以次数减少或实付费用与完整货架确认刷新，包括末次控件消失。"""
         if self.interactor.context.tasker.stopping:
             return ShopRefreshResult()
-        listed_quote = RefreshQuote(self.data.current_coin, self.data.refresh_cost)
+        listed_quote = ShopQuote(self.data.current_coin, self.data.refresh_cost)
         current_refresh_remaining = self.data.refresh_remaining
         coin_read, cost_read = False, False
 
@@ -142,7 +145,7 @@ class ShopHandler:
                 self.data.refresh_cost = self.interactor.get_refresh_cost()
                 cost_read = self.data.refresh_cost > 0
             if coin_read and cost_read:
-                return RefreshQuote(self.data.current_coin, self.data.refresh_cost)
+                return ShopQuote(self.data.current_coin, self.data.refresh_cost)
             return None
 
         checkout_quote = read_until(self.interactor.context, with_frame_context(self.interactor, before_refresh),
@@ -259,11 +262,17 @@ class ShopHandler:
 
     def _enhance(self, checkout) -> bool:
         """从已确认的商店主页执行一次强化。"""
-        task = self.interactor.enhance()
+        quote = ShopQuote(self.data.current_coin, self.data.current_enhancement_cost)
+        task = self.interactor.enhance(checkout)
         checkout.pipeline_succeeded = task.status.succeeded if task is not None else None
         if checkout.pipeline_succeeded:
+            if checkout.reached_core:
+                return False
+            wallet = self.session.current_wallet_observation
+            verified = (checkout.reward_observed and checkout.reward_taken and wallet and wallet["coin_complete"]
+                        and wallet["coin"] == checkout.model_wallet and quote.paid_balance(wallet["coin"]) is not None)
             self.interactor.update_image()
-            if self.read_main_page_info(read_coin=True):
+            if self.read_main_page_info(read_coin=True, reward_wallet=wallet if verified else None):
                 logger.debug("$agent.custom.action.climb_tower_shop.interactor.enhance.enhancement_succeeded")
                 return True
         else:

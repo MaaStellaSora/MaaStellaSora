@@ -169,6 +169,22 @@ class BagPresetReader:
         self._missing.pop(0)
         self.remember_view(current)
 
+    def defer_single_name(self):
+        """Keep the slot's measured values until all cards of its quality are visible."""
+        if len(self._missing) != 1 or not isinstance(self._missing[0], _CardIssue):
+            return False
+        issue = self._missing[0]
+        if issue.field != "name":
+            return False
+        member = next(row for row in self._members if row["position"] == issue.member_position)
+        card = member["cards"][issue.slot - 1]
+        if not self._known_member(member) or any(
+                other.name_deferred and other.rarity == card.rarity for other in member["cards"]):
+            return False
+        card.name_deferred = True
+        self._missing.clear()
+        return True
+
     def alternate_detail(self, target: DetailTarget, old_title):
         for _, card, _, box in self._visible_cards():
             name, confirmed = card.name()
@@ -295,13 +311,15 @@ class BagPresetReader:
                 name, confirmed = card.name()
                 target = next(iter(card.targets))
                 level = next(iter(card.levels))
-                if not confirmed and (self._known_member(member) or not clean_name(name)):
+                if not confirmed and not card.name_deferred and (self._known_member(member) or not clean_name(name)):
                     raise ValueError(f"背包角色{role}卡片{card.index + 1}完整名称未确认")
                 cards.append(dict(name=name, rarity_class=card.rarity, target_level=target,
                     level=level, name_confirmed=confirmed,
                     raw=dict(name_readings=card.readings, observations=card.observations,
                              name_confirmation=card.name_evidence,
                              bag_display_index=card.index)))
+                if card.name_deferred and not confirmed:
+                    cards[-1]["name_deferred"] = True
             if Counter(card["rarity_class"] for card in cards) != {"core": 4, "rare": 3, "common": 9}:
                 raise ValueError(f"背包角色{role}未读到完整4/3/9潜能品质")
             if not member["name"] or member["obtained_count"] is None:

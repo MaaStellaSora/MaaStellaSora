@@ -52,6 +52,7 @@ class RunSession:
             self.run_id = None
             self.run_confirmed = False
             self.current_wallet_observation = None
+            self._verified_reward_wallet = None
             self._operations = []
             self._purchase_wallets = {}
             self.pending_drink_purchase: DrinkPurchase | None = None
@@ -233,10 +234,16 @@ class RunSession:
             with self.lock:
                 operations.remove(links)
 
+    def use_reward_wallet(self, wallet):
+        """Keep the raw menu read for this receipt, and the verified reward for the next one."""
+        with self.lock:
+            self._verified_reward_wallet = wallet
+
     @contextmanager
     def purchase_wallet_capture(self, operation_id):
         with self.lock:
-            evidence = dict(before_wallet=deepcopy(self.current_wallet_observation), wallets=[])
+            before = self._verified_reward_wallet or self.current_wallet_observation
+            evidence = dict(before_wallet=deepcopy(before), wallets=[], pipeline_wallet=None)
             captures = self._purchase_wallets
             captures[operation_id] = evidence
         try:
@@ -252,6 +259,10 @@ class RunSession:
             current.update(self.current_action_links)
             current["observation_id"] = uuid.uuid4().hex
             self.current_wallet_observation = current
+            self._verified_reward_wallet = None
+            # The last frame includes nested rewards, the debit belongs to its own operation.
+            for capture in self._purchase_wallets.values():
+                capture["pipeline_wallet"] = current
             purchase = self._purchase_wallets.get(current["operation_id"])
             if purchase is not None:
                 purchase["wallets"].append(current)

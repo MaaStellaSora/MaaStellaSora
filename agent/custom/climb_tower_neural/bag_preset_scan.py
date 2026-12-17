@@ -211,6 +211,7 @@ def read_preset_pages(reader):
         "显示就绪": display.ready, "切换": display.switch_target, "切换完成": display.switched,
         "切换补点": display.original, "已置顶": scroll.at_top,
         "页面完整": lambda *_: HIT if reader.page_complete() else None,
+        "暂存缺名卡": lambda *_: HIT if reader.defer_single_name() else None,
         "扫描完成": lambda *_: HIT if reader.party_complete() else None,
         "已到底": lambda *_: HIT if reader.at_bottom() else None,
         "滚动完成": scroll.shifted,

@@ -168,7 +168,7 @@ class ObservedShopHandler(ShopHandler):
                     failure, result = error, None
         outcome = operation.result_fields(result)
         outcome.update(purchase_wallet_evidence(operation_id, cost, wallets["wallets"],
-            before_wallet=wallets["before_wallet"], pipeline_wallet=self.collector.session.current_wallet_observation))
+            before_wallet=wallets["before_wallet"], pipeline_wallet=wallets["pipeline_wallet"]))
         if cost <= 0:
             outcome["debit_confirmed"] = None
         origin, take_id = self.collector.rewards.last_enhancement_take

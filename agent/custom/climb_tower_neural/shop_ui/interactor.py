@@ -20,8 +20,12 @@ class ShopInteractor(Interactor):
     recognize_item_name_quantity = NativeShopInteractor.recognize_item_name_quantity
     is_specified_drink = NativeShopInteractor.is_specified_drink
 
-    def enhance(self):
-        """强化"""
+    def enhance(self, checkout):
+        """A core reward ends the nested task before the shop can read or take it."""
+        def reached_core(_context):
+            checkout.reached_core = True
+            return True
+
         pipeline_override = {
             "星塔_节点_选择潜能_agent": {
                 "attach": {
@@ -29,7 +33,8 @@ class ShopInteractor(Interactor):
                 }
             }
         }
-        return self.context.run_task("星塔_节点_商店_点击强化_agent", pipeline_override)
+        return self.run_observed_task(self.context, "星塔_节点_商店_点击强化_agent", {},
+            actions={"星塔_节点_选择潜能_识别核心潜能_agent": reached_core}, overrides=pipeline_override)
 
     def get_current_coin(self) -> int:
         coin = super().get_current_coin()

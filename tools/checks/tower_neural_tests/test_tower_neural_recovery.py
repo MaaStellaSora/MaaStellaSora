@@ -50,7 +50,8 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
     def task_end(self, message, reason):
         sink = sampling_events.TowerTaskSink(self.runtime)
         sink.task_id = 7
-        sink.on_raw_notification(SimpleNamespace(stopping=False), message, {"task_id": 7, "reason": reason})
+        # A terminal notification is self-contained. No tasker RPC may dispatch the next task here.
+        sink.on_raw_notification(None, message, {"task_id": 7, "reason": reason})
 
     def archived_end(self):
         tables = export_payload(self.database, self.run_id)["tables"]
@@ -187,7 +188,10 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
     def test_task_status_is_archived_without_changing_the_run_reason(self):
         for case, expected_status, reason in (
             ("manual", {"status": "stopped", "framework_status": "succeeded"}, "task_ended_without_settlement"),
-            ("failure", {"status": "failed", "framework_status": "failed"}, "task_ended_without_settlement"),
+            ("action_failed", {"status": "failed", "framework_status": "failed", "framework_reason": "action_failed"},
+             "task_ended_without_settlement"),
+            ("recognition_timeout", {"status": "failed", "framework_status": "failed",
+                                     "framework_reason": "recognition_timeout"}, "task_ended_without_settlement"),
             ("save", {"status": "succeeded", "framework_status": "succeeded"}, "settlement_saved"),
             ("domain_stop", None, "potential_observation_incomplete"),
             ("restart", None, "task_restarted"),
@@ -204,10 +208,12 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
                     context.tasker.post_stop.assert_called_once()
                 if case == "restart":
                     self.first.begin_task("cn", "next")
+                elif case in {"action_failed", "recognition_timeout"}:
+                    self.task_end("Tasker.Task.Failed", case)
+                elif case == "domain_stop":
+                    self.task_end("Tasker.Task.Failed", "cancelled")
                 else:
-                    self.task_end("Tasker.Task.Failed" if case in {"failure", "domain_stop"} else "Tasker.Task.Succeeded",
-                                  "cancelled" if case in {"manual", "domain_stop"} else "action_failed"
-                                  if case == "failure" else "completed")
+                    self.task_end("Tasker.Task.Succeeded", "cancelled" if case == "manual" else "completed")
                 tables, end = self.archived_end()
                 self.assertEqual(tables["runs"][0]["termination_reason"], reason)
                 self.assertEqual(tables["runs"][0]["completion_observed"], int(case == "save"))

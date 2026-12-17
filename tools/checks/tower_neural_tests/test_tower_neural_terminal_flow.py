@@ -1,6 +1,7 @@
 """Settlement navigation stays in Pipeline; listeners only record."""
 import json
 from pathlib import Path
+import re
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -11,6 +12,31 @@ from custom.climb_tower_neural.maa_hook import ValueModelRuntime
 
 
 class TowerNeuralTerminalFlowTests(unittest.TestCase):
+    def test_result_prompt_excludes_dialogue_and_yields_to_the_calling_pipeline(self):
+        assets = Path(__file__).resolve().parents[3] / "assets"
+        task = json.loads((assets / "interface/tasks/climb_tower_neural.json").read_text(encoding="utf-8"))
+        close = "星塔_点击空白处关闭_agent"
+        entry = task["task"][0]["pipeline_override"][close]
+        prompt, = entry["recognition"]["param"]["all_of"]
+        for region, label, dialogue in (("base", "点击空白处继续", "接下来的路也请继续"),
+                                        ("jp", "タップして続ける", "深夜まで仕事を続けること！")):
+            path = assets / "resource" / region / "pipeline/climb_tower/climb_tower_neural_note.json"
+            patterns = json.loads(path.read_text(encoding="utf-8"))[prompt]["recognition"]["param"]["expected"]
+            self.assertTrue(any(re.search(pattern, label) for pattern in patterns))
+            self.assertFalse(any(re.search(pattern, dialogue) for pattern in patterns))
+
+        path = assets / "resource/base/pipeline/climb_tower/climb_tower_neural_interaction.json"
+        nodes = json.loads(path.read_text(encoding="utf-8"))
+        verify, changed = entry["next"]
+        click, fallback = nodes[verify]["next"]
+        self.assertEqual(changed, fallback)
+        for step in (verify, click):
+            self.assertEqual(nodes[step]["recognition"]["param"]["all_of"], [close])
+        self.assertIn("星塔_节点_进入对话_agent", nodes[changed]["recognition"]["param"]["any_of"])
+        self.assertEqual(nodes[changed]["action"]["type"], "DoNothing")
+        self.assertFalse(nodes[changed].get("next"))
+        self.assertEqual(nodes[click]["action"]["type"], "Click")
+
     def test_settlement_graph_uses_regional_text_and_reader_does_not_click(self):
         root = Path(__file__).resolve().parents[3]
         filename = "pipeline/climb_tower/climb_tower_neural_settlement.json"

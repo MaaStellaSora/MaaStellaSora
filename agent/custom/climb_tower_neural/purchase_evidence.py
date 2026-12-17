@@ -38,8 +38,8 @@ def purchase_wallet_evidence(operation_id, price, wallets, *, before_wallet, pip
 
 class PurchaseCapture:
     """Own one purchase's sampling and wallet result through exceptional exits."""
-    def __init__(self, runtime, item, transaction):
-        self.runtime = runtime
+    def __init__(self, item, transaction, wallets):
+        self.wallets = wallets
         self.item = item
         self.transaction = transaction
         self.pipeline_succeeded = None
@@ -59,14 +59,13 @@ class PurchaseCapture:
         return purchase_wallet_evidence(
             self.transaction["operation_id"], self.item.price, self.wallets["wallets"],
             before_wallet=self.wallets["before_wallet"],
-            pipeline_wallet=self.runtime.session.current_wallet_observation)
+            pipeline_wallet=self.wallets["pipeline_wallet"])
 
 
 @contextmanager
 def capture_purchase(runtime, item, transaction, before_coin):
-    capture = PurchaseCapture(runtime, item, transaction)
     with runtime.session.purchase_wallet_capture(transaction["operation_id"]) as wallets:
-        capture.wallets = wallets
+        capture = PurchaseCapture(item, transaction, wallets)
         with runtime.session.action_scope(**transaction), runtime.collector.reads.capture("purchase", **transaction):
             runtime.collector.emit("purchase_attempt", phase="before", coins=before_coin,
                 wallet_before_observation_id=(wallets["before_wallet"] or {}).get("observation_id"),

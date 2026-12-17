@@ -131,6 +131,7 @@ class BagCard:
     crop_box: list | None = None
     crop_frame: int = 0
     name_evidence: dict | None = None
+    name_deferred: bool = False
 
     def name(self):
         if self.name_evidence is not None:
@@ -138,11 +139,12 @@ class BagCard:
         return self.readings[0]["text"] if self.readings else "", False
 
     def missing(self, *, provisional=False):
+        name, confirmed = self.name()
         return [name for name, complete in (
             ("rarity", len(self.rarities) == 1),
             ("level", len(self.levels) == 1),
             ("target_level", len(self.targets) == 1),
-            ("name", self.name()[1] or (provisional and bool(clean_name(self.name()[0]))))) if not complete]
+            ("name", confirmed or self.name_deferred or (provisional and bool(clean_name(name))))) if not complete]
 
     def add_name(self, rows, box, source, frame):
         name = join_title(rows)

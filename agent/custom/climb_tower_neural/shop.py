@@ -64,6 +64,7 @@ class EnhancementCheckout:
     model_wallet: int | None = None
     reward_observed: bool = False
     reward_taken: bool = False
+    reached_core: bool = False
     pipeline_succeeded: bool | None = None
     pipeline_failure: dict | None = None
 
@@ -238,6 +239,8 @@ class ShopFlow:
         finally:
             session.pending_enhancement = None
             checkout.finish(self.tracker, shop_returned=shop_returned)
+        if checkout.reached_core and checkout.pipeline_succeeded:
+            return self.confirm_leave()
         if not shop_returned:
             return self.stop_after_failed_action("ENHANCE")
         return True
@@ -313,6 +316,7 @@ def run_model_shop(action_handler, context, argv, runtime):
         "选择强化": ("ENHANCE",), "选择离店": ("LEAVE",),
     }.items()}
     observers[SHOP_PREFIX + "决策"] = flow.decision_ready
+    observers[SHOP_PREFIX + "核心潜能离店已确认"] = lambda *_: [0, 0, 1, 1] if flow.departed else None
     result = Interactor.run_observed_task(context, SHOP_FLOW_NODE, observers, actions=actions)
     if not flow.departed and not context.tasker.stopping:
         if not flow.page_restored:

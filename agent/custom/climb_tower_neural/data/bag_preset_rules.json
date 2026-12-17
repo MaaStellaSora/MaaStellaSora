@@ -21,6 +21,9 @@
     "unacquired_pattern": "未[獲获]得",
     "obtained_count_pattern": "^(\\d{1,2})\\s*/\\s*16$",
     "single_digit_pattern": "^[0-{maximum}]$",
+    "potential_title_aliases": {
+        "速手推车": "飚速手推车"
+    },
     "name_variant_glyphs": {
         "増": "增",
         "壊": "坏"

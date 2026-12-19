@@ -1,0 +1,70 @@
+{
+    "星塔_入口_agent": {
+        "attach": {
+            "event_rules": "ascension_event_kr.json"
+        }
+    },
+    "星塔_星塔探索按钮_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "별의 ?탑 ?탐색"
+                ]
+            }
+        }
+    },
+    "星塔_进入星塔按钮_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "별의 ?탑 ?들어가기"
+                ]
+            }
+        }
+    },
+    "星塔_快速战斗按钮_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "빠른 ?전투"
+                ]
+            }
+        }
+    },
+    "星塔_回到未完成的星塔探索_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "확 ?인"
+                ]
+            }
+        }
+    },
+    "星塔_编队角色_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "다음"
+                ]
+            }
+        }
+    },
+    "星塔_编队角色_点击下一步_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "다음"
+                ]
+            }
+        }
+    },
+    "星塔_编队秘纹_agent": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "전투 ?시작"
+                ]
+            }
+        }
+    }
+}

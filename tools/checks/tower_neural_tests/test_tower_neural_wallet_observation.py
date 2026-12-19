@@ -93,7 +93,7 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
                         refreshed = runtime.observe_wallet(dict(coin=290, coin_complete=True,
                                                                recognition_status="ok"))
                 evidence = purchase_wallet_evidence("buy", 100, capture["wallets"],
-                    before_wallet=capture["before_wallet"], pipeline_wallet=session.current_wallet_observation)
+                    before_wallet=capture["before_wallet"], pipeline_wallet=capture["pipeline_wallet"])
             self.assertEqual(purchased["operation_id"], "buy")
             self.assertEqual(capture["wallets"], [missing, purchased, repeated])
             self.assertEqual(capture["before_wallet"], before)

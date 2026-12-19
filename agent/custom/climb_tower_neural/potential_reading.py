@@ -32,6 +32,7 @@ OBSERVED = [0, 0, 1, 1]
 @dataclass(slots=True)
 class NeuralPotentialContext(PotentialContext):
     offer_bindings: OfferBindings = OfferBindings()
+    reward_source: str | None = None
 
     @property
     def bindings(self) -> tuple[CardBinding, ...]:

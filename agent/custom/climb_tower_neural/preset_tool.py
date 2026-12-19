@@ -82,10 +82,22 @@ def bag_member_character_id(member, language, catalog):
     return None
 
 
+def _remaining_card(card, cards, known, field):
+    """Only distinct exact names can exclude a sibling from the same quality."""
+    kind = card["rarity_class"]
+    remaining = {clean_name(row.get(field)): row for row in known if _catalog_rarity(row) == kind}
+    for other in cards:
+        if other is card or other["rarity_class"] != kind:
+            continue
+        if not other.get("name_confirmed") or remaining.pop(clean_name(other["name"]), None) is None:
+            return None
+    return next(iter(remaining.values())) if len(remaining) == 1 and "" not in remaining else None
+
+
 def compile_bag_preset(party, language, catalog):
     """Compile the three visible 16-card bags; unknown IDs stay explicitly null.
 
-    Known target names retain independent confirmation. Uncatalogued members
+    One deferred title can be resolved by catalogue elimination. Uncatalogued members
     use display-slot identities; their OCR names are observations, not identities.
     """
     language = normalize_language(language)
@@ -133,15 +145,21 @@ def compile_bag_preset(party, language, catalog):
                                    and row["score"] >= BAG_HEADER_MIN_SCORE for row in headers)
             if not header_confirmed:
                 raise ValueError(f"Role {role} uncatalogued character header lacks trusted matching evidence")
-        for card in cards:
-            if catalogue_complete and card["target_level"] and not (card.get("name_confirmed") and clean_name(card.get("name"))):
-                raise ValueError(f"角色{role}目标潜能名称缺少独立确认。")
-            if not catalogue_complete and not clean_name(card.get("name")):
-                raise ValueError(f"角色{role}库外潜能缺少可见名称文本。")
         targets, named, card_items = [], {}, []
         for index, card in enumerate(cards):
             kind, name = card["rarity_class"], card.get("name", "")
-            match = resolve(name, known, kind) if catalogue_complete and card.get("name_confirmed") else None
+            if card.get("name_deferred"):
+                match = _remaining_card(card, cards, known, name_field) if catalogue_complete else None
+                if match is None:
+                    raise ValueError(f"角色{role}卡片{index + 1}无法按同品质唯一确定名称。")
+            elif catalogue_complete:
+                if card["target_level"] and not (card.get("name_confirmed") and clean_name(name)):
+                    raise ValueError(f"角色{role}目标潜能名称缺少独立确认。")
+                match = resolve(name, known, kind) if card.get("name_confirmed") else None
+            else:
+                if not clean_name(name):
+                    raise ValueError(f"角色{role}库外潜能缺少可见名称文本。")
+                match = None
             if catalogue_complete and card["target_level"] and match is None:
                 raise ValueError(f"角色{role}目标潜能不属于已确认角色或职能：{name}")
             item = dict(potential_id=match["potential_id"] if match else None,
@@ -149,6 +167,8 @@ def compile_bag_preset(party, language, catalog):
                 rarity_class=kind, target_level=card["target_level"], **{name_field: name or None})
             if match:
                 item.update({key: match[key] for key in catalog_fields if key in match})
+                if card.get("name_deferred"):
+                    item["identity_basis"] = "unique_remaining_catalogue_card"
             elif not catalogue_complete:
                 display_index = card.get("raw", {}).get("bag_display_index", index)
                 item.update(local_identity=f"bag-slot:{role}:{kind}:{display_index}",
@@ -173,7 +193,8 @@ def compile_bag_preset(party, language, catalog):
                 (targets if item["rarity_class"] != "core" or item["target_level"] else recognition).append(item)
         for card, item in zip(cards, card_items):
             if card["level"]:
-                inventory.append(dict(item, name=card.get("name") or None, level=card["level"],
+                name = item[name_field] if card.get("name_deferred") else card.get("name")
+                inventory.append(dict(item, name=name or None, level=card["level"],
                     anonymous=identity_key(item) is None or is_anonymous_non_target(item), raw=deepcopy(card.get("raw")),
                     level_basis="bag_level_OCR", identity_confirmed=identity_key(item) is not None and not item.get("provisional", False)))
         members.append(dict(role=role, character_id=character_id, **{name_field: member["name"]},

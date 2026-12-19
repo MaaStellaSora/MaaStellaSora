@@ -4,6 +4,16 @@
             "type": "OCR"
         }
     },
+    "星塔_神经网络_结果页提示": {
+        "description": "结算提示比战斗奖励提示更靠上，两者都要覆盖。单独的“继续”也可能是对话台词。",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^点击空白处(?:继续|关闭)$"],
+                "roi": [470, 560, 340, 130]
+            }
+        }
+    },
     "星塔_神经网络_打开音符详情": {
         "recognition": {
             "type": "TemplateMatch",

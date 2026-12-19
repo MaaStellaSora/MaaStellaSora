@@ -8,15 +8,17 @@ import unicodedata
 from .paths import data_path
 
 
-GLYPHS = str.maketrans(json.loads(data_path("bag_preset_rules.json")
-                                  .read_text(encoding="utf-8"))["name_variant_glyphs"])
+_RULES = json.loads(data_path("bag_preset_rules.json").read_text(encoding="utf-8"))
+GLYPHS = str.maketrans(_RULES["name_variant_glyphs"])
+TITLE_ALIASES = _RULES["potential_title_aliases"]
 BAG_HEADER_MIN_SCORE = .85
 
 
 def clean_name(value, *, keep_long_vowel=False):
     text = unicodedata.normalize("NFKC", "" if value is None else str(value)).translate(GLYPHS)
     text = re.sub(r"\W", "", text)
-    return text if keep_long_vowel else text.replace("ー", "")
+    key = text if keep_long_vowel else text.replace("ー", "")
+    return TITLE_ALIASES.get(key, key)
 
 
 @dataclass(frozen=True)

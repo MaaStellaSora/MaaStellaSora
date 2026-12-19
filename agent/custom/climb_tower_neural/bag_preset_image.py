@@ -32,9 +32,17 @@ def headers(context, image):
     return matches(context, HEADER_NODE, image, (830, 80, 115, 608), .8)
 
 
+SCROLL_TRACK = slice(80, 688)
+
+
 def scrollbar_rows(image):
-    hsv = bgr_to_hsv(image[80:688, 947:954])
+    hsv = bgr_to_hsv(image[SCROLL_TRACK, 947:954])
     return np.where(in_range(hsv, (75, 100, 90), (105, 255, 255)))[0]
+
+
+def scrollbar_at_bottom(image):
+    rows = scrollbar_rows(image)
+    return bool(len(rows) and rows[-1] >= SCROLL_TRACK.stop - SCROLL_TRACK.start - 12)
 
 
 def collection_visible(context, image):

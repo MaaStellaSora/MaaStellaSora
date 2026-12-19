@@ -7,7 +7,7 @@ from .bag_navigation import CONTROLS, TEXT_RULES, _knob
 from .bag_preset_card import BagCard, DETAIL_TITLE_ROI, join_title
 from .bag_preset_image import (
     COLUMNS, LIST_BOX, ROW_CARD_COUNTS, ROW_OFFSETS, THUMB_NODE, content_shift,
-    headers, inside, matches,
+    headers, inside, matches, scrollbar_at_bottom,
 )
 from .image_ops import resize_cubic
 from .interactor import Interactor
@@ -26,9 +26,6 @@ class _CardIssue:
     member_position: int
     slot: int
     field: str
-
-    def __str__(self):
-        return f"member@{self.member_position}:card{self.slot}:{self.field}"
 
 
 @dataclass(frozen=True)
@@ -50,7 +47,7 @@ class BagPresetReader:
         self._offset = 0
         self._members = []
         self._display_conditions = {}
-        self._missing = []
+        self._missing = ["collection_tab"]
         self._catalog = catalog
 
     def _known_member(self, member):
@@ -83,20 +80,31 @@ class BagPresetReader:
         self._frame += 1
         return image
 
-    def _confirm_display(self, image):
-        controls = {name: dict(_knob(image, control["roi"]), roi=control["roi"])
-                    for name, control in CONTROLS.items()}
-        if any(controls[name]["right"] != control["right"] for name, control in CONTROLS.items()):
-            raise ValueError("背包潜能全部卡片显示条件未确认")
-        self._display_conditions[self._frame] = dict(frame=self._frame,
-            basis="observed_white_knob_positions", controls=controls)
+    def read_control(self, image, name):
+        control = CONTROLS[name]
+        try:
+            knob = _knob(image, control["roi"])
+        except ValueError:
+            self._missing = [f"{name}:unreadable"]
+            return None
+        if knob["right"] != control["right"]:
+            self._missing = [f"{name}:wrong_position"]
+        return knob
 
     def confirm_display(self, image):
-        try:
-            self._confirm_display(image)
-        except ValueError:
-            return False
+        controls = {}
+        for name, control in CONTROLS.items():
+            knob = self.read_control(image, name)
+            if knob is None or knob["right"] != control["right"]:
+                return False
+            controls[name] = dict(knob, roi=control["roi"])
+        self._missing = ["list_position"]
+        self._display_conditions[self._frame] = dict(frame=self._frame,
+            basis="observed_white_knob_positions", controls=controls)
         return True
+
+    def at_bottom(self):
+        return scrollbar_at_bottom(self._visible_frame)
 
     def remember_view(self, image):
         self._visible_frame = image
@@ -105,14 +113,17 @@ class BagPresetReader:
         return content_shift(self._visible_frame, image)
 
     def read_page(self, current):
+        # Even a late movement after Swipe advances the reference and offset together.
+        shift = self.apply_scroll(current)
+        if shift is None:
+            return False
+        if abs(shift) >= 3:
+            self._missing = ["stable_visible_page"]
+            return False
+        if not self.confirm_display(current):
+            return False
         try:
-            if abs(self.view_shift(current)) >= 3:
-                self._missing = ["stable_visible_page"]
-                return False
-            if self._feed(current):
-                return False
-            self.remember_view(current)
-            return True
+            return not self._feed(current)
         except ValueError as error:
             self._missing = [str(error)]
             return False
@@ -131,7 +142,9 @@ class BagPresetReader:
         return not self._missing
 
     def unread_fields(self):
-        return tuple(map(str, self._missing))
+        roles = {member["position"]: role for role, member in enumerate(self._members, 1)}
+        return [f"role{roles[issue.member_position]}:card{issue.slot}:{issue.field}"
+                if isinstance(issue, _CardIssue) else issue for issue in self._missing]
 
     def party_complete(self):
         return len(self._members) == 3 and all(not self._card_missing(member, card)
@@ -156,6 +169,22 @@ class BagPresetReader:
         self._missing.pop(0)
         self.remember_view(current)
 
+    def defer_single_name(self):
+        """Keep the slot's measured values until all cards of its quality are visible."""
+        if len(self._missing) != 1 or not isinstance(self._missing[0], _CardIssue):
+            return False
+        issue = self._missing[0]
+        if issue.field != "name":
+            return False
+        member = next(row for row in self._members if row["position"] == issue.member_position)
+        card = member["cards"][issue.slot - 1]
+        if not self._known_member(member) or any(
+                other.name_deferred and other.rarity == card.rarity for other in member["cards"]):
+            return False
+        card.name_deferred = True
+        self._missing.clear()
+        return True
+
     def alternate_detail(self, target: DetailTarget, old_title):
         for _, card, _, box in self._visible_cards():
             name, confirmed = card.name()
@@ -165,7 +194,6 @@ class BagPresetReader:
         return None
 
     def _feed(self, image):
-        self._confirm_display(image)
         missing = []
         visible = 0
         texts = read_text(self.context, image, (295, 80, 649, 608))
@@ -273,20 +301,25 @@ class BagPresetReader:
         for role, member in enumerate(self._members, 1):
             cards = []
             for card in member["cards"]:
-                if len(card.rarities) != 1:
-                    raise ValueError(f"背包角色{role}卡片{card.index + 1}品质未读全或读数冲突")
-                if len(card.levels) != 1 or len(card.targets) != 1:
-                    raise ValueError(f"背包角色{role}卡片{card.index + 1}等级未读全或读数冲突")
+                label = f"背包角色{role}卡片{card.index + 1}"
+                if not card.observations:
+                    raise ValueError(f"{label}未覆盖")
+                for field, values in (("品质", card.rarities), ("等级", card.levels), ("推荐等级", card.targets)):
+                    if len(values) != 1:
+                        reason = "读数冲突" if values else "未读到"
+                        raise ValueError(f"{label}{field}{reason}")
                 name, confirmed = card.name()
                 target = next(iter(card.targets))
                 level = next(iter(card.levels))
-                if not confirmed and (self._known_member(member) or not clean_name(name)):
+                if not confirmed and not card.name_deferred and (self._known_member(member) or not clean_name(name)):
                     raise ValueError(f"背包角色{role}卡片{card.index + 1}完整名称未确认")
                 cards.append(dict(name=name, rarity_class=card.rarity, target_level=target,
                     level=level, name_confirmed=confirmed,
                     raw=dict(name_readings=card.readings, observations=card.observations,
                              name_confirmation=card.name_evidence,
                              bag_display_index=card.index)))
+                if card.name_deferred and not confirmed:
+                    cards[-1]["name_deferred"] = True
             if Counter(card["rarity_class"] for card in cards) != {"core": 4, "rare": 3, "common": 9}:
                 raise ValueError(f"背包角色{role}未读到完整4/3/9潜能品质")
             if not member["name"] or member["obtained_count"] is None:

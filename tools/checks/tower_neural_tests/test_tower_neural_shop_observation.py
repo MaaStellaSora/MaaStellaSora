@@ -18,16 +18,28 @@ from custom.climb_tower_neural.critic.environment import sim
 from custom.climb_tower_neural.interactor import Interactor, WALLET_NODE
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
 from custom.climb_tower_neural.joint.adapter import prepare_shop
+from custom.climb_tower_neural.pages import BY_NAME
 from custom.climb_tower_neural.sampling_data import SamplingCollector
 from custom.climb_tower_neural.session import RunSession
 from test_tower_neural_shop_state import tracker_from
-from custom.climb_tower_neural.shop import ShopFlow, ShopTerminalDeparture
+from custom.climb_tower_neural.shop import EnhancementCheckout, ShopFlow, ShopTerminalDeparture
 from custom.climb_tower_neural.shop_ui.context import ShopContext
 from custom.climb_tower_neural.tower_sampling_collector import ObservedShopHandler
 from custom.climb_tower_neural.value_model import ValueModel
 
 
 class TowerNeuralShopObservationTests(unittest.TestCase):
+    def test_shop_recovery_waits_for_an_uncovered_menu_or_shelf(self):
+        flow = SimpleNamespace(page_restored=False)
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for page in ("shop", "shop_main"):
+            for foreground in (None, "bag", "note_confirm", "purchase_confirm", "potential"):
+                hits = {BY_NAME[page].node}
+                if foreground:
+                    hits.add(BY_NAME[foreground].node)
+                context.run_recognition = lambda node, _: SimpleNamespace(hit=node in hits)
+                self.assertEqual(bool(ShopFlow.decision_ready(flow, context, None)), foreground is None)
+
     def test_missing_fee_uses_shop_history_and_later_ocr_corrects_the_tier(self):
         handler, collector, _ = self.make_handler()
         ui = handler.interactor
@@ -38,11 +50,10 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         ui.update_image = Mock()
         debits = iter((0, 60, 260))
 
-        def enhance():
-            ui.last_enhance_pipeline_succeeded = True
+        def enhance(checkout):
             collector.rewards.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
             ui.coins["before"] -= next(debits)
-            return True
+            return SimpleNamespace(status=SimpleNamespace(succeeded=True))
 
         ui.enhance = enhance
         runtime = Mock(collector=collector, session=collector.session)
@@ -113,6 +124,34 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         self.assertEqual(nodes[prefix + "主页操作"]["next"], [prefix + "主页已就绪", "[JumpBack]" + return_home])
         self.assertEqual(overrides[return_home], {"on_error": [prefix + "页面切换失败"]})
         self.assertEqual(nodes[prefix + "货架操作"]["on_error"], [prefix + "页面切换失败"])
+
+    def test_enhancement_can_only_reuse_the_confirmed_exact_debit_on_the_shop_menu(self):
+        handler, _, _ = self.make_handler()
+        ui = handler.interactor
+        ui.enhance = Mock(return_value=SimpleNamespace(status=SimpleNamespace(succeeded=True), node_id_list=[]))
+        ui.update_image = Mock()
+        ui.is_main_page = Mock(return_value=True)
+
+        def unread_menu():
+            handler.session.observe_wallet(dict(coin=None, coin_complete=False))
+            return -1
+
+        ui.get_current_coin = unread_menu
+        ui.get_enhancement_cost = Mock(return_value=340)
+        handler.data.shop_type = "regular"
+        with patch.object(Interactor, "observe_frame", return_value=None):
+            for price, taken, balance, accepted in ((340, True, 10, True), (-1, True, 10, False),
+                    (340, False, 10, False), (340, True, 11, False)):
+                handler.data.current_coin, handler.data.current_enhancement_cost = 350, price
+                wallet = handler.session.observe_wallet(dict(coin=balance, coin_complete=True))
+                checkout = EnhancementCheckout(None, None, model_wallet=balance,
+                    reward_observed=True, reward_taken=taken)
+                self.assertEqual(handler._enhance(checkout), accepted)
+                self.assertEqual(handler.data.current_coin, 10 if accepted else -1)
+                self.assertFalse(handler.session.current_wallet_observation["coin_complete"])
+                with handler.session.purchase_wallet_capture("next") as capture:
+                    self.assertEqual(capture["before_wallet"] == wallet, accepted)
+                    self.assertIsNone(capture["pipeline_wallet"])
 
     def make_handler(self):
         directory = TowerTempDirectory()

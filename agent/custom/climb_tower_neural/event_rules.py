@@ -19,7 +19,11 @@ def quiz_correct_option(event_id):
     return QUIZZES[event_id]["correct_option_id"]
 
 
-def has_potential_reward(event_id, option_id):
-    """Whether the selected rule can produce a following potential page."""
+def awards_potential(event_id, option_id, *, coins_before, coins_after, level_upped):
+    """Only guaranteed rewards take precedence over a level-up banner."""
     outcomes = sim.EVENT_DATA[event_id][2][option_id][1]
-    return any(n and rarity != "none" for n, _d, _coins, rarity, _scope in outcomes)
+    possible = [(delta, kind) for n, _d, delta, kind, _scope in outcomes if n]
+    if possible and all(kind != "none" for _, kind in possible):
+        return True
+    return not level_upped and any(kind != "none" and coins_before + delta == coins_after
+                                    for delta, kind in possible)

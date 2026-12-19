@@ -67,6 +67,29 @@ def finish_quiz_reward(tracker):
 
 
 class TowerNeuralWalletStateTests(unittest.TestCase):
+    def test_guaranteed_event_card_survives_level_banner_and_refresh(self):
+        tracker = tracker_at_quiz()
+        state = replace(tracker.state, node=18, floor=8, coins=1340)
+        tracker._route = replace(tracker.route, state=state, candidates=((18, state.k, state.cBel, Fraction(1)),))
+        preview = tracker.preview_event_route(1340, observed_event=115)
+        tracker.commit_event_route(preview.route.selected_event(115, 11503), preview.forecast)
+        reward = page(1340, "common")
+        reward.level_upped = True
+        self.assertEqual(preview.route.selected_event(106, 10601).reward_source(reward), "level_up")
+        reward.reward_source = tracker.route.reward_source(reward)
+        self.assertEqual(reward.reward_source, "event")
+        tracker.open_page(reward)
+        self.assertTrue(tracker.decision_route_ready)
+        self.assertEqual((tracker.state.node, tracker.state.floor), (19, 9))
+        reward.refresh_count = 1
+        reward.current_coin -= 40
+        tracker.open_page(reward)
+        self.assertTrue(tracker.event_reward_page)
+        self.assertTrue(tracker.decision_route_ready)
+        self.assertEqual((tracker.state.node, tracker.state.floor), (19, 9))
+        tracker.selected(reward.potentials[0])
+        self.assertFalse(tracker.event_reward_page)
+
     def test_repeated_event_121_keeps_seen_clean_and_reward_updates_counters(self):
         tracker = tracker_at_quiz()
         tracker._route = replace(tracker.route, state=replace(tracker.state, seen=(105,), h=9, Q=True))

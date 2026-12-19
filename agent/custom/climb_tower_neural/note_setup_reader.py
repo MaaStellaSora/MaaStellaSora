@@ -196,6 +196,36 @@ def _known_card_mapping(main_discs, cards):
             **{row["slot"]: mapped for row, mapped in zip(cards[len(cards) - len(suffix):], suffix)}}
 
 
+def _card_requirements(requirements, slot):
+    x, y, width, height = BAG_CONCERTO_REGIONS[slot - 1]
+    return [row for row in requirements if x <= row["box"][0] < x + width
+            and y <= row["box"][1] + row["box"][3] / 2 < y + height]
+
+
+def _classify_requirements(rows, group_id, *, level=None):
+    """Only discount empty extra icons alongside a fully observed catalogue row."""
+    extras = [r for r in rows if r.get("melody") and r.get("current") is None and r.get("required") is None
+              and not r.get("conflicting_values") and not r.get("conflicting_required_values")]
+    if not group_id or not extras:
+        return
+    levels = load_rules()["concerto_groups"].get(str(group_id), ())
+    observed = {r["melody"]: r["required"] for r in rows if r.get("current") is not None
+                and not r.get("conflicting_values") and not r.get("conflicting_required_values")}
+    if not any(row["need"] == observed and (level is None or row["level"] == level + 1) for row in levels):
+        return
+    for extra in extras:
+        if all(extra["melody"] not in row["need"] for row in levels):
+            extra.update(kind="skipped", reason="empty_icon_outside_group", alternative="observed_group_requirements")
+
+
+def read_bag_requirements(context, image, concertos):
+    # The slots remain fixed, but the displayed level may have changed since setup.
+    rows = collect_cross_checks(context, image, "bag")
+    for card in concertos:
+        _classify_requirements(_card_requirements(rows, card["slot"]), card["group_id"])
+    return rows
+
+
 def read_bag_skill_page(context, image):
     """Read names, actual levels and requirements; concerto names are unused.
 
@@ -219,8 +249,7 @@ def read_bag_skill_page(context, image):
         level_box = [x + left, y + top, width + trim, level_height]
         level_raw = read_text(context, image, level_box, node=TEXT_RULE_NODES["concerto_level"])
         level = _concerto_level(level_raw, context)
-        readings = [row for row in requirements if x <= row["box"][0] < x + width
-                    and y <= row["box"][1] + row["box"][3] / 2 < y + height]
+        readings = _card_requirements(requirements, slot)
         expected = order is not None and slot <= len(order)
         if not (expected or level_raw or readings or _card_icon_present(image, box)):
             empty_slots.append(slot)
@@ -239,19 +268,23 @@ def read_bag_skill_page(context, image):
             needs[melody] = required
         for melody in conflicts:
             needs[melody] = None
-        requirements_complete = (bool(needs) and not conflicts
-            and all(row.get("melody") and row.get("required") is not None for row in readings))
         maximum = CONCERTO_RULES["maximum_level"]
         cards.append(dict(slot=slot, group_id=None, disc_slot=None, mapping_status="position",
             level=level, source="bag_skill", box=list(box), level_box=level_box,
-            displayed_need=needs, requirements=readings, requirements_complete=requirements_complete,
+            displayed_need=needs, requirements=readings,
             displayed_need_level=level + 1 if level is not None and level < maximum else None,
             maximum_level=maximum, requirement_conflicts=list(dict.fromkeys(conflicts)),
-            raw={"level": level_raw}, complete=level is not None and (level == maximum or requirements_complete)))
+            raw={"level": level_raw}))
     mapping = _known_card_mapping(main_discs, cards)
     for card in cards:
         if mapped := mapping.get(card["slot"]):
             card.update(mapped, mapping_status="catalogue")
+            _classify_requirements(card["requirements"], card["group_id"], level=card["level"])
+        card["requirements_complete"] = (bool(card["displayed_need"]) and not card["requirement_conflicts"]
+            and all(row.get("melody") and row.get("required") is not None for row in card["requirements"]
+                    if row.get("kind") != "skipped"))
+        card["complete"] = card["level"] is not None and (
+            card["level"] == card["maximum_level"] or card["requirements_complete"])
     names_complete = all(row["complete"] for row in main_discs)
     scope_complete = bool(cards) or order == []
     return dict(main_discs=main_discs, concertos=cards, empty_slots=empty_slots,

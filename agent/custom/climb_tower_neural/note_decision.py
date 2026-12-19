@@ -60,7 +60,8 @@ class NoteDecisionInventory:
         return self.notes.accept_bag_setup(read, stopping=context.tasker.stopping)
 
     def _read_full_inventory(self, context, scope):
-        return read_full_inventory(context, self.notes.inventory_read_scope(scope), logger=self.logger)
+        return read_full_inventory(context, self.notes.inventory_read_scope(scope), logger=self.logger,
+                                   concertos=self.notes.concertos or ())
 
     def read_bag_inventory(self, context, scope=None, *, page=None):
         read = self._read_full_inventory(context, scope)
@@ -99,7 +100,7 @@ class NoteDecisionInventory:
     def settlement(self, context, image):
         if not self.notes.observes_inventory:
             return None
-        image, inventory, actual = read_settlement_page(context, image, self.notes.settlement_order)
+        image, inventory, actual = read_settlement_page(context, image, self.notes.concertos)
         if context.tasker.stopping or actual is None:
             return None
         inventory = self.read_hud_inventory(context, image, "settlement", observation=inventory)
@@ -154,7 +155,7 @@ class NoteDecisionInventory:
 
         request, read_menu_inventory = self.notes.prepare_menu_boundary(kind)
         restored, navigated = self._read_boundary(context, request)
-        if not restored or not read_menu_inventory:
+        if navigated or not restored or not read_menu_inventory:
             return restored, navigated
         restored, extra_navigation = menu_inventory()
         return restored, navigated or extra_navigation

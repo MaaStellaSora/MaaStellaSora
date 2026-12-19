@@ -191,12 +191,11 @@ class NoteInventory:
         return all(bag.get(key) is not None and bag[key] == self.snapshot["counts"][key]
                    for key in self.visible_melodies)
 
-    def opening_result_with_supply(self, before_counts, scope):
-        """Carry omitted types only. A displayed or conflicting read owns its value."""
+    def with_unchanged_extras(self, unchanged):
+        """Complete only omitted fields, leaving the actual observation untouched."""
         after = self.snapshot
-        carried = {key: count for key, count in self.known_spend_extras().items()
-                   if key in scope and key not in after["scope_melodies"]
-                   and after["counts"][key] is None and before_counts[key] == count}
+        carried = {key: value for key, value in unchanged.items()
+                   if key not in after["scope_melodies"] and after["counts"][key] is None}
         if carried:
             after = dict(after, counts={**after["counts"], **carried},
                          scope_melodies=[*after["scope_melodies"], *carried])

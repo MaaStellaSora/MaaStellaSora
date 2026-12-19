@@ -319,9 +319,7 @@ class SamplingCollector:
             return
         read = self.reads.current
         source_raw = data.params.potential_source
-        source = ("core" if data.core_potential else "level_up" if data.level_upped
-                  else source_raw if source_raw != "default" else "unknown")
-        return self.rewards.prepare_offer(source_raw, source, read.links.get("operation_id") if read else None)
+        return self.rewards.prepare_offer(source_raw, data.reward_source, read.links.get("operation_id") if read else None)
 
     def observe_offer(self, data, read=None):
         if not self.ensure_run():

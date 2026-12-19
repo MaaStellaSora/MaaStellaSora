@@ -7,8 +7,10 @@ from itertools import count
 from maa.context import Context
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
+from maa.define import ActionEnum
 
 from custom.interactor_template import Interactor as BaseInteractor
+from utils import logger as logger_module
 from .ocr_number import DECIMAL_AMOUNT, assess_amount
 
 
@@ -100,6 +102,23 @@ def _run_observed_task(context, entry, observers, overrides, *, actions=None, po
         return result, operation.result
     finally:
         del _operations[slot]
+
+
+def failed_pipeline_step(context, task):
+    """Only inspect a failed interaction. Recognizing a node does not prove a click."""
+    step = {}
+    for node_id in reversed(task.node_id_list if task else ()):
+        node = context.tasker.get_node_detail(node_id)
+        # A timed-out recognition can append an unnamed, actionless node.
+        if not node or not node.name:
+            continue
+        if not step:
+            step.update(last_node=node.name, node_completed=node.completed)
+        if node.action and node.action.action == ActionEnum.Click:
+            step.update(last_click=node.name, click_succeeded=node.action.success)
+            break
+    logger_module.get_logger(__name__).debug("未确认操作的末次执行记录 %s", step)
+    return step
 
 
 class Interactor(BaseInteractor):

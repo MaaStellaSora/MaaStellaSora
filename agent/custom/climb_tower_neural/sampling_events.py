@@ -24,6 +24,7 @@ class TowerContextSink(ContextEventSink):
         kind = {
             "星塔_节点_商店_商店主流程_agent": "shop_action_completed",
             "星塔_神经网络_商店_普通离店已确认": "shop_leave",
+            "星塔_神经网络_商店_核心潜能离店已确认": "shop_leave",
             "星塔_记录界面_读取数值_agent": "settlement_page",
         }.get(name)
         if kind:
@@ -46,10 +47,12 @@ class TowerTaskSink(TaskerEventSink):
         if (msg not in ("Tasker.Task.Succeeded", "Tasker.Task.Failed") or self.task_id is None
                 or details.get("task_id") != self.task_id):
             return
-        framework_status = "succeeded" if msg.endswith("Succeeded") else "failed"
-        cancelled = details.get("reason") == "cancelled" or tasker.stopping
-        self.runtime.finish_task("task_end", task_status={
-            "status": "stopped" if cancelled else framework_status,
-            "framework_status": framework_status,
-        })
+        # A tasker RPC here can dispatch the next task's Starting before we archive this one.
         self.task_id = None
+        reason = details.get("reason")
+        framework_status = "succeeded" if msg.endswith("Succeeded") else "failed"
+        status = "stopped" if reason == "cancelled" else framework_status
+        task_status = {"status": status, "framework_status": framework_status}
+        if status == "failed" and reason:
+            task_status["framework_reason"] = reason
+        self.runtime.finish_task("task_end", task_status=task_status)

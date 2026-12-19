@@ -1,4 +1,23 @@
 {
+    "__活动_识别单按钮出发": {
+        "description": "韩服没有快速战斗时，出发文字居中。推图和挑战共用此识别框，避开右上角的干劲数字。",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "^출 ?발$"
+                ],
+                "roi": [
+                    1024,
+                    645,
+                    64,
+                    32
+                ],
+                "threshold": 0.8,
+                "only_rec": true
+            }
+        }
+    },
     "活动快速战斗_开启快速战斗": {
         "recognition": {
             "param": {

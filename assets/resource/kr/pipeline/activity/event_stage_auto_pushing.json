@@ -1,4 +1,34 @@
 {
+    "活动自动推图_定位出发": {
+        "description": "韩服双按钮布局的“출 발”可能被拆成两个字或漏检。先直接识别按钮文字，其他布局仍按原范围查找。此处使用了两个only_rec识别，一个detect+rec的识别，only_rec识别可能会受到游戏UI改动影响导致失效，detect+rec识别有ocr精度影响导致识别失败问题，需要持续关注并维护",
+        "recognition": {
+            "type": "Or",
+            "param": {
+                "any_of": [
+                    {
+                        "recognition": {
+                            "type": "OCR",
+                            "param": {
+                                "expected": [
+                                    "^출 ?발$"
+                                ],
+                                "roi": [
+                                    1086,
+                                    645,
+                                    64,
+                                    32
+                                ],
+                                "threshold": 0.8,
+                                "only_rec": true
+                            }
+                        }
+                    },
+                    "__活动_识别单按钮出发",
+                    "__活动自动推图_识别出发"
+                ]
+            }
+        }
+    },
     "__活动自动推图_识别出发": {
         "recognition": {
             "param": {
@@ -13,6 +43,36 @@
             "param": {
                 "expected": [
                     "빠른 ?전투"
+                ],
+                "roi": "活动自动推图_定位出发"
+            }
+        }
+    },
+    "__活动自动推图_识别干劲消耗为0": {
+        "description": "韩文模型容易把单个 0 读成 이。以干劲图标定位，保留两位数的宽度，避免把 30 误判为 0。",
+        "recognition": {
+            "param": {
+                "all_of": [
+                    "__活动自动推图_识别干劲图标",
+                    {
+                        "recognition": {
+                            "type": "OCR",
+                            "param": {
+                                "expected": [
+                                    "^0$"
+                                ],
+                                "roi": "__活动自动推图_识别干劲图标",
+                                "roi_offset": [
+                                    19,
+                                    1,
+                                    2,
+                                    -2
+                                ],
+                                "threshold": 0.8,
+                                "only_rec": true
+                            }
+                        }
+                    }
                 ]
             }
         }

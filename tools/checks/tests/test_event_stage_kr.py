@@ -67,7 +67,7 @@ class KoreanEventStageTests(unittest.TestCase):
 
     def test_open_event_retries_only_after_confirming_home(self):
         self.assertEqual(self.next_names("活动_打开活动"), ["活动_活动界面", HOME])
-        self.assertEqual(self.nodes["活动_打开活动"]["max_hit"], 3)
+        self.assertEqual(self.nodes["活动_打开活动"]["max_hit"], 5)
         guard = self.nodes[HOME]["recognition"]
         self.assertEqual(guard["type"], "And")
         self.assertEqual(guard["param"]["all_of"], [MARKER])

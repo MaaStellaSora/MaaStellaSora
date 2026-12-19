@@ -28,17 +28,18 @@
         ]
     },
     "__活动自动推图_识别关卡编号": {
+        "description": "roi的高度需要避开右侧详情标题。",
         "recognition": {
             "type": "OCR",
             "param": {
                 "expected": [
-                    "\\d+-\\d+"
+                    "^\\d+-\\d+$"
                 ],
                 "roi": [
                     0,
-                    90,
+                    140,
                     1280,
-                    540
+                    490
                 ],
                 "threshold": 0.6
             }

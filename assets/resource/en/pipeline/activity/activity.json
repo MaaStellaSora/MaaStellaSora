@@ -3,7 +3,8 @@
         "recognition": {
             "param": {
                 "expected": [
-                    "Quick Battle"
+                    "Quick Battle",
+                    "^Battle$"
                 ]
             }
         }

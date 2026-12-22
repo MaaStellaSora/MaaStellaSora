@@ -53,7 +53,7 @@
                 }
             ],
             "pipeline_override": {
-                "猎影合围_识别资源数量": {
+                "__猎影合围_识别资源数量": {
                     "attach": {
                         "hunt_license_keep_count": "{猎影合围_协助讨伐_保留围猎许可证数量}"
                     }
@@ -151,7 +151,7 @@
                 }
             ],
             "pipeline_override": {
-                "猎影合围_识别资源数量": {
+                "__猎影合围_识别资源数量": {
                     "attach": {
                         "tracking_permit_keep_count": "{猎影合围_追踪目标_保留追踪委托书数量}"
                     }

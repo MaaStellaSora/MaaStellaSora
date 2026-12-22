@@ -306,7 +306,7 @@
             "[JumpBack]猎影合围_围猎等级提升"
         ]
     },
-    "猎影合围_追踪目标_追踪按钮": {
+    "__猎影合围_追踪目标_追踪按钮": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -322,7 +322,7 @@
             }
         }
     },
-    "猎影合围_识别资源数量": {
+    "__猎影合围_识别资源数量": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -441,16 +441,26 @@
                 ]
             }
         },
-        "post_wait_freezes": 100,
+        "post_wait_freezes": {
+            "time": 100,
+            "target": [
+                300,
+                250,
+                400,
+                470
+            ],
+            "timeout": 3000
+        },
         "next": [
             "[JumpBack]猎影合围_关闭添加好友界面",
+            "[JumpBack]通用_点击空白处继续",
             "猎影合围_协助_点击协助讨伐",
+            "猎影合围_协助_点击快速战斗",
             "猎影合围_协助_点击无偿协助",
-            "猎影合围_协助_围猎许可证不足",
-            "[JumpBack]猎影合围_协助_没有可以讨伐的目标"
+            "猎影合围_协助_围猎许可证不足"
         ]
     },
-    "猎影合围_协助_协助讨伐按钮": {
+    "__猎影合围_协助_协助讨伐按钮": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -458,19 +468,64 @@
                     "协助讨伐"
                 ],
                 "roi": [
-                    880,
+                    800,
                     560,
-                    250,
-                    130
+                    480,
+                    160
                 ]
+            }
+        }
+    },
+    "__猎影合围_协助_快速战斗按钮": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "快速战斗"
+                ],
+                "roi": [
+                    800,
+                    560,
+                    480,
+                    160
+                ]
+            }
+        }
+    },
+    "__猎影合围_协助_未解锁快速战斗": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "解锁"
+                ],
+                "roi": [
+                    800,
+                    560,
+                    480,
+                    160
+                ]
+            }
+        }
+    },
+    "__猎影合围_协助_围猎许可证数量充足": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "enough_hunt_license_recognition"
             }
         }
     },
     "猎影合围_协助_点击协助讨伐": {
         "recognition": {
-            "type": "Custom",
+            "type": "And",
             "param": {
-                "custom_recognition": "enough_hunt_license_recognition"
+                "all_of": [
+                    "__猎影合围_协助_围猎许可证数量充足",
+                    "__猎影合围_协助_未解锁快速战斗",
+                    "__猎影合围_协助_协助讨伐按钮"
+                ],
+                "box_index": 2
             }
         },
         "pre_wait_freezes": 100,
@@ -481,6 +536,92 @@
             "[JumpBack]选择纪录_进入主界面",
             "猎影合围_协助_战斗结束",
             "猎影合围_协助_目标已被讨伐"
+        ]
+    },
+    "猎影合围_协助_点击快速战斗": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "__猎影合围_协助_围猎许可证数量充足",
+                    "__猎影合围_协助_快速战斗按钮"
+                ],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "猎影合围_协助_快速战斗_确认界面"
+        ]
+    },
+    "猎影合围_协助_快速战斗_确认界面": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "close.png"
+                ],
+                "roi": [
+                    900,
+                    140,
+                    80,
+                    80
+                ]
+            }
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "猎影合围_协助_快速战斗_点击确认"
+        ]
+    },
+    "猎影合围_协助_快速战斗_点击确认": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "快速战斗"
+                ],
+                "roi": [
+                    650,
+                    450,
+                    250,
+                    100
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "猎影合围_协助_快速战斗_完成"
+        ]
+    },
+    "猎影合围_协助_快速战斗_完成": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_点击空白处继续"
+                ]
+            }
+        },
+        "pre_wait_freezes": {
+            "time": 200,
+            "timeout": 2000
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 200,
+            "timeout": 2000
+        },
+        "next": [
+            "猎影合围_协助_协助讨伐主界面"
         ]
     },
     "猎影合围_协助_目标已被讨伐": {
@@ -553,10 +694,10 @@
                     "无偿协助"
                 ],
                 "roi": [
-                    860,
-                    530,
-                    250,
-                    130
+                    800,
+                    560,
+                    480,
+                    160
                 ]
             }
         },
@@ -585,54 +726,6 @@
         ],
         "focus": {
             "Node.Action.Succeeded": "$pipeline.猎影合围_协助_围猎许可证不足.focus.Node.Action.Succeeded"
-        }
-    },
-    "__猎影合围_协助_没有可以讨伐的目标": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    "暂无可讨伐目标",
-                    "暂无可协助对象"
-                ],
-                "roi": [
-                    800,
-                    200,
-                    380,
-                    230
-                ]
-            }
-        }
-    },
-    "猎影合围_协助_没有可以讨伐的目标": {
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": [
-                    "__猎影合围_协助_没有可以讨伐的目标",
-                    "__猎影合围_返回"
-                ],
-                "box_index": 1
-            }
-        },
-        "action": {
-            "type": "Click"
-        },
-        "next": [
-            "猎影合围_协助_等待1分钟"
-        ],
-        "focus": {
-            "Node.Action.Succeeded": "$pipeline.猎影合围_协助_没有可以讨伐的目标.focus.Node.Action.Succeeded"
-        }
-    },
-    "猎影合围_协助_等待1分钟": {
-        "pre_delay": 0,
-        "post_delay": 60000,
-        "next": [
-            "猎影合围_协助_点击进入协助讨伐"
-        ],
-        "focus": {
-            "Node.Action.Succeeded": "$pipeline.猎影合围_协助_等待1分钟.focus.Node.Action.Succeeded"
         }
     },
     "猎影合围_协助_点击进入协助讨伐": {
@@ -701,7 +794,16 @@
         "action": {
             "type": "Click"
         },
-        "post_wait_freezes": 100
+        "post_wait_freezes": {
+            "time": 100,
+            "target": [
+                300,
+                250,
+                400,
+                470
+            ],
+            "timeout": 3000
+        }
     },
     "__猎影合围_返回": {
         "recognition": {

@@ -45,7 +45,7 @@
             }
         }
     },
-    "猎影合围_追踪目标_追踪按钮": {
+    "__猎影合围_追踪目标_追踪按钮": {
         "recognition": {
             "param": {
                 "expected": [
@@ -63,11 +63,38 @@
             }
         }
     },
-    "猎影合围_协助_协助讨伐按钮": {
+    "__猎影合围_协助_协助讨伐按钮": {
         "recognition": {
             "param": {
                 "expected": [
                     "Co-op Hunt"
+                ]
+            }
+        }
+    },
+    "__猎影合围_协助_快速战斗按钮": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "Quick Battle"
+                ]
+            }
+        }
+    },
+    "__猎影合围_协助_未解锁快速战斗": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "Unlocks at"
+                ]
+            }
+        }
+    },
+    "猎影合围_协助_快速战斗_点击确认": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "Quick Battle"
                 ]
             }
         }
@@ -77,16 +104,6 @@
             "param": {
                 "expected": [
                     "Free Support"
-                ]
-            }
-        }
-    },
-    "__猎影合围_协助_没有可以讨伐的目标": {
-        "recognition": {
-            "param": {
-                "expected": [
-                    "No targets available to hunt",
-                    "No players available to support"
                 ]
             }
         }

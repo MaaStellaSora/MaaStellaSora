@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agent"))
-from tools.checks.check_i18n import check  # noqa: E402
+from tools.checks.check_i18n import ScanResult, check, imported_task_paths  # noqa: E402
 from utils import logger as logger_module  # noqa: E402
 
 
@@ -70,7 +70,12 @@ class PipelineI18nTests(unittest.TestCase):
         self.assertEqual(check(self.root), [])
 
     def test_reports_import_problems_once(self):
-        self.interface["import"] = ["../escape.json", "interface/tasks/broken.json"]
+        self.interface["import"] = [
+            "../escape.json",
+            "../escape.json",
+            "interface/tasks/broken.json",
+            "interface/tasks/broken.json",
+        ]
         self._write_json("assets/interface.json", self.interface)
         self._write_json("assets/resource/base/pipeline.json", {})
         self._write_json("assets/i18n/zh_cn.json", {})
@@ -78,11 +83,48 @@ class PipelineI18nTests(unittest.TestCase):
             "{ broken", encoding="utf-8"
         )
 
-        messages = [item.message for item in check(self.root)]
+        findings = check(self.root)
+        messages = [item.message for item in findings]
 
         self.assertEqual(len(messages), 2)
         self.assertEqual(messages.count("import path escapes the assets directory"), 1)
         self.assertEqual(sum("cannot read JSON" in message for message in messages), 1)
+        escape = next(item for item in findings if "escapes" in item.message)
+        self.assertIn("import[0]", escape.location)
+
+    def test_import_paths_keep_first_seen_order(self):
+        self.interface["import"] = [
+            "interface/tasks/first.json",
+            "interface/tasks/second.json",
+            "interface/tasks/../tasks/first.json",
+            "interface/tasks/first.json",
+        ]
+        self._write_json("assets/interface.json", self.interface)
+        self._write_json("assets/interface/tasks/first.json", {})
+        self._write_json("assets/interface/tasks/second.json", {})
+
+        result = ScanResult()
+        paths = imported_task_paths(self.root, self.interface, result)
+
+        self.assertEqual([path.name for path in paths], ["first.json", "second.json"])
+        self.assertEqual(result.findings, [])
+
+    def test_duplicate_valid_import_reports_finding_once(self):
+        self.task["option"]["Example"]["pipeline_override"]["OverrideNode"]["focus"][
+            "Node.Action.Succeeded"
+        ]["content"] = "硬编码文案"
+        self._write_json("assets/interface/tasks/tasks.json", self.task)
+        self.interface["import"] = [
+            "interface/tasks/tasks.json",
+            "interface/tasks/tasks.json",
+        ]
+        self._write_json("assets/interface.json", self.interface)
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertEqual(
+            messages.count("hardcoded Chinese in a Pipeline focus message"), 1
+        )
 
     def test_reports_hardcoded_chinese_focus_content(self):
         self.task["option"]["Example"]["pipeline_override"]["OverrideNode"]["focus"][

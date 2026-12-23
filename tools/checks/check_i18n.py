@@ -260,6 +260,7 @@ def imported_task_paths(root: Path, interface: dict[str, Any], result: ScanResul
         return paths
 
     assets = (root / "assets").resolve()
+    seen: set[Path] = set()
     for index, imported in enumerate(imports):
         location = f"assets/interface.json.import[{index}]"
         if not isinstance(imported, str):
@@ -269,6 +270,9 @@ def imported_task_paths(root: Path, interface: dict[str, Any], result: ScanResul
             continue
 
         path = (assets / imported).resolve()
+        if path in seen:  # 同一路径重复导入时只读取和扫描一次
+            continue
+        seen.add(path)
         if not path.is_relative_to(assets):
             result.findings.append(Finding("import path escapes the assets directory", location))
             continue
@@ -295,7 +299,7 @@ class PipelineOverrideScope:
     name = "pipeline_override"
 
     def scan(
-        self, root: Path, interface: dict[str, Any], imported: list[tuple[Path, Any]]
+        self, root: Path, _interface: dict[str, Any], imported: list[tuple[Path, Any]]
     ) -> ScanResult:
         result = ScanResult()
         for path, source in imported:

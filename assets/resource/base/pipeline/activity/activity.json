@@ -162,7 +162,6 @@
                         "Ⅷ",
                         "VIII"
                     ]
-
                 ],
                 "threshold": 0.6
             }
@@ -174,5 +173,18 @@
         "next": [
             "活动快速战斗_开启快速战斗"
         ]
+    },
+    "OCRALL": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    ".+"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
     }
 }

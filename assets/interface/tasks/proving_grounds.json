@@ -5,9 +5,12 @@
             "label": "$interface.task.真格挑战.label",
             "entry": "真格挑战_入口",
             "description": "$interface.task.真格挑战.description",
-            "group": ["periodic_activity"],
+            "group": [
+                "periodic_activity"
+            ],
             "option": [
                 "真格挑战_选择首领",
+                "真格挑战_打开难度选择",
                 "真格挑战_选择队伍方式"
             ],
             "pipeline_override": {
@@ -193,8 +196,89 @@
                             }
                         }
                     }
+                },
+                {
+                    "name": "真格挑战_选择首领_首领7",
+                    "label": "$interface.task.option.真格挑战_选择首领.cases.真格挑战_选择首领_首领7.label",
+                    "pipeline_override": {
+                        "__真格挑战_选择首领": {
+                            "recognition": {
+                                "type": "TemplateMatch",
+                                "param": {
+                                    "template": [
+                                        "proving_grounds/boss_7.png"
+                                    ]
+                                }
+                            }
+                        },
+                        "真格挑战_有挑战次数时选择首领": {
+                            "focus": {
+                                "Node.Action.Succeeded": "$interface.task.option.真格挑战_选择首领.cases.真格挑战_选择首领_首领7.pipeline_override.真格挑战_有挑战次数时选择首领.focus.Node.Action.Succeeded"
+                            }
+                        },
+                        "选择纪录_筛选窗口_选择属性": {
+                            "attach": {
+                                "elements": [
+                                    "terra"
+                                ]
+                            }
+                        }
+                    }
                 }
             ]
+        },
+        "真格挑战_打开难度选择": {
+            "type": "switch",
+            "label": "$interface.task.option.真格挑战_打开难度选择.label",
+            "description": "$interface.task.option.真格挑战_打开难度选择.description",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No",
+                    "label": "No",
+                    "pipeline_override": {
+                        "真格挑战_选择难度": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "label": "Yes",
+                    "option": [
+                        "真格挑战_难度"
+                    ],
+                    "pipeline_override": {
+                        "真格挑战_选择难度": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "真格挑战_难度": {
+            "type": "input",
+            "label": "$interface.task.option.真格挑战_难度.label",
+            "inputs": [
+                {
+                    "name": "难度",
+                    "label": "$interface.task.option.真格挑战_难度.inputs.难度.label",
+                    "pipeline_type": "string",
+                    "default": "3",
+                    "verify": "^\\d+$"
+                }
+            ],
+            "pipeline_override": {
+                "真格挑战_选择难度": {
+                    "recognition": {
+                        "param": {
+                            "expected": [
+                                "{难度}"
+                            ]
+                        }
+                    }
+                }
+            }
         },
         "真格挑战_选择队伍方式": {
             "type": "select",

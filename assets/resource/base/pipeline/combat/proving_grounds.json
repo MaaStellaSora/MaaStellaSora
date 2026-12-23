@@ -82,8 +82,28 @@
         "post_wait_freezes": 100,
         "next": [
             "真格挑战_有挑战次数时选择首领",
-            "真格挑战_识别是否用光挑战次数"
+            "真格挑战_识别是否用光挑战次数",
+            "[JumpBack]真格挑战_下划首领列表"
         ]
+    },
+    "真格挑战_下划首领列表": {
+        "max_hit": 3,
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    650
+                ],
+                "end": [
+                    150,
+                    450
+                ],
+                "duration": 200,
+                "end_hold": 500
+            }
+        },
+        "post_wait_freezes": 500
     },
     "__真格挑战_识别是否有挑战次数": {
         "recognition": {
@@ -159,11 +179,137 @@
         },
         "post_wait_freezes": 100,
         "next": [
+            "真格挑战_选择难度",
+            "真格挑战_开始快速战斗",
             "真格挑战_开始挑战"
         ],
         "focus": {
             "Node.Action.Succeeded": "$pipeline.真格挑战_有挑战次数时选择首领.focus.Node.Action.Succeeded"
         }
+    },
+    "真格挑战_选择难度": {
+        "enabled": false,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "3"
+                ],
+                "roi": [
+                    840,
+                    120,
+                    440,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "真格挑战_开始快速战斗",
+            "真格挑战_开始挑战"
+        ]
+    },
+    "真格挑战_开始快速战斗": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "快速战斗"
+                ],
+                "roi": [
+                    840,
+                    570,
+                    440,
+                    150
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 200,
+            "target": [
+                300,
+                150,
+                670,
+                570
+            ]
+        },
+        "next": [
+            "真格挑战_快速战斗_消耗所有挑战次数"
+        ]
+    },
+    "真格挑战_快速战斗_消耗所有挑战次数": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "max.png"
+                ],
+                "roi": [
+                    305,
+                    150,
+                    670,
+                    420
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "真格挑战_快速战斗_点击战斗开始"
+        ]
+    },
+    "真格挑战_快速战斗_点击战斗开始": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "开始战斗"
+                ],
+                "roi": [
+                    305,
+                    150,
+                    670,
+                    420
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "[JumpBack]通用_关闭升级界面",
+            "真格挑战_快速战斗_结果确认"
+        ]
+    },
+    "真格挑战_快速战斗_结果确认": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "确认"
+                ],
+                "roi": [
+                    190,
+                    69,
+                    900,
+                    579
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "真格挑战_主界面"
+        ]
     },
     "真格挑战_开始挑战": {
         "recognition": {
@@ -173,10 +319,10 @@
                     "挑战"
                 ],
                 "roi": [
-                    960,
-                    595,
-                    180,
-                    50
+                    840,
+                    570,
+                    440,
+                    150
                 ]
             }
         },

@@ -16,5 +16,32 @@
                 ]
             }
         }
+    },
+    "真格挑战_开始快速战斗": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "掃討"
+                ]
+            }
+        }
+    },
+    "真格挑战_快速战斗_点击战斗开始": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "戦闘開始"
+                ]
+            }
+        }
+    },
+    "真格挑战_快速战斗_结果确认": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "確認"
+                ]
+            }
+        }
     }
 }

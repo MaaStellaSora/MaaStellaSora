@@ -45,7 +45,12 @@ class ScanResult:
 class CheckScope(Protocol):
     name: str
 
-    def scan(self, root: Path, interface: dict[str, Any]) -> ScanResult: ...
+    def scan(
+        self,
+        root: Path,
+        interface: dict[str, Any],
+        imported: list[tuple[Path, Any]],  # 已解析的 import 文件；读取失败的项不在此列
+    ) -> ScanResult: ...
 
 
 class DuplicateKeyError(ValueError):
@@ -255,6 +260,7 @@ def imported_task_paths(root: Path, interface: dict[str, Any], result: ScanResul
         return paths
 
     assets = (root / "assets").resolve()
+    seen: set[Path] = set()
     for index, imported in enumerate(imports):
         location = f"assets/interface.json.import[{index}]"
         if not isinstance(imported, str):
@@ -264,6 +270,9 @@ def imported_task_paths(root: Path, interface: dict[str, Any], result: ScanResul
             continue
 
         path = (assets / imported).resolve()
+        if path in seen:  # 同一路径重复导入时只读取和扫描一次
+            continue
+        seen.add(path)
         if not path.is_relative_to(assets):
             result.findings.append(Finding("import path escapes the assets directory", location))
             continue
@@ -274,17 +283,14 @@ def imported_task_paths(root: Path, interface: dict[str, Any], result: ScanResul
 class InterfaceScope:
     name = "interface"
 
-    def scan(self, root: Path, interface: dict[str, Any]) -> ScanResult:
+    def scan(
+        self, root: Path, interface: dict[str, Any], imported: list[tuple[Path, Any]]
+    ) -> ScanResult:
         result = ScanResult()
-        sources = [root / "assets" / "interface.json"]
-        sources.extend(imported_task_paths(root, interface, result))
+        sources = [(root / "assets" / "interface.json", interface)]
+        sources.extend(imported)
 
-        for path in sources:
-            try:
-                source = load_json(path)
-            except (OSError, UnicodeError, json.JSONDecodeError, DuplicateKeyError) as error:
-                result.findings.append(Finding(f"cannot read JSON: {error}", str(path)))
-                continue
+        for path, source in sources:
             collect_strings(source, path.relative_to(root).as_posix(), result)
         return result
 
@@ -292,14 +298,11 @@ class InterfaceScope:
 class PipelineOverrideScope:
     name = "pipeline_override"
 
-    def scan(self, root: Path, interface: dict[str, Any]) -> ScanResult:
+    def scan(
+        self, root: Path, _interface: dict[str, Any], imported: list[tuple[Path, Any]]
+    ) -> ScanResult:
         result = ScanResult()
-        for path in imported_task_paths(root, interface, result):
-            try:
-                source = load_json(path)
-            except (OSError, UnicodeError, json.JSONDecodeError, DuplicateKeyError) as error:
-                result.findings.append(Finding(f"cannot read JSON: {error}", str(path)))
-                continue
+        for path, source in imported:
             self._scan_value(source, path.relative_to(root).as_posix(), result)
         return result
 
@@ -320,7 +323,9 @@ class PipelineOverrideScope:
 class PipelineScope:
     name = "pipeline"
 
-    def scan(self, root: Path, interface: dict[str, Any]) -> ScanResult:
+    def scan(
+        self, root: Path, interface: dict[str, Any], _imported: list[tuple[Path, Any]]
+    ) -> ScanResult:
         result = ScanResult()
         pipeline_root = root / "assets" / "resource"
         for path in sorted(pipeline_root.rglob("*.json")):
@@ -353,7 +358,9 @@ class PipelineScope:
 class AgentScope:
     name = "agent"
 
-    def scan(self, root: Path, interface: dict[str, Any]) -> ScanResult:
+    def scan(
+        self, root: Path, interface: dict[str, Any], _imported: list[tuple[Path, Any]]
+    ) -> ScanResult:
         result = ScanResult()
         agent_root = root / "agent"
         for path in sorted(agent_root.rglob("*.py")):
@@ -557,8 +564,17 @@ def check(root: Path) -> list[Finding]:
 
     result = ScanResult()
     agent_result = ScanResult()
+    imported: list[tuple[Path, Any]] = []
+    for path in imported_task_paths(root, interface, result):
+        try:
+            source = load_json(path)
+        except (OSError, UnicodeError, json.JSONDecodeError, DuplicateKeyError) as error:
+            result.findings.append(Finding(f"cannot read JSON: {error}", str(path)))
+            continue
+        imported.append((path, source))
+
     for scope in CHECK_SCOPES:
-        scoped = scope.scan(root, interface)
+        scoped = scope.scan(root, interface, imported)
         target = agent_result if scope.name == "agent" else result
         for key, locations in scoped.references.items():
             target.references.setdefault(key, []).extend(locations)

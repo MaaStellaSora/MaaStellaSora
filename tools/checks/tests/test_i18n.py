@@ -69,6 +69,21 @@ class PipelineI18nTests(unittest.TestCase):
     def test_scans_normal_pipeline_and_override_focus_templates(self):
         self.assertEqual(check(self.root), [])
 
+    def test_reports_import_problems_once(self):
+        self.interface["import"] = ["../escape.json", "interface/tasks/broken.json"]
+        self._write_json("assets/interface.json", self.interface)
+        self._write_json("assets/resource/base/pipeline.json", {})
+        self._write_json("assets/i18n/zh_cn.json", {})
+        (self.root / "assets" / "interface" / "tasks" / "broken.json").write_text(
+            "{ broken", encoding="utf-8"
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(messages.count("import path escapes the assets directory"), 1)
+        self.assertEqual(sum("cannot read JSON" in message for message in messages), 1)
+
     def test_reports_hardcoded_chinese_focus_content(self):
         self.task["option"]["Example"]["pipeline_override"]["OverrideNode"]["focus"][
             "Node.Action.Succeeded"

@@ -33,9 +33,9 @@
                 }
             ],
             "pipeline_override": {
-                "星塔_节点_商店_强化_agent": {
+                "星塔_节点_商店_商店主流程_agent": {
                     "attach": {
-                        "max_cost": "{最大强化金额}"
+                        "max_enhancement_cost": "{最大强化金额}"
                     }
                 }
             }
@@ -53,9 +53,9 @@
                 }
             ],
             "pipeline_override": {
-                "星塔_节点_商店_强化_agent": {
+                "星塔_节点_商店_商店主流程_agent": {
                     "attach": {
-                        "initial_cost": "{初始强化金额}"
+                        "initial_enhancement_cost": "{初始强化金额}"
                     }
                 }
             }

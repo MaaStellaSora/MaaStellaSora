@@ -151,15 +151,18 @@ class CataclysmSurvivorMovementTests(unittest.TestCase):
         self.assertEqual(move._state["phase"], move.PHASE_WAIT)
 
     def test_run_reads_max_wait_from_attach(self):
-        move._reset_state()
-        context = SimpleNamespace(
-            tasker=self.tasker,
-            get_node_data=Mock(return_value={"attach": dict(ATTACH, max_wait=7)}),
-            get_task_job=lambda: self.job,
-        )
-        with patch.object(move.time, "monotonic", return_value=100.0):
-            self.assertTrue(move.CataclysmSurvivorMove()._run(context, self.argv))
-        self.assertEqual(move._state["force_at"], 107.0)
+        # 两个不同的 max_wait 值，避免实现写死某个固定值也能通过。
+        for max_wait, deadline in ((7, 107.0), (11, 111.0)):
+            with self.subTest(max_wait=max_wait):
+                move._reset_state()
+                context = SimpleNamespace(
+                    tasker=self.tasker,
+                    get_node_data=Mock(return_value={"attach": dict(ATTACH, max_wait=max_wait)}),
+                    get_task_job=lambda: self.job,
+                )
+                with patch.object(move.time, "monotonic", return_value=100.0):
+                    self.assertTrue(move.CataclysmSurvivorMove()._run(context, self.argv))
+                self.assertEqual(move._state["force_at"], deadline)
 
     def test_run_requires_each_attach_key(self):
         for missing in ATTACH:

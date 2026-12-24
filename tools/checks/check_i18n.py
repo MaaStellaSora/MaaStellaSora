@@ -381,19 +381,12 @@ class AgentScope:
                 if isinstance(call, ast.Call) and self._is_logger_call(call, ("debug",))
                 for child in ast.walk(call)
             }
-            fstring_constants = {
-                child
-                for joined in ast.walk(tree)
-                if isinstance(joined, ast.JoinedStr)
-                for child in ast.walk(joined)
-                if isinstance(child, ast.Constant)
-            }
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     if node in debug_nodes:
                         if node.value.startswith("$agent."):
                             result.optional_references.add(node.value[1:])
-                    elif node not in fstring_constants:
+                    else:
                         self._collect_key(node.value, location, node, result)
                 if not isinstance(node, ast.Call):
                     continue
@@ -412,97 +405,23 @@ class AgentScope:
             isinstance(receiver, ast.Attribute) and receiver.attr == "logger"
         )
 
-    @staticmethod
-    def _constant_fstring_text(message: ast.JoinedStr) -> tuple[str, bool]:
-        parts = []
-        static = True
-        for item in message.values:
-            if isinstance(item, ast.Constant) and isinstance(item.value, str):
-                parts.append(item.value)
-                continue
-            if isinstance(item, ast.FormattedValue) and isinstance(
-                item.value, ast.Constant
-            ):
-                value = item.value.value
-                if item.conversion == ord("s"):
-                    rendered = str(value)
-                elif item.conversion == ord("r"):
-                    rendered = repr(value)
-                elif item.conversion == ord("a"):
-                    rendered = ascii(value)
-                elif item.conversion == -1:
-                    rendered = format(value, "")
-                else:
-                    static = False
-                    parts.append(format(value, ""))
-                    continue
-                if item.format_spec is not None:
-                    if isinstance(item.format_spec, ast.Constant):
-                        if not isinstance(item.format_spec.value, str):
-                            static = False
-                    elif isinstance(item.format_spec, ast.JoinedStr):
-                        _, spec_static = AgentScope._constant_fstring_text(
-                            item.format_spec
-                        )
-                        if not spec_static:
-                            static = False
-                    else:
-                        static = False
-                parts.append(rendered)
-                continue
-            static = False
-        return "".join(parts), static
-
     def _scan_log_call(self, node: ast.Call, location: str, result: ScanResult) -> None:
-        message = None
-        for arg in node.args:
-            if isinstance(arg, ast.Starred):
-                if isinstance(arg.value, (ast.Tuple, ast.List)) and not arg.value.elts:
-                    continue
-                break
-            message = arg
-            break
+        message = node.args[0] if node.args else next(
+            (kw.value for kw in node.keywords if kw.arg == "msg"), None
+        )
         if message is None:
-            for keyword in node.keywords:
-                if keyword.arg == "msg":
-                    message = keyword.value
-                    break
-                if keyword.arg is None and isinstance(keyword.value, ast.Dict):
-                    for key, value in zip(keyword.value.keys, keyword.value.values):
-                        if isinstance(key, ast.Constant) and key.value == "msg":
-                            message = value
-                            break
-                    if message is not None:
-                        break
-        if message is None:
-            if node.func.attr == "exception" and any(
-                keyword.arg is None for keyword in node.keywords
-            ):
-                result.findings.append(
-                    Finding(
-                        "exception log message cannot be determined",
-                        self._node_location(location, node),
-                    )
-                )
             return
-
-        static_fstring = False
         if isinstance(message, ast.Constant) and isinstance(message.value, str):
             if message.value.startswith("$agent."):
                 return
             text = message.value
         elif isinstance(message, ast.JoinedStr):
-            text, static_fstring = self._constant_fstring_text(message)
+            parts = []
+            for item in message.values:
+                if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                    parts.append(item.value)
+            text = "".join(parts)
         else:
-            return
-
-        if isinstance(message, ast.JoinedStr) and text.startswith("$agent."):
-            result.findings.append(
-                Finding(
-                    "f-string i18n key must be a plain string literal",
-                    self._node_location(location, message),
-                )
-            )
             return
 
         if CHINESE_TEXT.search(text):
@@ -512,9 +431,7 @@ class AgentScope:
                     self._node_location(location, message),
                 )
             )
-        elif (
-            isinstance(message, ast.Constant) or static_fstring
-        ) and node.func.attr == "exception":
+        elif isinstance(message, ast.Constant) and node.func.attr == "exception":
             result.findings.append(
                 Finding(
                     "static exception log without an i18n key",

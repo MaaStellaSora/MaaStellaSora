@@ -24,6 +24,7 @@
     "agent.custom.action.cataclysm_survivor_move._update_stillness.screen_motion_resumed": "Cataclysm Survivor: Screen movement resumed (change rate {ratio:.4f}); resetting stillness timer",
     "agent.custom.action.cataclysm_survivor_move._hold.key_press_failed": "Cataclysm Survivor: Failed to press key {value_1}",
     "agent.custom.action.cataclysm_survivor_move._hold.screenshot_failed": "Cataclysm Survivor: Screenshot failed during movement; releasing keys",
+    "agent.custom.action.cataclysm_survivor_move._hold.movement_exception": "Cataclysm Survivor: Failed to execute movement keys",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_reset_rejected": "Cataclysm Survivor: Movement action is running; rejecting concurrent reset",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_invocation_rejected": "Cataclysm Survivor: Movement action is running; rejecting concurrent invocation",
     "agent.custom.action.cataclysm_survivor_move._run.combat_loop_started": "Cataclysm Survivor: Entering combat loop; will check for a still screen after {min_wait:.0f} seconds (attempting to enter the portal after {still_seconds:.0f} seconds of stillness; waiting up to {max_wait:.0f} seconds)",

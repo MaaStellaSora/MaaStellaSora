@@ -24,6 +24,7 @@
     "agent.custom.action.cataclysm_survivor_move._update_stillness.screen_motion_resumed": "骸魔防衛戦：画面の動きを検出しました（変化率{ratio:.4f}）。静止時間をリセットします",
     "agent.custom.action.cataclysm_survivor_move._hold.key_press_failed": "骸魔防衛戦：方向キーを押せませんでした（キーコード{value_1}）",
     "agent.custom.action.cataclysm_survivor_move._hold.screenshot_failed": "骸魔防衛戦：移動中のスクリーンショット撮影に失敗したため、キー入力を停止します",
+    "agent.custom.action.cataclysm_survivor_move._hold.movement_exception": "骸魔防衛戦：移動キーの実行に失敗しました",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_reset_rejected": "骸魔防衛戦：移動操作の実行中のため、並行したリセットを拒否しました",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_invocation_rejected": "骸魔防衛戦：移動操作の実行中のため、並行した呼び出しを拒否しました",
     "agent.custom.action.cataclysm_survivor_move._run.combat_loop_started": "骸魔防衛戦：バトルループを開始しました。{min_wait:.0f}秒後に画面の静止を検知します（{still_seconds:.0f}秒静止したらポータルへの進入を試行、最大待機{max_wait:.0f}秒）",

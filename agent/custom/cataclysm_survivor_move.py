@@ -296,7 +296,7 @@ def _hold(context: Context, keys: tuple[int, ...], seconds: float) -> str:
                 outcome = "entered"
                 break
     except Exception:  # noqa: BLE001 - 控制器异常时仍须释放已按下的方向键
-        logger.exception("灾变防线：走位按键执行异常")
+        logger.exception("$agent.custom.action.cataclysm_survivor_move._hold.movement_exception")
         outcome = "failed"
     finally:
         if not _release_all(context):

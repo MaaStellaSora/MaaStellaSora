@@ -24,6 +24,7 @@
     "agent.custom.action.cataclysm_survivor_move._update_stillness.screen_motion_resumed": "재앙의 전선: 화면이 다시 움직입니다(변화율 {ratio:.4f}). 정지 시간을 초기화합니다",
     "agent.custom.action.cataclysm_survivor_move._hold.key_press_failed": "재앙의 전선: 방향키를 누르지 못했습니다(키 코드 {value_1})",
     "agent.custom.action.cataclysm_survivor_move._hold.screenshot_failed": "재앙의 전선: 이동 중 스크린샷을 찍지 못해 키 입력을 멈춥니다",
+    "agent.custom.action.cataclysm_survivor_move._hold.movement_exception": "재앙의 전선: 이동 키 실행에 실패했습니다",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_reset_rejected": "재앙의 전선: 이동 동작이 실행 중이라 동시 초기화를 거부합니다",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_invocation_rejected": "재앙의 전선: 이동 동작이 실행 중이라 동시 호출을 거부합니다",
     "agent.custom.action.cataclysm_survivor_move._run.combat_loop_started": "재앙의 전선: 전투 루프에 들어갑니다. {min_wait:.0f}초 뒤부터 화면 정지를 감지합니다({still_seconds:.0f}초 동안 멈추면 포털 진입 시도, 최대 {max_wait:.0f}초 대기)",

@@ -423,8 +423,6 @@ class AgentScope:
             text = "".join(parts)
         else:
             return
-        if not text:
-            return
 
         if CHINESE_TEXT.search(text):
             result.findings.append(

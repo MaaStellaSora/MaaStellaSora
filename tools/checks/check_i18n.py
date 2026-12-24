@@ -411,6 +411,9 @@ class AgentScope:
         )
         if message is None:
             return
+        static_fstring = isinstance(message, ast.JoinedStr) and not any(
+            isinstance(item, ast.FormattedValue) for item in message.values
+        )
         if isinstance(message, ast.Constant) and isinstance(message.value, str):
             if message.value.startswith("$agent."):
                 return
@@ -424,6 +427,9 @@ class AgentScope:
         else:
             return
 
+        if static_fstring and text.startswith("$agent."):
+            return
+
         if CHINESE_TEXT.search(text):
             result.findings.append(
                 Finding(
@@ -431,7 +437,9 @@ class AgentScope:
                     self._node_location(location, message),
                 )
             )
-        elif isinstance(message, ast.Constant) and node.func.attr == "exception":
+        elif (
+            isinstance(message, ast.Constant) or static_fstring
+        ) and node.func.attr == "exception":
             result.findings.append(
                 Finding(
                     "static exception log without an i18n key",

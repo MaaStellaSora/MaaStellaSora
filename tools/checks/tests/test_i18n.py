@@ -281,15 +281,33 @@ logger.exception("Movement failed")
 
         self.assertIn("static exception log without an i18n key", messages)
 
+    def test_reports_literal_only_fstring_exception_without_key(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"Movement failed")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
     def test_scans_keyed_exception_log(self):
         self._write_agent_fixture(
             """
 logger.exception("$agent.example.exception")
+logger.exception("Movement failed")
 """,
             {"agent.example.exception": "异常"},
         )
 
-        self.assertEqual(check(self.root), [])
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+        self.assertNotIn(
+            "missing translation for locale zh_cn: agent.example.exception", messages
+        )
 
     def test_does_not_report_english_non_exception_logs(self):
         self._write_agent_fixture(

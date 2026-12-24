@@ -405,42 +405,90 @@ class AgentScope:
             isinstance(receiver, ast.Attribute) and receiver.attr == "logger"
         )
 
+    @staticmethod
+    def _constant_fstring_text(message: ast.JoinedStr) -> tuple[str, bool]:
+        parts = []
+        static = True
+        for item in message.values:
+            if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                parts.append(item.value)
+                continue
+            if (
+                isinstance(item, ast.FormattedValue)
+                and isinstance(item.value, ast.Constant)
+                and isinstance(item.value.value, str)
+            ):
+                value = item.value.value
+                if item.conversion == ord("s"):
+                    rendered = str(value)
+                elif item.conversion == ord("r"):
+                    rendered = repr(value)
+                elif item.conversion == ord("a"):
+                    rendered = ascii(value)
+                elif item.conversion == -1:
+                    rendered = value
+                else:
+                    static = False
+                    parts.append(value)
+                    continue
+                if item.format_spec is not None:
+                    spec = None
+                    if isinstance(item.format_spec, ast.Constant) and isinstance(
+                        item.format_spec.value, str
+                    ):
+                        spec = item.format_spec.value
+                    elif isinstance(item.format_spec, ast.JoinedStr):
+                        spec, spec_static = AgentScope._constant_fstring_text(
+                            item.format_spec
+                        )
+                        if not spec_static:
+                            spec = None
+                    if spec is None:
+                        static = False
+                    else:
+                        try:
+                            rendered = format(rendered, spec)
+                        except (ValueError, TypeError):
+                            static = False
+                parts.append(rendered)
+                continue
+            static = False
+        return "".join(parts), static
+
     def _scan_log_call(self, node: ast.Call, location: str, result: ScanResult) -> None:
-        first_arg = node.args[0] if node.args else None
-        if first_arg is not None and not isinstance(first_arg, ast.Starred):
-            message = first_arg
-        else:
+        message = None
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                if isinstance(arg.value, (ast.Tuple, ast.List)) and not arg.value.elts:
+                    continue
+                break
+            message = arg
+            break
+        if message is None:
             message = next(
                 (kw.value for kw in node.keywords if kw.arg == "msg"), None
             )
         if message is None:
             return
+
         static_fstring = False
         if isinstance(message, ast.Constant) and isinstance(message.value, str):
             if message.value.startswith("$agent."):
                 return
             text = message.value
         elif isinstance(message, ast.JoinedStr):
-            parts = []
-            static_fstring = True
-            for item in message.values:
-                if isinstance(item, ast.Constant) and isinstance(item.value, str):
-                    parts.append(item.value)
-                elif (
-                    isinstance(item, ast.FormattedValue)
-                    and isinstance(item.value, ast.Constant)
-                    and isinstance(item.value.value, str)
-                    and item.conversion == -1
-                    and item.format_spec is None
-                ):
-                    parts.append(item.value.value)
-                else:
-                    static_fstring = False
-            text = "".join(parts)
+            text, static_fstring = self._constant_fstring_text(message)
         else:
             return
 
         if static_fstring and text.startswith("$agent."):
+            if any(isinstance(item, ast.FormattedValue) for item in message.values):
+                result.findings.append(
+                    Finding(
+                        "static f-string i18n key must be a plain string literal",
+                        self._node_location(location, message),
+                    )
+                )
             return
 
         if CHINESE_TEXT.search(text):

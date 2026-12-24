@@ -337,6 +337,44 @@ logger.exception(*args, "format")
 
         self.assertEqual(check(self.root), [])
 
+    def test_reports_fstring_with_conversion_or_format_exception(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"{'Movement failed'!r:>10}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_reports_composed_fstring_key(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"$agent.example.{'key'}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn(
+            "static f-string i18n key must be a plain string literal", messages
+        )
+
+    def test_reports_empty_starred_then_message(self):
+        self._write_agent_fixture(
+            """
+logger.exception(*(), "Movement failed")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
     def test_does_not_report_english_non_exception_logs(self):
         self._write_agent_fixture(
             """

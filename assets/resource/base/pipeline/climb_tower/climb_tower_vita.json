@@ -2,7 +2,7 @@
     "星塔_维塔托管": {
         "next": [
             "[JumpBack]星塔_维塔托管_托管中",
-            "星塔_维塔托管_爬塔完成",
+            "星塔_保存记录_agent",
             "[JumpBack]星塔_维塔托管_词元不足",
             "[JumpBack]星塔_维塔托管_开启维塔托管"
         ]
@@ -32,38 +32,6 @@
                     "开启托管"
                 ],
                 "roi": "__星塔_维塔托管_检测维塔托管按钮"
-            }
-        }
-    },
-    "__星塔_维塔托管_爬塔完成标记1": {
-        "recognition": {
-            "type": "TemplateMatch",
-            "param": {
-                "template": [
-                    "ClimbTower_vita/ascension_done_1.png"
-                ],
-                "roi": [
-                    460,
-                    400,
-                    370,
-                    110
-                ]
-            }
-        }
-    },
-    "__星塔_维塔托管_爬塔完成标记2": {
-        "recognition": {
-            "type": "TemplateMatch",
-            "param": {
-                "template": [
-                    "ClimbTower_vita/ascension_done_2.png"
-                ],
-                "roi": [
-                    460,
-                    400,
-                    370,
-                    110
-                ]
             }
         }
     },
@@ -372,22 +340,5 @@
             }
         },
         "post_delay": 2000
-    },
-    "星塔_维塔托管_爬塔完成": {
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": [
-                    "__星塔_维塔托管_爬塔完成标记1",
-                    "__星塔_维塔托管_爬塔完成标记2"
-                ]
-            }
-        },
-        "next": [
-            "星塔_保存记录_agent",
-            "[JumpBack]星塔_确认_agent",
-            "[JumpBack]星塔_点击空白处关闭_agent",
-            "[JumpBack]星塔_默契提升_agent"
-        ]
     }
 }

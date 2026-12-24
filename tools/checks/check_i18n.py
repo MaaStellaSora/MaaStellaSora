@@ -433,10 +433,10 @@ class AgentScope:
                     self._node_location(location, message),
                 )
             )
-        elif isinstance(message, ast.Constant):
+        elif isinstance(message, ast.Constant) and node.func.attr == "exception":
             result.findings.append(
                 Finding(
-                    "static Agent log message without an i18n key",
+                    "static exception log without an i18n key",
                     self._node_location(location, message),
                 )
             )

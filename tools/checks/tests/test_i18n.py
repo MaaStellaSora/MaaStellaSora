@@ -265,7 +265,17 @@ logger.exception("Movement failed")
 
         messages = [item.message for item in check(self.root)]
 
-        self.assertIn("static Agent log message without an i18n key", messages)
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_scans_keyed_exception_log(self):
+        self._write_agent_fixture(
+            """
+logger.exception("$agent.example.exception")
+""",
+            {"agent.example.exception": "异常"},
+        )
+
+        self.assertEqual(check(self.root), [])
 
     def test_reports_hardcoded_agent_log_and_translation_coverage(self):
         self._write_agent_fixture(

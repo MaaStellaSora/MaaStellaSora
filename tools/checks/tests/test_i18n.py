@@ -304,10 +304,7 @@ logger.exception("Movement failed")
 
         messages = [item.message for item in check(self.root)]
 
-        self.assertIn("static exception log without an i18n key", messages)
-        self.assertNotIn(
-            "missing translation for locale zh_cn: agent.example.exception", messages
-        )
+        self.assertEqual(messages, ["static exception log without an i18n key"])
 
     def test_does_not_report_english_non_exception_logs(self):
         self._write_agent_fixture(

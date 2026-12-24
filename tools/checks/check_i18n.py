@@ -381,12 +381,19 @@ class AgentScope:
                 if isinstance(call, ast.Call) and self._is_logger_call(call, ("debug",))
                 for child in ast.walk(call)
             }
+            fstring_constants = {
+                child
+                for joined in ast.walk(tree)
+                if isinstance(joined, ast.JoinedStr)
+                for child in ast.walk(joined)
+                if isinstance(child, ast.Constant)
+            }
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     if node in debug_nodes:
                         if node.value.startswith("$agent."):
                             result.optional_references.add(node.value[1:])
-                    else:
+                    elif node not in fstring_constants:
                         self._collect_key(node.value, location, node, result)
                 if not isinstance(node, ast.Call):
                     continue
@@ -413,10 +420,8 @@ class AgentScope:
             if isinstance(item, ast.Constant) and isinstance(item.value, str):
                 parts.append(item.value)
                 continue
-            if (
-                isinstance(item, ast.FormattedValue)
-                and isinstance(item.value, ast.Constant)
-                and isinstance(item.value.value, str)
+            if isinstance(item, ast.FormattedValue) and isinstance(
+                item.value, ast.Constant
             ):
                 value = item.value.value
                 if item.conversion == ord("s"):
@@ -426,30 +431,23 @@ class AgentScope:
                 elif item.conversion == ord("a"):
                     rendered = ascii(value)
                 elif item.conversion == -1:
-                    rendered = value
+                    rendered = format(value, "")
                 else:
                     static = False
-                    parts.append(value)
+                    parts.append(format(value, ""))
                     continue
                 if item.format_spec is not None:
-                    spec = None
-                    if isinstance(item.format_spec, ast.Constant) and isinstance(
-                        item.format_spec.value, str
-                    ):
-                        spec = item.format_spec.value
+                    if isinstance(item.format_spec, ast.Constant):
+                        if not isinstance(item.format_spec.value, str):
+                            static = False
                     elif isinstance(item.format_spec, ast.JoinedStr):
-                        spec, spec_static = AgentScope._constant_fstring_text(
+                        _, spec_static = AgentScope._constant_fstring_text(
                             item.format_spec
                         )
                         if not spec_static:
-                            spec = None
-                    if spec is None:
-                        static = False
-                    else:
-                        try:
-                            rendered = format(rendered, spec)
-                        except (ValueError, TypeError):
                             static = False
+                    else:
+                        static = False
                 parts.append(rendered)
                 continue
             static = False
@@ -465,10 +463,27 @@ class AgentScope:
             message = arg
             break
         if message is None:
-            message = next(
-                (kw.value for kw in node.keywords if kw.arg == "msg"), None
-            )
+            for keyword in node.keywords:
+                if keyword.arg == "msg":
+                    message = keyword.value
+                    break
+                if keyword.arg is None and isinstance(keyword.value, ast.Dict):
+                    for key, value in zip(keyword.value.keys, keyword.value.values):
+                        if isinstance(key, ast.Constant) and key.value == "msg":
+                            message = value
+                            break
+                    if message is not None:
+                        break
         if message is None:
+            if node.func.attr == "exception" and any(
+                keyword.arg is None for keyword in node.keywords
+            ):
+                result.findings.append(
+                    Finding(
+                        "exception log message cannot be determined",
+                        self._node_location(location, node),
+                    )
+                )
             return
 
         static_fstring = False
@@ -481,14 +496,13 @@ class AgentScope:
         else:
             return
 
-        if static_fstring and text.startswith("$agent."):
-            if any(isinstance(item, ast.FormattedValue) for item in message.values):
-                result.findings.append(
-                    Finding(
-                        "static f-string i18n key must be a plain string literal",
-                        self._node_location(location, message),
-                    )
+        if isinstance(message, ast.JoinedStr) and text.startswith("$agent."):
+            result.findings.append(
+                Finding(
+                    "f-string i18n key must be a plain string literal",
+                    self._node_location(location, message),
                 )
+            )
             return
 
         if CHINESE_TEXT.search(text):

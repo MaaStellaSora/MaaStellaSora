@@ -360,8 +360,68 @@ logger.exception(f"$agent.example.{'key'}")
         messages = [item.message for item in check(self.root)]
 
         self.assertIn(
-            "static f-string i18n key must be a plain string literal", messages
+            "f-string i18n key must be a plain string literal", messages
         )
+
+    def test_reports_dynamic_composed_fstring_key(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"$agent.example.{key}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("f-string i18n key must be a plain string literal", messages)
+
+    def test_reports_non_string_constant_exception_fstring(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"{123}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_large_format_width_does_not_exhaust_checker(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"{'Movement failed':>1000000000}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_reports_unpacked_msg_mapping(self):
+        self._write_agent_fixture(
+            """
+logger.exception(**{"msg": "Movement failed"})
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_reports_unknown_unpacked_exception_message(self):
+        self._write_agent_fixture(
+            """
+logger.exception(**kwargs)
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("exception log message cannot be determined", messages)
 
     def test_reports_empty_starred_then_message(self):
         self._write_agent_fixture(

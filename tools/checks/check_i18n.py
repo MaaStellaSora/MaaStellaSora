@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 
+AGENT_LOG_LEVELS = ("info", "warning", "error", "exception")
 CHINESE_TEXT = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 I18N_FIELDS = {"contact", "description", "label", "license", "pattern_msg", "title"}
 I18N_REFERENCE_FIELDS = I18N_FIELDS | {"icon", "welcome"}
@@ -395,7 +396,7 @@ class AgentScope:
 
     @staticmethod
     def _is_logger_call(
-        node: ast.Call, levels: tuple[str, ...] = ("info", "warning", "error", "exception")
+        node: ast.Call, levels: tuple[str, ...] = AGENT_LOG_LEVELS
     ) -> bool:
         if not isinstance(node.func, ast.Attribute) or node.func.attr not in levels:
             return False
@@ -424,7 +425,7 @@ class AgentScope:
         if CHINESE_TEXT.search(text):
             result.findings.append(
                 Finding(
-                    "hardcoded Chinese in an Agent info/warning/error/exception log",
+                    f"hardcoded Chinese in an Agent {'/'.join(AGENT_LOG_LEVELS)} log",
                     self._node_location(location, message),
                 )
             )

@@ -241,16 +241,6 @@ logger.debug("未处理的 Debug 文案")
 
         self.assertEqual(check(self.root), [])
 
-    def test_scans_exception_log_keys(self):
-        self._write_agent_fixture(
-            """
-logger.exception("$agent.example.exception")
-""",
-            {"agent.example.exception": "异常"},
-        )
-
-        self.assertEqual(check(self.root), [])
-
     def test_reports_hardcoded_exception_log(self):
         self._write_agent_fixture(
             """

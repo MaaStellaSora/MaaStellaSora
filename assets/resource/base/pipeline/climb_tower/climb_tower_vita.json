@@ -99,6 +99,7 @@
                 "only_rec": true
             }
         },
+        "pre_delay": 3000,
         "next": [
             "星塔_维塔托管_补充词元"
         ]
@@ -361,7 +362,6 @@
         }
     },
     "星塔_维塔托管_开启维塔托管": {
-        "pre_delay": 500,
         "recognition": {
             "type": "And",
             "param": {
@@ -373,6 +373,7 @@
                 "box_index": 2
             }
         },
+        "pre_delay": 3000,
         "action": {
             "type": "Click"
         },

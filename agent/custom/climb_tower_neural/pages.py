@@ -2,6 +2,10 @@
 from typing import NamedTuple
 
 
+BAG_SKILLS_NODE = "星塔_背包_秘纹技能界面_agent"
+POTENTIAL_OFFER_NODE = "星塔_节点_选择潜能_agent"
+
+
 class Page(NamedTuple):
     name: str
     node: str
@@ -23,8 +27,8 @@ PAGES = (
     Page("field", "星塔_神经网络_普通场景已出现"),
 )
 BY_NAME = {page.name: page for page in PAGES}
-BAG_HOSTS = frozenset(("potential", "event", "shop", "shop_main"))
-BAG_RETURN_PAGES = BAG_HOSTS | {"dialogue", "field", "note_confirm"}
+BAG_RETURN_PAGES = frozenset(("potential", "event", "shop", "shop_main", "dialogue", "field", "note_confirm"))
+CHOICE_RESULT_PAGES = BAG_RETURN_PAGES | {"settlement"}
 
 
 def classify(context, image, *, candidates=None):

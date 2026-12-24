@@ -8,10 +8,11 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agent"))
 from custom.climb_tower_neural import bag_preset_reader, bag_preset_scan, preset_tool
 from custom.climb_tower_neural.bag_preset_card import BagCard
-from custom.climb_tower_neural.observation import PotentialObservationIncomplete
 from custom.climb_tower_neural.potential_catalogue import PotentialNameIndex
-from custom.climb_tower_neural.potential_identity import bind_offer_cards, resolve_card_bindings
-from tower_preset_fixture import deployment_preset
+from custom.climb_tower_neural.potential_holdings import PotentialObservationIncomplete
+from custom.climb_tower_neural.potential_identity import OfferBindings, bind_offer_cards, resolve_card_bindings
+from custom.climb_tower_neural.session import RunSession
+from tower_model_fixtures import deployment_preset, tracker_at_quiz
 
 
 def card(name, target, old=0):
@@ -67,10 +68,9 @@ class ProvisionalIdentityTests(unittest.TestCase):
                 begin=[926, 625, 1, 1], end=[[926, 385, 1, 1]], duration=[600], end_hold=[1000], contact=0))))
         reader = bag_preset_reader.BagPresetReader(context, "cn", {"potentials": []})
         slots = (7, 8, 9, 11, 12, 13, 14, 15)
-        cards = [BagCard("common", i - 1, levels={0}, targets={0}, rarities={"common"})
-                 for i in range(1, 17)]
-        cards[0].name_evidence = {"text": "替代卡"}
-        cards[slots[1] - 1].readings.append(dict(text="旧卡", source="page", score=.85))
+        cards = [BagCard(i - 1, "common", level=0, target=0) for i in range(1, 17)]
+        cards[0].confirmed_name = "替代卡"
+        cards[slots[1] - 1].readings.append(dict(text="旧卡", frame=1, score=.85))
         reader._members = [dict(position=87, name="已知角色", cards=cards)]
         reader._missing = [bag_preset_reader._CardIssue(87, i, "name") for i in slots]
         reading = SimpleNamespace(title="旧卡", selected=True, shift=0)
@@ -109,16 +109,16 @@ class ProvisionalIdentityTests(unittest.TestCase):
                 confirm("详情名称", title, "")
             return SimpleNamespace(status=SimpleNamespace(succeeded=True))
 
-        with patch.object(bag_preset_scan.Interactor, "run_observed_task", side_effect=run), \
-                patch.object(bag_preset_scan.Interactor, "capture", return_value=image), \
-                patch.object(bag_preset_reader, "resize_cubic", return_value=normalized), \
+        with patch.object(bag_preset_scan.ui_flow, "run_observed_task", side_effect=run), \
+                patch.object(bag_preset_scan.ui_flow, "capture", return_value=image), \
+                patch.object(bag_preset_reader, "normalize_image", return_value=normalized), \
                 patch.object(reader, "_known_member", return_value=True), \
                 patch.object(reader, "result") as result, \
                 patch.object(bag_preset_scan, "selected_card", side_effect=lambda *_: reading.selected), \
                 patch.object(bag_preset_reader, "content_shift", side_effect=shift), \
                 patch.object(bag_preset_scan, "read_detail_title", side_effect=lambda *_: reading.title):
             self.assertIs(bag_preset_scan.read_preset_pages(reader), result.return_value)
-        self.assertEqual([cards[i - 1].name_evidence["text"] for i in slots],
+        self.assertEqual([cards[i - 1].confirmed_name for i in slots],
                          ["旧卡" if i == slots[1] else f"卡片{i}" for i in slots])
 
     def test_missing_title_uses_the_owner_before_forcing_a_close_match(self):
@@ -126,7 +126,7 @@ class ProvisionalIdentityTests(unittest.TestCase):
                 for i, (role, name) in enumerate(((2, "奇境跃壤"), (2, "刻度爆表"), (3, "锦上添花")), 1)]
         index = PotentialNameIndex(dict(language="cn", party=[], recognition_catalog=rows))
         tracker = SimpleNamespace(catalogue=index.catalogue, name_index=index, holdings=SimpleNamespace(levels=dict),
-                                  provisional_items=index.provisional_items, trekkers={})
+                                  provisional_items=index.provisional_items, portraits={})
         screen = Mock()
 
         def resolve(*titles):
@@ -141,7 +141,6 @@ class ProvisionalIdentityTests(unittest.TestCase):
         self.assertEqual(resolve("奇境", "刻度爆表").item["identity"], 1)
 
     def test_clear_upgrade_transfers_an_inferred_holding_and_restores_its_value(self):
-        from test_tower_neural_wallet_state import tracker_at_quiz
         from custom.climb_tower_neural.observation import ObservationTracker
         from custom.climb_tower_neural.value_model import replace, sim
 
@@ -163,9 +162,9 @@ class ProvisionalIdentityTests(unittest.TestCase):
             for index, reading in enumerate(readings):
                 reading.index, reading.new_level = index, 2 if reading.old_level == 0 else 3
             bindings = resolve_card_bindings(Mock(), state, readings, 0, single_role=True)
-            state.open_page(SimpleNamespace(params=SimpleNamespace(potential_source=source),
+            state.open_page(SimpleNamespace(params=SimpleNamespace(potential_source=source), reward_source=source,
                 current_coin=480, potentials=readings, resolved_items=tuple(b.item for b in bindings),
-                core_potential=False, level_upped=False, refresh_count=0))
+                offer_bindings=OfferBindings(), core_potential=False, level_upped=False, refresh_count=0))
             return readings[0]
 
         first = open_cards([card("Unreadable", -1), card("Unreadable", -1), card("Unreadable", 0)], "default")
@@ -182,7 +181,6 @@ class ProvisionalIdentityTests(unittest.TestCase):
     def test_drink_offer_learns_bindings_only_after_stock_is_valid(self):
         import numpy as np
 
-        from test_tower_neural_wallet_state import tracker_at_quiz
         from custom.climb_tower_neural.observation import ObservationTracker
         from custom.climb_tower_neural.shop_drink_purchase import DrinkPurchase
         from custom.climb_tower_neural.value_model import replace
@@ -200,28 +198,29 @@ class ProvisionalIdentityTests(unittest.TestCase):
         screen = Mock()
         screen.crop_screenshot.return_value = np.ones((1, 1))
         screen.match_trekker.return_value = False
+        session = RunSession()
         item = SimpleNamespace(price=100, trekker_specified=False, grid_num=1,
-                               generation_id=tracker.session.shelf_generation_id)
-        purchase = DrinkPurchase(tracker.session, item, "drink-operation", "drink")
+                               generation_id=session.shelf_generation_id)
+        purchase = DrinkPurchase(session, item, "drink-operation", "drink")
 
         def read_offer(name):
             offered = card(name, 2)
             offered.index, offered.new_level = 0, 1
             bindings = bind_offer_cards(screen, tracker, [offered], 0, single_role=True)
-            return SimpleNamespace(params=SimpleNamespace(potential_source="drink"), potentials=[offered],
+            return SimpleNamespace(params=SimpleNamespace(potential_source="drink"), reward_source="drink", potentials=[offered],
                 offer_bindings=bindings, resolved_items=tuple(binding.item for binding in bindings.cards),
                 current_coin=310, core_potential=False, level_upped=False, refresh_count=0)
 
         offer = read_offer("xyz")
         self.assertFalse(offer.offer_bindings.cards[0].estimated)
-        self.assertEqual(offer.potentials[0].trekker.index, 0)
-        self.assertFalse(tracker.trekkers)
+        self.assertEqual([role for role, _ in offer.offer_bindings.portraits], [1])
+        self.assertFalse(tracker.portraits)
         original_pools = tracker.identity_pools.snapshot()
         with self.assertRaisesRegex(ValueError, "在售库存"):
             tracker.open_page(offer, drink=purchase)
         self.assertEqual(tracker.state.coins, 310)
         self.assertEqual(tracker.identity_pools.snapshot(), original_pools)
-        self.assertFalse(tracker.trekkers)
+        self.assertFalse(tracker.portraits)
         self.assertFalse(tracker.provisional_matcher.aliases)
         probe, = resolve_card_bindings(screen, tracker, [card("xyz", -1)], 0, single_role=True)
         self.assertTrue(probe.estimated)
@@ -232,13 +231,12 @@ class ProvisionalIdentityTests(unittest.TestCase):
         accepted, = resolve_card_bindings(screen, tracker, [card("xyz", -1)], 0, single_role=True)
         self.assertEqual(accepted.item["identity"], "local:3")
         self.assertFalse(accepted.estimated)
-        self.assertTrue(tracker.trekkers[1].image.size)
+        self.assertTrue(tracker.portraits[1].size)
         tracker.open_page(read_offer("uvw"), drink=purchase)
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
         self.assertEqual(tracker.provisional_matcher.aliases[1, "local:3"], {"xyz", "uvw"})
 
     def test_anonymous_bag_count_keeps_other_copies_through_successive_takes(self):
-        from test_tower_neural_wallet_state import tracker_at_quiz
         from custom.climb_tower_neural.observation import ObservationTracker
         from custom.climb_tower_neural.value_model import replace
 
@@ -255,13 +253,12 @@ class ProvisionalIdentityTests(unittest.TestCase):
         for before, after in ((1, 2), (2, 3)):
             offered = card("extra-copies", 0, old=before)
             offered.index, offered.new_level = 0, after
-            page = SimpleNamespace(params=SimpleNamespace(potential_source="enhance"),
-                current_coin=480, potentials=[offered], resolved_items=(item,),
+            page = SimpleNamespace(params=SimpleNamespace(potential_source="enhance"), reward_source="enhance",
+                current_coin=480, potentials=[offered], resolved_items=(item,), offer_bindings=OfferBindings(),
                 core_potential=False, level_upped=False, refresh_count=0)
             tracker.open_page(page)
             tracker.open_page(page)
             self.assertEqual(tracker.holdings.level((1, "extra-copies")), before)
-            tracker.selected(offered)
             tracker.selected(offered)
             self.assertEqual(tracker.state.H, ((1, 2, 0, 1, 1), (1, 2, 0, after, 1)))
             tracker.close_potential_page()

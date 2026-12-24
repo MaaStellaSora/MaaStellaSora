@@ -1,73 +1,64 @@
 """Compact native actor and potential scoring for tower decisions."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from fractions import Fraction
-from random import Random
+import hashlib
 import json
-from pathlib import Path
+from random import Random
 from time import perf_counter
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from .critic.environment import legal_actions, sim
-from .critic.presets import canonical_seed
 from .critic.features import encode_actions
-from .deployment_preset import DeploymentPreset
-from .joint import adapter
-from .event_policy import EVENT_VALUE_SAMPLES, select_last_best
+from .event_rules import RULES
 from .joint._actor import JointActor
 from .joint.history import JointObservationIncomplete
-from .joint.vendor.actor.NeuralNetwork.trainer.stella.note_rules import load_rules
+from .joint.inputs import prepare_inputs
+from .joint.note_rules import load_rules
+from .paths import MODULE_ROOT
 from .scoring import ActionScore, Decision
 
 if TYPE_CHECKING:
     from .joint.runtime import JointRuntime
+    from .joint.shelf import PreparedShop
 
+
+EVENT_VALUE_SAMPLES = RULES["policy"]["value_samples"]
 EVENT_VALUE_METHOD = "exact_outcomes_next_policy_value_v1"
 EVENT_SEED_DOMAIN = "tower_event_public_outcomes_v1"
 
 
-@dataclass(frozen=True)
-class _ScoringTask:
-    concerto_weight: float
-    observations: JointRuntime | None
+def canonical_seed(*parts) -> int:
+    """Domain-separated seed; never incorporates model IDs or checkpoints."""
+    payload = json.dumps(parts, ensure_ascii=True, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    return int.from_bytes(hashlib.blake2b(payload, digest_size=8).digest(), "big")
 
 
-def _current_concerto(root):
-    state = root.public_state
-    levels = load_rules().concerto_levels(state.notes, state.setup)
-    return sum(levels)
+def _last_best(values):
+    """Exact numerical ties go to the last candidate in visible UI order."""
+    return max(range(len(values)), key=lambda index: (float(values[index]), index))
+
+
+def _ordinary_total(state):
+    """The displayed potential total includes the six initial core levels."""
+    return 6 + sim.score(state)
 
 
 class ValueModel:
-    prepare_shop = staticmethod(adapter.prepare_shop)
+    """The loaded checkpoint, scoring each menu with the task's concerto weight."""
 
-    @staticmethod
-    def preset(value):
-        if value is None or isinstance(value, DeploymentPreset):
-            return value
-        return DeploymentPreset(str(value["name"]), value["pools"])
-
-    @staticmethod
-    def initial(preset):
-        return sim.PublicState(pools=preset.pools, cap=preset.total)
-
-    def __init__(self, plugin_dir=None, concerto_weight=0, *, observations=None):
-        self.root = Path(plugin_dir or Path(__file__).resolve().parent)
-        self.configure_task(concerto_weight, observations)
+    def __init__(self, *, joint: JointRuntime | None = None):
+        self.root = MODULE_ROOT
+        self.joint = joint
+        self.concerto_weight = 0.0
         selection = json.loads((self.root / "model.json").read_text(encoding="utf-8-sig"))
         self.checkpoint = self.root / selection["checkpoint"]
         self.model_id = selection.get("model_id", self.checkpoint.stem)
         self.actor = JointActor.load(self.checkpoint)
-
-    def configure_task(self, concerto_weight, observations):
-        self._task = _ScoringTask(float(concerto_weight), observations)
-
-    @property
-    def concerto_weight(self):
-        return self._task.concerto_weight
 
     def _pure_scores(self, state, actions, preset):
         return self.actor.pure_core.predict_menu(encode_actions(state, actions, preset))
@@ -75,76 +66,55 @@ class ValueModel:
     def initial_expected_total(self, state, preset):
         if self.concerto_weight != 0:
             return None
-        return self.objective_current_value(state) + float(max(
+        return _ordinary_total(state) + float(max(
             self._pure_scores(state, legal_actions(state), preset)[0]))
 
-    def decide(self, state, actions=None, preset=None, *, decision_context=None, routes=None,
-               shop_menu: adapter.PreparedShop | None = None):
+    def decide(self, state, actions, preset, *, routes=None, shop_menu: PreparedShop | None = None):
+        """Score one visible menu; missing note facts fall back to potential scoring and keep the reason."""
         if shop_menu is not None:
             state, actions = shop_menu.state, shop_menu.actions
-        actions = legal_actions(state) if actions is None else tuple(actions)
-        preset = self.preset(preset)
-        context = decision_context or {}
-        task = self._task
-        weight = task.concerto_weight
-        fallback_reason = None
-        roots = None
+        weight = self.concerto_weight
+        roots = fallback_reason = None
         if shop_menu is not None and not shop_menu.shelf.completeness.fields_complete:
             fallback_reason = "shop_note_fields_incomplete"
-        elif actions and task.observations is not None:
+        elif self.joint is not None:
             try:
-                roots, fallback_reason = task.observations.prepare_scoring(
-                    state, context, routes, concerto_weight=weight, shop_menu=shop_menu)
+                roots = self.joint.prepare_scoring(state, routes, shop_menu=shop_menu)
             except JointObservationIncomplete as error:
                 fallback_reason = str(error)
-        if roots is None and actions and weight and not fallback_reason:
-            reason = (shop_menu.note_observation_reason if shop_menu is not None
-                      else context.get("note_observation", {}).get("reason"))
-            fallback_reason = reason or "joint_inputs_unavailable"
         effective = 0.0 if fallback_reason else weight
-        if not actions:
-            objective = self.objective_current_value(state) if effective == 0 else None
-            decision = Decision(None, sim.score(state), objective_current_value=objective)
-        elif effective == 0:
-            decision = self._decide_pure(state, actions, preset, decision_context=context, routes=routes)
+        if effective == 0:
+            decision = self._decide_pure(state, actions, preset, routes)
         else:
-            if not roots:
-                raise ValueError("Joint scoring requires public note observations")
-            masses = np.asarray([float(root[2]) for root in roots], dtype=np.float64)
-            inputs = adapter.prepare_inputs(roots, actions, preset, weight=effective)
-            decision = self._decide_joint(state, actions, inputs, masses, effective)
+            decision = self._decide_joint(state, actions, preset, roots, weight)
         return replace(decision, model_id=self.model_id,
                        concerto_weight=weight, effective_concerto_weight=effective, fallback_reason=fallback_reason)
 
-    def _decide_joint(self, state, actions, inputs, masses, weight):
+    def _decide_joint(self, state, actions, preset, roots, weight):
+        inputs = prepare_inputs(roots, actions, preset, weight)
+        masses = np.asarray([mass for _root, _belief, mass in roots], dtype=np.float64)
         started = perf_counter()
         output = self.actor.predict(inputs)
         values = {}
         for key, matrix in output.items():
-            if not np.isfinite(matrix[inputs["mask"]]).all():
+            if not np.isfinite(matrix).all():
                 raise ValueError(f"compact 动作输出含非有限值：{key}")
             values[key] = np.average(matrix, axis=0, weights=masses)
         # Native remaining values are added to the current ordinary/concerto totals.
-        # The ordinary total includes the six initial core levels.
-        roots = inputs["roots"]
-        current_potential = float(np.average([6 + sim.score(root.public_state.core) for root in roots], weights=masses))
-        current_concerto = float(np.average([_current_concerto(root) for root in roots], weights=masses))
+        current_potential = float(np.average([_ordinary_total(root.core) for root, *_ in roots], weights=masses))
+        current_concerto = float(np.average([sum(load_rules().concerto_levels(root.notes, root.setup))
+                                             for root, *_ in roots], weights=masses))
         current_value = current_potential + weight * current_concerto
         selected = int(np.argmax(values["q"]))
         rows = tuple(ActionScore(action, float(q), float(q), current_value + float(q), float(ordinary), float(concerto))
             for action, q, ordinary, concerto in zip(actions, values["q"], values["delta_u"], values["delta_l"]))
         chosen = rows[selected]
         expected = (float(current_potential + chosen.ordinary_return), current_concerto + chosen.concerto_return)
-        return Decision(chosen, sim.score(state), rows, objective_current_value=current_value,
-            expected_final_levels=expected, evaluation=dict(evaluation_route_count=len(roots),
-                evaluation_method="compact_native_value_actor",
+        return Decision(chosen, sim.score(state), rows, expected_final_levels=expected,
+            evaluation=dict(evaluation_route_count=len(roots), evaluation_method="compact_native_value_actor",
                 evaluation_elapsed_ms=round((perf_counter() - started) * 1000, 3)))
 
-    @staticmethod
-    def objective_current_value(state):
-        return 6 + sim.score(state)
-
-    def event_values(self, state, actions, preset=None, *, decision_context=None, routes=None):
+    def event_values(self, state, actions, preset, routes=None):
         """Enumerate event effects, then value the next trained decision roots.
 
         Event candidate IDs never enter the frozen direct-Q network. Identical
@@ -153,8 +123,7 @@ class ValueModel:
         use the recorded common random samples.
         """
         started = perf_counter()
-        context = decision_context or {}
-        samples = int(context.get("samples", EVENT_VALUE_SAMPLES))
+        samples = EVENT_VALUE_SAMPLES
         routes = routes or ((state, Fraction(1)),)
         # A hidden floor is a distribution, not the representative route used by the tracker.
         if len(routes) == 1:
@@ -168,11 +137,7 @@ class ValueModel:
         afterstates = {}
         for action in actions:
             distribution = {}
-            if action.kind == "SKIP_EVENT":
-                outcomes = ((1, 1, 0, "none", "none"),)
-            else:
-                outcomes = sim.EVENT_DATA[state.eventId][2][action.index][1]
-            for n, d, delta, rarity, scope in outcomes:
+            for n, d, delta, rarity, scope in sim.EVENT_DATA[state.eventId][2][action.index][1]:
                 if not n:
                     continue
                 for route, route_probability in routes:
@@ -201,7 +166,6 @@ class ValueModel:
                     observations.append((next_state, sim.score(next_state) - sim.score(state)))
 
         root_values = {}
-        preset = self.preset(preset)
         for root, root_actions in roots.items():
             # Forecast the action the actor would take at this root. The
             # final-shop preference adjustment is not an extra level of reward.
@@ -219,7 +183,7 @@ class ValueModel:
                             evaluation_afterstates=len(afterstates), evaluation_next_roots=len(roots),
                             evaluation_elapsed_ms=round((perf_counter() - started) * 1000, 3))
 
-    def _decide_pure(self, state, actions, preset, *, decision_context, routes):
+    def _decide_pure(self, state, actions, preset, routes):
         physical = actions
         if state.phase == "SHOP":
             # The potential core scores one drink per (role, price) in simulator order.
@@ -228,9 +192,9 @@ class ValueModel:
             for action in physical:
                 slots.setdefault(replace(action, key=""), action)
             actions = tuple(action for action in legal_actions(state) if action in slots)
-        event = decision_context.get("kind") == "event"
+        event = state.phase == "EVENT"
         if event:
-            forecasts, evaluation = self.event_values(state, actions, preset, decision_context=decision_context, routes=routes)
+            forecasts, evaluation = self.event_values(state, actions, preset, routes)
             preferences = forecasts
         elif routes:
             forecasts, preferences = np.average([self._pure_scores(route, actions, preset) for route, _ in routes],
@@ -239,9 +203,9 @@ class ValueModel:
         else:
             forecasts, preferences = self._pure_scores(state, actions, preset)
             evaluation = {}
-        index = select_last_best(preferences) if event else int(np.argmax(preferences))
+        index = _last_best(preferences) if event else int(np.argmax(preferences))
         selected = slots[actions[index]] if state.phase == "SHOP" else actions[index]
-        current_value = self.objective_current_value(state)
+        current_value = _ordinary_total(state)
         by_action = dict(zip(actions, zip(forecasts, preferences)))
         values = []
         chosen = None
@@ -253,5 +217,5 @@ class ValueModel:
             values.append(row)
             if action == selected:
                 chosen = row
-        return Decision(chosen, sim.score(state), tuple(values), objective_current_value=current_value,
+        return Decision(chosen, sim.score(state), tuple(values),
             tie_break="last_ui_index" if event else "first_action_index", evaluation=evaluation)

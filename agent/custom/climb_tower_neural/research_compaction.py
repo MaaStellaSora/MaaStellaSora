@@ -27,7 +27,7 @@ _DISCARD_FIELDS = (BASE_FIELDS - {"record_id", "run_id", "sequence"}) | TRANSPOR
     "tracker_estimate", "tracker_public_observation", "counters", "public_state", "pools",
     "state", "previous_state", "observed_state_after", "maa_owned_cache", "maa_owned_complete",
     "owned_counts", "owned_revision", "owned_independently_verified", "owned_source",
-    "raw", "raw_ocr", "raw_result", "raw_detail", "raw_values", "score_raw", "raw_rarity",
+    "raw", "raw_ocr", "raw_result", "raw_detail", "raw_values", "score_raw", "raw_rarity", "bar_evidence",
     "raw_clear_text", "raw_difficulty_text", "source_raw", "raw_increment", "server_raw_increment",
     "recognition_record_id", "recognition_record_ids", "native_reco_id", "source_locator_record_id",
     "source_locator_reco_id", "source_frame_id", "source_image_path", "image_path", "source_document",
@@ -300,8 +300,6 @@ def _project_record(event_type, payload):
         alternatives = {role: values for role, values in alternatives.items() if len(values) > 1}
         if alternatives:
             evidence["role_total_alternatives"] = alternatives
-    if event_type == "note_inventory_observed":
-        result.pop("bar_evidence", None)
     return result
 
 

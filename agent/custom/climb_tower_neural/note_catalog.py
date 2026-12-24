@@ -78,16 +78,3 @@ def note_ids():
 @lru_cache(maxsize=1)
 def melodies_by_id():
     return {note: melody for melody, note in note_ids().items()}
-
-
-TOWER_NAMES = {
-    "光土": "light_earth",
-    "水风": "water_wind",
-    "火暗": "fire_dark",
-}
-
-
-def model_tower_elements():
-    ids = note_ids()
-    return {TOWER_NAMES[name]: tuple(sorted(ids[melody] for melody in pair))
-            for name, pair in TOWER_ELEMENTS.items()}

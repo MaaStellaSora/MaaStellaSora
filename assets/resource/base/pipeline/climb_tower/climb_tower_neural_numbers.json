@@ -18,8 +18,7 @@
             }
         },
         "attach": {
-            "strict_number_reading": true,
-            "wallet_text_locator": true
+            "strict_number_reading": true
         }
     },
     "星塔_神经网络_定位事件钱包": {
@@ -111,9 +110,6 @@
                 "threshold": 0.6,
                 "color_filter": "星塔_神经网络_商店_实价墨色"
             }
-        },
-        "attach": {
-            "strict_number_reading": true
         }
     },
     "星塔_神经网络_商店_实价墨色": {

@@ -18,7 +18,7 @@ from .research_database import DATABASE_FILE, export_payload
 from .research_store import CONSENT_SOURCE, recycle_file, valid_upload_consent
 from .research_tables import FORMAT
 from .research_wire import WIRE_SCHEMA_VERSION, upload_payload
-from .paths import data_path
+from .paths import MODULE_ROOT, data_path
 
 
 class _RejectRedirects(urllib.request.HTTPRedirectHandler):
@@ -27,18 +27,16 @@ class _RejectRedirects(urllib.request.HTTPRedirectHandler):
 
 
 class SampleUpload:
-    def __init__(self, app_dir, module_root, directory, logger):
-        self.app_dir, self.module_root, self.directory = Path(app_dir), Path(module_root), Path(directory)
-        self.logger = logger
+    def __init__(self, app_dir, directory, logger, *, module_root=MODULE_ROOT):
+        self.directory, self.logger = Path(directory), logger
         self.wake = threading.Event()
         self.thread = None
         self.attempt_finished = threading.Condition()
         self.opener = urllib.request.build_opener(_RejectRedirects())
-        self.settings = json.loads(data_path("upload_settings.json", module_root=self.module_root)
-                                   .read_text(encoding="utf-8-sig"))
+        self.settings = json.loads(data_path("upload_settings.json", module_root=module_root).read_text(encoding="utf-8-sig"))
         if not isinstance(self.settings, dict):
             raise ValueError("upload settings must be an object")
-        local_settings = self.app_dir / "config/neural_network/research_upload.json"
+        local_settings = Path(app_dir) / "config/neural_network/research_upload.json"
         if local_settings.exists():
             local = json.loads(local_settings.read_text(encoding="utf-8-sig"))
             if not isinstance(local, dict):

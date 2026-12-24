@@ -16,18 +16,11 @@
     },
     "星塔_神经网络_打开音符详情": {
         "recognition": {
-            "type": "TemplateMatch",
+            "type": "And",
             "param": {
-                "template": [
-                    "ClimbTower_agent/爬塔_音符效果按钮.png"
-                ],
-                "roi": [
-                    1000,
-                    0,
-                    280,
-                    120
-                ],
-                "green_mask": true
+                "all_of": [
+                    "星塔_背包_秘纹技能界面_agent"
+                ]
             }
         },
         "action": {
@@ -160,17 +153,6 @@
                 "inactive": "未激活(?:状态)?|未解锁|未发动",
                 "level": "(?:[Ll][Vv][.:]?|等级)\\s*(\\d+)",
                 "maximum": "(?:(?:[Ll][Vv][.:]?|等级)\\s*)?(?:MAX|最大|满级)"
-            }
-        }
-    },
-    "星塔_音符采集_事件文本规则": {
-        "attach": {
-            "text_rules": {
-                "note": "音符",
-                "potential": "潜能|素质",
-                "spend": "消耗[^，,。;；]*音符|音符[^，,。;；]*消耗",
-                "random": "随机",
-                "amount": "(\\d+)\\s*个[^，,、。;；\\d]{0,12}音符|音符[^，,、。;；\\d]*?(\\d+)\\s*个"
             }
         }
     }

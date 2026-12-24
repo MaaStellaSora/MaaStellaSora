@@ -5,14 +5,15 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from maa.custom_recognition import CustomRecognition
-from .interactor import Interactor
-from .ui_flow import read_until
 
 from .decision_log import ForecastState
 from .event_mapping import match_event
-from .event_reader import EVENT_MENU_NODE, read_menu_text
-from .event_rules import QUIZZES, quiz_correct_option
-from .language import normalize_language
+from .event_menu import EventMenu
+from .event_reader import read_menu_text
+from .event_rules import QUIZZES
+from .interactor import Interactor
+from .language import configured_language
+from .ui_flow import read_until
 
 if TYPE_CHECKING:
     from .route_state import RouteState
@@ -24,8 +25,7 @@ def _read_event_coins(context, image, *, on_wallet=None):
     icon = context.run_recognition(node, image)
     if not icon or not icon.hit:
         if on_wallet is not None:
-            on_wallet(dict(coin=None, coin_complete=False, recognition_status="missing", conflicts=[],
-                           native_reco_id=None))
+            on_wallet(dict(coin=None, coin_complete=False, recognition_status="missing", conflicts=[]))
         return None
     dx, dy, width, height = context.get_node_data(node)["attach"]["amount_roi_offset"]
     x, y, _, _ = icon.best_result.box
@@ -43,7 +43,7 @@ class EventMenuRead:
     coins: int | None = None
     missing: list = field(default_factory=list)
     attempts: int = 0
-    menu: object = None
+    menu: EventMenu | None = None
 
     @property
     def quiz_id(self):
@@ -80,8 +80,7 @@ class EventMenuRead:
 
 
 def read_event_menu(context, image, runtime):
-    node = context.get_node_data(EVENT_MENU_NODE) or {}
-    lang = normalize_language(node.get("attach", {}).get("lang_type", "cn"))
+    lang = configured_language(context)
     latest = EventMenuRead(image=image, missing=["choices", "coin"])
 
     def observe(context, image):
@@ -96,7 +95,7 @@ def read_event_menu(context, image, runtime):
         if coins is None:
             missing.append("coin")
         latest = EventMenuRead(image, question, choices, coins, missing, latest.attempts + 1,
-                               menu=runtime.event_policy.menu(choices, matched) if matched else None)
+                               menu=EventMenu.observed(choices, matched) if matched else None)
         return latest if not latest.required_missing else None
 
     read_until(context, observe, initial_image=image)
@@ -132,13 +131,13 @@ class EventEvaluation:
     afterstate: tuple[RouteState, ForecastState] | None = None
 
 
-def _finish_event_result(evaluation, session, reading, event_id, page_key):
+def _finish_event_result(evaluation, session, reading, event_id):
     result = evaluation.result
     detail = dict(result.detail) if isinstance(result.detail, dict) else {}
     detail.update(reading.ocr_details())
     if evaluation.afterstate is not None:
         detail["selected_box"] = list(result.box)
-        session.cache_event_decision(EventDecision(page_key, reading.menu.identity,
+        session.cache_event_decision(EventDecision(reading.page_key, reading.menu.identity,
             detail["selected_ui_index"], detail, event_id, *evaluation.afterstate))
     return CustomRecognition.AnalyzeResult(box=result.box, detail=detail)
 
@@ -162,14 +161,7 @@ def stop_on_incomplete_menu(context, runtime, reading):
     return _stop_event(context, runtime, reason, missing, ocr_attempts=reading.attempts, question=reading.question)
 
 
-def _publish_choice(context, question, choice):
-    """Preserve the event text expected by the shared potential reader."""
-    context.override_pipeline({EVENT_MENU_NODE: {"attach": {
-        "last_question": question, "last_choice": choice.text, "last_consequence": choice.consequence
-    }}})
-
-
-def analyze_model_event(context, runtime, reading, *, event_id, page_key):
+def analyze_model_event(context, runtime, reading, *, event_id):
     tracker = runtime.require_tracker()
     session = runtime.session
     if context.tasker.stopping:
@@ -177,71 +169,57 @@ def analyze_model_event(context, runtime, reading, *, event_id, page_key):
     choices, coins = reading.choices, reading.coins
     if reading.required_missing:
         result = stop_on_incomplete_menu(context, runtime, reading)
-        return _finish_event_result(EventEvaluation(result), session, reading, event_id, page_key)
-    inventory = runtime.notes.inventory_counts()
-    joint = getattr(runtime, "joint", None)
-    note_status = runtime.notes.input_status()
-    note_revision = (tuple(sorted(inventory.items())) if inventory is not None else None,
-                     joint.history.revision if joint is not None else None,
-                     note_status["complete"], note_status["reason"])
+        return _finish_event_result(EventEvaluation(result), session, reading, event_id)
+    note_revision = (tuple(sorted(runtime.notes.inventory_counts().items())),
+                     runtime.joint.history.revision, runtime.notes.unread_reason)
     menu = reading.menu
     cached = session.event_decision
     if _same_event_read(cached, menu.identity, coins, note_revision):
         box = choices[cached.index].box
         detail = dict(cached.detail, selected_box=list(box), **reading.ocr_details())
-        session.cache_event_decision(replace(cached, page_key=page_key, detail=detail, event_id=event_id))
+        session.cache_event_decision(replace(cached, page_key=reading.page_key, detail=detail, event_id=event_id))
         return CustomRecognition.AnalyzeResult(box=box, detail=detail)
     try:
         preview = tracker.preview_event_route(coins, observed_event=menu.event_id)
         session.cache_event_decision(None)
-        evaluation = _evaluate_model_menu(context, runtime, tracker, reading, preview)
+        evaluation = _evaluate_model_menu(tracker, reading, preview)
         if evaluation.afterstate is not None:
             route, _ = evaluation.afterstate
             evaluation.result.detail.update(route.event_location(), note_revision=note_revision)
-        return _finish_event_result(evaluation, session, reading, event_id, page_key)
+        return _finish_event_result(evaluation, session, reading, event_id)
     except ValueError as error:
         session.cache_event_decision(None)
         result = _stop_event(context, runtime, "event_model_inputs_unconfirmed", ["model_state"],
                              observed_error=str(error))
-        return _finish_event_result(EventEvaluation(result), session, reading, event_id, page_key)
+        return _finish_event_result(EventEvaluation(result), session, reading, event_id)
 
 
-def _select_quiz_answer(context, runtime, tracker, reading, preview):
-    menu, question, choices, quiz_id = reading.menu, reading.question, reading.choices, reading.quiz_id
-    oid = quiz_correct_option(quiz_id)
+def _select_quiz_answer(tracker, reading, preview):
+    menu, quiz_id = reading.menu, reading.quiz_id
+    oid = QUIZZES[quiz_id]["correct_option_id"]
     index = next(i for i, option in menu.option_indices.items() if option == oid)
-    choice = choices[index]
-    _publish_choice(context, question, choice)
     menu.visible_options[index]["reason"] = "official_answer_rule"
     route = preview.route.selected_event(quiz_id, oid)
-    detail = menu.mapping(tracker.model, runtime.event_policy.event_policy_id,
-        decision_method="official_answer_rule", selected_ui_index=index)
+    detail = menu.mapping(tracker.model, decision_method="official_answer_rule", selected_ui_index=index)
     detail.update(model_decision_recorded=False, selection_basis="official_answer_rule", quiz_event_id=quiz_id)
-    return EventEvaluation(CustomRecognition.AnalyzeResult(box=choice.box, detail=detail), (route, preview.forecast))
+    return EventEvaluation(CustomRecognition.AnalyzeResult(box=reading.choices[index].box, detail=detail),
+                           (route, preview.forecast))
 
 
-def _evaluate_model_menu(context, runtime, tracker, reading, preview):
-    policy = runtime.event_policy
+def _evaluate_model_menu(tracker, reading, preview):
     if reading.quiz_id is not None:
-        return _select_quiz_answer(context, runtime, tracker, reading, preview)
-    menu, question, choices = reading.menu, reading.question, reading.choices
-    if not tracker.identity_pools.available:
-        return EventEvaluation(_stop_event(context, runtime, "event_model_inputs_unconfirmed", ["complete_pool_catalogue"]))
-    menu = policy.prepare(menu, preview.route.state, preview.route.state.coins)
-    route = replace(preview.route, state=menu.state)
+        return _select_quiz_answer(tracker, reading, preview)
+    menu, choices = reading.menu, reading.choices
+    route = preview.route.displayed_event(menu.event_id, menu.option_indices.values())
+    actions = menu.executable_actions(route.state.coins)
     by_option = {oid: index for index, oid in menu.option_indices.items()}
-    labels = {a: choices[by_option[0 if a.kind == "SKIP_EVENT" else a.index]].text for a in menu.actions}
-    decision_context = runtime.decision_context("event", dict(policy.decision_context(menu),
-        question=question, choices=[dict(text=choice.text, consequence=choice.consequence,
-                                        box=list(choice.box)) for choice in choices]))
-    decision = tracker.score_menu(route, menu.actions, labels, decision_context=decision_context, forecast=preview.forecast)
-    action = decision.selected.action
-    oid = 0 if action.kind == "SKIP_EVENT" else action.index
+    labels = {action: choices[by_option[action.index]].text for action in actions}
+    decision = tracker.score_menu(route, actions, labels, forecast=preview.forecast)
+    oid = decision.selected.action.index
     choice = choices[by_option[oid]]
-    _publish_choice(context, question, choice)
     route = route.selected_event(menu.event_id, oid)
-    detail = menu.mapping(tracker.model, policy.event_policy_id,
-        decision_method="model_argmax", selected_ui_index=by_option[oid], decision=decision)
+    detail = menu.mapping(tracker.model, decision_method="model_argmax",
+        selected_ui_index=by_option[oid], decision=decision)
     detail["value_model"] = tracker.model.model_id
     forecast = ForecastState(decision.expected_total, decision)
     return EventEvaluation(CustomRecognition.AnalyzeResult(box=choice.box, detail=detail), (route, forecast))

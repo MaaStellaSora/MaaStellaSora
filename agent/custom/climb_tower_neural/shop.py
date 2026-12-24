@@ -2,47 +2,16 @@
 from dataclasses import dataclass
 from functools import partial
 
-from maa.custom_recognition import CustomRecognition
+from . import ui_flow
 from .critic.environment import Action, sim
 from .critic.rules import MAX_POTENTIAL_LEVEL, MAX_SHOP_RESTOCKS
-from .interactor import Interactor
-from .shop_ui.interactor import ShopInteractor
-from .shop_ui.context import ShelfEntry
+from .joint.shelf import prepare_shop
+from .pages import classify
+from .session import ShelfEntry
 from .shop_drink_purchase import purchase_drink
 from .shop_note_purchase import purchase_note
-
-from .tower_sampling_collector import ObservedShopHandler
-from .pages import classify
-from .ui_flow import read_until, with_frame_context
-
-
-SHOP_PAGES = {"shop", "shop_main"}
-
-
-class ModelShopInteractor(ShopInteractor):
-    def __init__(self, context, *, on_wallet=None):
-        super().__init__(context, on_wallet=on_wallet)
-        self.last_shop_page = None
-
-    def is_shopping(self):
-        shopping = classify(self.context, self.image, candidates={"shop"}) == "shop"
-        self.last_shop_page = "shopping" if shopping else None
-        return shopping
-
-    def is_main_page(self):
-        main = classify(self.context, self.image, candidates={"shop_main"}) == "shop_main"
-        self.last_shop_page = "main" if main else None
-        return main
-
-    def current_shop_page(self, *, required):
-        """Confirm a required page in one read window, without further input."""
-        def observe(image):
-            self.image = image
-            page = classify(self.context, image, candidates=SHOP_PAGES)
-            self.last_shop_page = {"shop": "shopping", "shop_main": "main"}.get(page)
-            return self.last_shop_page if self.last_shop_page == required else None
-
-        return read_until(self.context, with_frame_context(self, observe), initial_image=self.image)
+from .shop_ui.context import ShopContext
+from .shop_ui.interactor import SHOP_PAGES, ShopInteractor
 
 
 SHOP_PREFIX = "星塔_神经网络_商店_"
@@ -52,8 +21,6 @@ SHOP_FLOW_NODE = SHOP_PREFIX + "流程"
 @dataclass(frozen=True)
 class ShopDecision:
     action: Action
-    enhancement_cost: int
-    paid_index: int
     item: ShelfEntry | None = None
 
 
@@ -69,9 +36,8 @@ class EnhancementCheckout:
     pipeline_failure: dict | None = None
 
     @classmethod
-    def begin(cls, tracker, decision: ShopDecision):
-        before, source = tracker.stage_shop_enhancement(decision.enhancement_cost, decision.paid_index)
-        return cls(before, source)
+    def begin(cls, tracker):
+        return cls(*tracker.stage_shop_enhancement())
 
     def observe_reward(self, tracker, data):
         before_coin = tracker.state.coins
@@ -91,17 +57,21 @@ class EnhancementCheckout:
 
 class ShopFlow:
     """Keep economic facts while the resource graph dispatches each operation."""
-    def __init__(self, action_handler, context, argv, runtime):
-        self.context, self.runtime = context, runtime
+    def __init__(self, context, node_name, runtime, handler_factory):
+        self.runtime = runtime
         self.tracker = runtime.require_tracker()
-        self.data = action_handler._init_data(context, argv.node_name)
-        self.interactor = ModelShopInteractor(context, on_wallet=runtime.observe_wallet)
-        self.handler = ObservedShopHandler(self.interactor, self.data, runtime.collector)
+        self.data = ShopContext.from_node(context, node_name)
+        self.interactor = ShopInteractor(context, on_wallet=runtime.observe_wallet)
+        self.handler = handler_factory(self.interactor, self.data)
         self.unread_note_slots = set()
         self.decision: ShopDecision | None = None
         self.page_restored = True
         self.departed = False
         self.terminal_departure = False
+
+    @property
+    def context(self):
+        return self.interactor.context
 
     def stop_for_missing(self, missing, *, reason="shop_observation_incomplete", **observed):
         context, runtime, data = self.context, self.runtime, self.data
@@ -156,8 +126,6 @@ class ShopFlow:
 
     def prepare_decision(self):
         context, runtime, data, interactor = self.context, self.runtime, self.data, self.interactor
-        if not runtime.model_ready(context):
-            return self.stop_for_missing(["model_state"])
         shelf = runtime.session.shelf_snapshot()
         missing = self.missing_shelf_fields(shelf)
         if missing:
@@ -170,7 +138,7 @@ class ShopFlow:
     def decision_ready(self, context, image):
         # A missing inventory can downgrade scoring. Only the Pipeline may resume navigation.
         if self.page_restored or classify(context, image, candidates=SHOP_PAGES | {"bag", "potential"}) in SHOP_PAGES:
-            return [0, 0, 1, 1]
+            return ui_flow.HIT
         return None
 
     def choose(self):
@@ -179,8 +147,6 @@ class ShopFlow:
         state = tracker.state
         if not tracker.decision_route_ready:
             return self.stop_for_missing(["confirmed_route_position"], reason="shop_model_inputs_unconfirmed")
-        if not tracker.identity_pools.available:
-            return self.stop_for_missing(["complete_pool_catalogue"], reason="shop_model_inputs_unconfirmed")
         cost = data.current_enhancement_cost
         if cost < 0:
             if data.estimated_enhancement_cost is None:
@@ -194,48 +160,38 @@ class ShopFlow:
         shelf = runtime.session.shelf_snapshot()
         candidates = []
         for item in shelf.items:
-            slot = item.grid_num
-            if (not item.bought and not item.missing and slot not in self.unread_note_slots
+            if (not item.bought and not item.missing and item.grid_num not in self.unread_note_slots
                     and 0 < item.price <= data.current_coin):
-                candidates.append(Action("BUY", index=slot, price=item.price, key=f"shop_slot_{slot}"))
+                candidates.append(Action("BUY", index=item.grid_num, price=item.price))
         if cost <= data.current_coin and any(row[3] < MAX_POTENTIAL_LEVEL for row in state.H):
             candidates.append(Action("ENHANCE", price=cost))
         if data.refresh_remaining > 0 and 0 < data.refresh_cost <= data.current_coin:
             candidates.append(Action("RESTOCK", price=data.refresh_cost))
         candidates.append(Action("LEAVE"))
         tracker.observe_shop_shelf(data.current_coin, data.refresh_remaining)
-        menu = runtime.prepare_shop_menu(tracker.state, candidates, shelf, enhancement_cost=cost)
+        menu = prepare_shop(tracker.state, candidates, shelf, runtime.notes.purchase_inventory(), enhancement_cost=cost)
         tracker.accept_shop_menu(menu)
-        paid_index = tracker.state.paidIndex
         action = tracker.choose(shop_menu=menu)
-
-        if action.kind in ("BUY", "BUY_NOTE"):
-            self.decision = ShopDecision(action, cost, paid_index, menu.purchase_item(action))
-        else:
-            self.decision = ShopDecision(action, cost, paid_index)
+        self.decision = ShopDecision(action, menu.purchase_item(action) if action.kind in ("BUY", "BUY_NOTE") else None)
         return True
 
     def restock(self):
         self.interactor.update_image()
-        tracker = self.tracker
-        restocks_before = tracker.state.restocks
         result = self.handler.refresh()
         if self.context.tasker.stopping:
             return False
-        tracker.apply_shop_restock(confirmed=result.confirmed, debit_coin=result.debit_coin,
-                                   previous_restocks=restocks_before)
         if not result.confirmed:
             return self.stop_after_failed_action("RESTOCK")
         self.unread_note_slots.clear()
         return True
 
     def enhance(self):
-        checkout = EnhancementCheckout.begin(self.tracker, self.decision)
+        checkout = EnhancementCheckout.begin(self.tracker)
         session = self.runtime.session
         session.pending_enhancement = checkout
         shop_returned = False
         try:
-            shop_returned = self.handler._enhance(checkout)
+            shop_returned = self.handler.enhance(checkout)
         finally:
             session.pending_enhancement = None
             checkout.finish(self.tracker, shop_returned=shop_returned)
@@ -271,34 +227,16 @@ class ShopFlow:
         self.terminal_departure = True
         return True
 
-    def step(self, step, context):
-        parent = self.context
-        self.context = self.interactor.context = self.runtime.collector.context(context)
-        try:
-            return step()
-        finally:
-            self.context = self.interactor.context = parent
-
     def chosen(self, kinds, _context, _image):
         decision = self.decision
-        return [0, 0, 1, 1] if decision and decision.action.kind in kinds else None
+        return ui_flow.HIT if decision and decision.action.kind in kinds else None
 
 
-class ShopTerminalDeparture(CustomRecognition):
-    def __init__(self, runtime):
-        super().__init__()
-        self.runtime = runtime
-
-    def analyze(self, context, argv):
-        if context.tasker.stopping:
-            return None
-        return [0, 0, 1, 1] if self.runtime.shop_terminal_departure else None
-
-
-def run_model_shop(action_handler, context, argv, runtime):
-    flow = ShopFlow(action_handler, context, argv, runtime)
-    runtime.shop_terminal_departure = False
-    actions = {SHOP_PREFIX + name: partial(flow.step, step) for name, step in {
+def run_model_shop(context, node_name, runtime, handler_factory):
+    """Run one shop visit with the handler type chosen by the callback layer."""
+    flow = ShopFlow(context, node_name, runtime, handler_factory)
+    runtime.session.shop_terminal_departure = False
+    actions = {SHOP_PREFIX + name: ui_flow.with_frame_context(flow.interactor, step) for name, step in {
         "流程": flow.read_main,
         "初始货架": flow.initialize_shelf,
         "决策准备": flow.prepare_decision,
@@ -316,12 +254,12 @@ def run_model_shop(action_handler, context, argv, runtime):
         "选择强化": ("ENHANCE",), "选择离店": ("LEAVE",),
     }.items()}
     observers[SHOP_PREFIX + "决策"] = flow.decision_ready
-    observers[SHOP_PREFIX + "核心潜能离店已确认"] = lambda *_: [0, 0, 1, 1] if flow.departed else None
-    result = Interactor.run_observed_task(context, SHOP_FLOW_NODE, observers, actions=actions)
+    observers[SHOP_PREFIX + "核心潜能离店已确认"] = lambda *_: ui_flow.HIT if flow.departed else None
+    result = ui_flow.run_observed_task(context, SHOP_FLOW_NODE, observers, actions=actions)
     if not flow.departed and not context.tasker.stopping:
         if not flow.page_restored:
             flow.stop_for_missing(["confirmed_shop_page"], reason="shop_navigation_unconfirmed")
         else:
             flow.stop_after_failed_action(flow.decision.action.kind if flow.decision else "OPEN_SHOP")
-    runtime.shop_terminal_departure = flow.departed and flow.terminal_departure
+    runtime.session.shop_terminal_departure = flow.departed and flow.terminal_departure
     return bool(result and result.status.succeeded and flow.departed and not context.tasker.stopping)

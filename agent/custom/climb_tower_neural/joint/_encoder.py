@@ -1,12 +1,12 @@
 """FP32 public relations encoder for the compact joint policy."""
 import numpy as np
 
+from ..critic.features import OPTIONS
 from ..critic.network import silu
-from ..critic.vendor import stella_sim as sim
 from ..note_catalog import NOTE_PURCHASE_LIMIT
 
 
-_OPTIONS = np.asarray((0, *sorted({oid for data in sim.EVENT_DATA.values() for oid in data[2] if oid})))
+_OPTIONS = np.asarray(OPTIONS)
 _SCALE = np.asarray((4, 20, 20, 20, 20, 4, 4, 1, 1, 1, *([32] * 26)), np.float32)
 
 
@@ -135,8 +135,8 @@ def encode_public(weights, inputs):
     pooled = (memory * mass[..., None]).sum(1) / mass.sum(1, keepdims=True)
     pooled = layer_norm(pooled, w, prefix + "state_norm")
     kind, card, good, option, quote, note, gain, spend = np.moveaxis(actions.raw, -1, 0)
-    legal, aux = actions.legal_mask, f(actions.runtime_aux)
-    count = legal.shape[1]
+    aux = f(actions.runtime_aux)
+    count = kind.shape[1]
     note_code = embed("note_embedding")[np.maximum(note, 0)] * (note >= 0)[..., None]
     option_code = embed("option_embedding")[_options(option)] * (option >= 0)[..., None]
     action_stock = np.broadcast_to(stock[:, None], (batch, count, 13))
@@ -152,5 +152,5 @@ def encode_public(weights, inputs):
     query += linear(chosen_good, w, prefix + "good_action", bias=False) * (good >= 0)[..., None]
     for index in range(2):
         query = _cross(query, memory, live, prior, w, prefix + f"action_blocks.{index}")
-    action = layer_norm(query, w, prefix + "action_norm") * legal[..., None]
+    action = layer_norm(query, w, prefix + "action_norm")
     return pooled.astype(np.float32, copy=False), action.astype(np.float32, copy=False)

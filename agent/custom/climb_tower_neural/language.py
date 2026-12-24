@@ -15,6 +15,12 @@ def normalize_language(language):
     return _ALIASES.get(language, language)
 
 
+def configured_language(context):
+    """Read the region the active resource declares on the shared event node."""
+    node = context.get_node_data("星塔_节点_进行对话选择_agent") or {}
+    return normalize_language(node.get("attach", {}).get("lang_type", "cn"))
+
+
 def catalog_name_field(language):
     """Preserve the existing Japanese fallback for incomplete preset metadata."""
     return _LOCALES.get(normalize_language(language), _LOCALES["jp"])["catalog_name_field"]

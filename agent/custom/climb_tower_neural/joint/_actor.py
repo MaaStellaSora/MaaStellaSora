@@ -26,7 +26,7 @@ class JointActor:
         w = self.weights
         state, action = encode_public(w, inputs)
         out = base_readout(w, inputs, state, action, core=self.pure_core)
-        weight = np.asarray(inputs["concerto_weight"], np.float32).reshape(-1, 1)
+        weight = np.full((len(state), 1), inputs["concerto_weight"])
         root = np.concatenate((state, out["pure_global"], weight / np.float32(10)), -1)
         hidden = silu(linear(root, w, "native_state_value.hidden"))
         remaining = linear(hidden, w, "native_state_value.out")

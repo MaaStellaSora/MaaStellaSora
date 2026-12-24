@@ -53,7 +53,7 @@ class PotentialHoldings:
     def tentative_titles(self):
         return {key: held.tentative_title for key, held in self._held.items() if held.tentative_title is not None}
 
-    def load_bag(self, rows, lookup, *, inspected):
+    def load_bag(self, rows, catalogue, *, inspected):
         anonymous = Counter()
         for row in rows:
             if row["rarity_class"] == "core" or row["level"] <= 0:
@@ -69,7 +69,7 @@ class PotentialHoldings:
                 # One copy has a slot. Any other observed copies only have a bucket.
                 anonymous[held.bucket] += row.get("count", 1) - 1
             else:
-                held = HeldPotential.from_card(lookup(identity, row), level)
+                held = HeldPotential.from_card(catalogue[identity], level)
             self._held[role, identity] = held
         self._anonymous_remainder = tuple(anonymous.items())
         if inspected and self._held:
@@ -105,8 +105,6 @@ class PotentialHoldings:
                     held = observed._held[key]
                     if held.tentative_title is not None:
                         observed._held[key] = replace(held, tentative_title=None)
-            if not observed.pools.available:
-                raise PotentialObservationIncomplete("完整潜能身份目录未确认")
             for (_, previous), item in transfers:
                 pool = _pool_index(item["role"], item["quality"])
                 observed.pools.reassign_held(pool, item["identity"], previous)

@@ -14,7 +14,6 @@ LOCATION_NODE = "星塔_节点_对话选择_定位选项位置_agent"
 CHOICE_NODE = "星塔_节点_对话选择_识别选项文本_agent"
 CONSEQUENCE_NODE = "星塔_节点_对话选择_识别选项后果_agent"
 QUESTION_NODE = "星塔_节点_对话选择_识别问题文本_agent"
-EVENT_MENU_NODE = "星塔_节点_进行对话选择_agent"
 
 
 @dataclass(slots=True)

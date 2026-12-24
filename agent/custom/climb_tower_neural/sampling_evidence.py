@@ -1,67 +1,13 @@
-"""Recorded recognition evidence and the inventory reconstructed from it."""
+"""Recognition evidence of the current read, and the inventory reconstructed from confirmed takes."""
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field
-import uuid
 
-from .critic.rules import BATTLE_FLOORS
 from .name_matching import identity_key, is_anonymous_non_target
-from .note_research_projection import COMBINED_OBSERVATION, combined_interval_basis
 from .research_compaction import snapshot
 from .session import LINK_FIELDS
-
-
-def planned_combined_interval(value):
-    """The explicit stable-page policy excludes inseparable source statistics."""
-    sources = value.get("mixed_sources")
-    if (not isinstance(sources, list) or len(sources) < 2
-            or not all(isinstance(source, dict) and source.get("operation_id")
-                       and source.get("source_type") in {"event", "battle", "buy"}
-                       for source in sources)):
-        return False
-    keys = [(source["source_type"], str(source["operation_id"])) for source in sources]
-    if len(set(keys)) != len(keys):
-        return False
-    basis = value.get("interval_basis")
-    # Earlier journals used this label for either order of event/battle.
-    legacy_event_battle = (basis == "event_then_battle_without_intermediate_capture"
-                          and {source["source_type"] for source in sources} == {"event", "battle"})
-    return (value.get("source_type") == "combined_interval"
-        and value.get("reason") == COMBINED_OBSERVATION
-        and (basis == combined_interval_basis(source["source_type"] for source in sources) or legacy_event_battle)
-        and value.get("independently_observed") is False
-        and value.get("analysis_eligible") is False
-        and value.get("probability_eligible") is False
-        and value.get("analysis_exclusion_reason") == "combined_sources_not_separable")
-
-
-def reused_interval_components(records):
-    """Locate sources claimed again after their earlier interval was closed."""
-    closed, reused = {}, []
-    for row in records:
-        if row.get("event_type") != "note_delta":
-            continue
-        combined = planned_combined_interval(row)
-        sources = row["mixed_sources"] if combined else [row]
-        duplicates = []
-        for source in sources:
-            key = source.get("source_type"), str(source.get("operation_id"))
-            if combined and key in closed:
-                duplicates.append(dict(source_type=key[0], operation_id=source["operation_id"],
-                    previous_record_id=closed[key]))
-            if source.get("operation_id"):
-                closed[key] = row["record_id"]
-        if duplicates:
-            reused.append((row, duplicates))
-    return reused
-
-
-def battle_floor_outside_route(value):
-    floor = value.get("floor")
-    return (value.get("source_type") == "battle" and value.get("floor_complete") is True
-            and isinstance(floor, int) and not isinstance(floor, bool) and floor not in BATTLE_FLOORS)
 
 
 @dataclass
@@ -69,15 +15,10 @@ class ReadEvidence:
     kind: str
     links: dict = field(default_factory=dict)
     recognitions: list = field(default_factory=list)
-
-    def recognition_by_id(self, reco_id):
-        if reco_id is None:
-            return None
-        return next((r for r in reversed(self.recognitions) if r.get("native_reco_id") == reco_id), None)
+    wallet: dict | None = None
 
     def matching(self, node, roi=None):
-        nodes = (node,) if isinstance(node, str) else node
-        return [r for r in self.recognitions if r["node_name"] in nodes
+        return [r for r in self.recognitions if r["node_name"] == node
                 and (roi is None or r["roi"] == list(roi))]
 
     def matching_within(self, node, roi):
@@ -86,10 +27,6 @@ class ReadEvidence:
                 and x <= r["roi"][0] and y <= r["roi"][1]
                 and r["roi"][0] + r["roi"][2] <= x + width
                 and r["roi"][1] + r["roi"][3] <= y + height]
-
-    @property
-    def record_ids(self):
-        return [r["record_id"] for r in self.recognitions]
 
 
 class _RecognitionContext:
@@ -152,14 +89,10 @@ class ReadCapture:
         override = kwargs.get("pipeline_override", args[1] if len(args) > 1 else {})
         node = override.get(entry, {}) if isinstance(override, dict) else {}
         roi = node.get("recognition", {}).get("param", {}).get("roi")
-        native_reco_id = raw.get("reco_id") if isinstance(raw, dict) else None
-        if native_reco_id is None:
-            native_reco_id = getattr(result, "reco_id", None)
         # OCR attempts support the current read in memory. Persist its game
         # value and quality at the business boundary, rather than every poll.
-        record_id = uuid.uuid4().hex
-        read.recognitions.append(dict(record_id=record_id, node_name=entry, roi=roi, raw_result=raw,
-                                      native_reco_id=native_reco_id))
+        read.recognitions.append(dict(node_name=entry, roi=roi, raw_result=raw))
+
 
 def raw_ocr(records):
     return [item for r in records for item in (r["raw_result"] or {}).get("all_results", [])]

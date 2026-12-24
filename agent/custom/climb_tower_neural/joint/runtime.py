@@ -1,30 +1,20 @@
 """Build immutable joint-model roots from the existing Maa run facts.
 
-Inventory belongs to NoteLedger; shelf generations and physical purchases to
-RunSession. This adapter owns only the public note posterior and never creates
-another potential tracker or wallet.
+The opening supply and inventory belong to NoteLedger; shelf generations and
+physical purchases to RunSession. This adapter owns only the public note
+posterior and never creates another potential tracker or wallet.
 """
 from dataclasses import replace
-from functools import lru_cache
 import json
 
 from ..critic.vendor import stella_sim as sim
-from ..note_catalog import TOWER_NAMES, melodies_by_id, note_ids
-from .adapter import PreparedShop
-from .history import JointHistory, JointObservationIncomplete
-from .shelf import project_shelf
-from .vendor.actor.NeuralNetwork.trainer.stella.joint_current.note_kernel import pools_for
-from .vendor.actor.NeuralNetwork.trainer.stella.note_rules import (
-    NOTE_IDS, NoteSetup, ObservedConcerto, concerto_slot, load_rules,
-)
-from ..language import catalog_name_field
-from ..preset_tool import character_id_from_name
+from ..note_catalog import melodies_by_id, note_ids
 from ..paths import data_path
-
-
-@lru_cache(maxsize=1)
-def _character_elements():
-    return json.loads(data_path("joint_character_elements.json").read_text(encoding="utf-8"))["elements"]
+from .history import JointHistory, JointObservationIncomplete
+from .inputs import JointRoot
+from .note_kernel import pools_for
+from .note_rules import NOTE_IDS, NoteSetup, ObservedConcerto, concerto_slot, load_rules
+from .shelf import PreparedShop, project_shelf
 
 
 def _observed_concertos(cards):
@@ -43,56 +33,38 @@ def _observed_concertos(cards):
             yield ObservedConcerto(concerto_slot(*position), notes, curve)
 
 
+def _by_note_id(counts):
+    return tuple(counts.get(melodies_by_id()[note]) for note in NOTE_IDS)
+
+
 class JointRuntime:
     def __init__(self, runtime):
         self.runtime = runtime
         self.melody_ids = note_ids()
-        self.elements = _character_elements()
+        self.elements = json.loads(data_path("joint_character_elements.json").read_text(encoding="utf-8"))["elements"]
         self.reset()
 
     def reset(self):
         self.history = JointHistory(self.melody_ids)
-        self.tower = None
-        self.initial = None
-        self.setup_complete = False
-
-    def begin_inventory(self, inventory):
-        self.reset()
-        self.tower = inventory.tower
-        self.setup_complete = inventory.complete
-        # A complete list is exhaustive, including absent off-tower types.
-        ordered = tuple(inventory.counts.get(melodies_by_id()[note]) for note in NOTE_IDS)
-        self.initial = tuple(0 if inventory.complete and value is None else value for value in ordered)
 
     def observe_interval(self, interval):
         self.history.append(interval)
 
-    def decision_context(self, _kind, payload):
-        if "shelf_view" not in payload:
-            payload = dict(payload, shelf_view=self.runtime.session.shelf_snapshot())
-        return payload
-
-    def inventory_by_id(self, *, carry_last_displayed=False):
-        values = self.runtime.notes.inventory_counts(carry_last_displayed=carry_last_displayed)
-        return {note: values.get(melody) for melody, note in self.melody_ids.items()}
-
     def _setup(self):
+        """Return the run's note setup and its complete opening supply."""
         notes = self.runtime.notes
-        setup = notes.setup or {}
-        by_slot = {row["slot"]: row.get("id") for row in setup.get("main_discs", ())}
-        discs = tuple(by_slot.get(slot) for slot in range(1, 4))
-        tracker = self.runtime.require_tracker()
-        lead = next((member for member in tracker.preset_data["party"] if int(member["role"]) == 1), None)
-        character = lead.get("character_id") if lead else None
-        element = self.elements.get(str(character))
-        if element is None and lead:
-            language = tracker.preset_data.get("language")
-            character = character_id_from_name(lead.get(catalog_name_field(language)), language)
-            element = self.elements.get(str(character))
-        if not self.setup_complete or self.initial is None or any(value is None for value in self.initial):
+        opening = notes.inventory.initial_inventory()
+        if not opening.complete:
             raise JointObservationIncomplete("本局开局供应尚未完整确认")
-        return NoteSetup(tower=TOWER_NAMES[self.tower], main_disc_ids=discs, lead_element=element,
-            observed_concertos=tuple(_observed_concertos(setup.get("concertos", ()))))
+        observed = notes.setup or {}
+        by_slot = {row["slot"]: row.get("id") for row in observed.get("main_discs", ())}
+        discs = tuple(by_slot.get(slot) for slot in range(1, 4))
+        party = self.runtime.require_tracker().preset_data["party"]
+        lead = next((member["character_id"] for member in party if member["role"] == 1), None)
+        setup = NoteSetup(tower=opening.tower, main_disc_ids=discs, lead_element=self.elements.get(str(lead)),
+                          observed_concertos=tuple(_observed_concertos(observed.get("concertos", ()))))
+        # A complete list is exhaustive, including absent off-tower types.
+        return setup, tuple(count or 0 for count in _by_note_id(opening.counts))
 
     def _setup_hypotheses(self, setup, shelf):
         """Marginalise an uncatalogued lead without changing its local card identity."""
@@ -114,21 +86,15 @@ class JointRuntime:
             for pools, (candidate, elements) in classes.items()
             if set(note_counts).issubset({NOTE_IDS[index] for index in pools.D}))
 
-    def prepare_scoring(self, core, decision_context, routes, *, concerto_weight, shop_menu: PreparedShop | None = None):
-        """Return the joint roots or the research diagnosis for pure scoring."""
-        from .vendor.actor.NeuralNetwork.trainer.stella.joint_current.world import (
-            JointRoot,
-        )
-
-        setup = self._setup()
-        context = decision_context
+    def prepare_scoring(self, core, routes, *, shop_menu: PreparedShop | None = None):
+        """Return every compatible root with its posterior and mass, or raise the diagnosis for pure scoring."""
+        setup, initial = self._setup()
         # Only scoring can carry a count across a missed read. Purchases and
         # reward history still consume the ledger's actual observations.
-        inventory = self.inventory_by_id(carry_last_displayed=True)
-        notes = tuple(inventory[note] for note in NOTE_IDS)
-        shelf = shop_menu.shelf if shop_menu is not None else context["shelf_view"]
+        notes = _by_note_id(self.runtime.notes.inventory_counts(carry_last_displayed=True))
+        shelf = shop_menu.shelf if shop_menu is not None else self.runtime.session.shelf_snapshot()
         setups = self._setup_hypotheses(setup, shelf)
-        candidates = []
+        roots = []
         goods = None
         for state, route_probability in routes or ((core, 1.0),):
             shopping = state.phase == "SHOP" or (state.source is not None
@@ -139,27 +105,19 @@ class JointRuntime:
                 goods = shelf_projection.joint_goods()
             completed = tuple(floor for kind, floor, _ in sim.ROUTE[:state.node - 1]
                               if kind == "BATTLE")
-            for setup, setup_probability in setups:
-                belief, likelihood = self.history.belief(setup, self.initial, state.floor)
+            for candidate, setup_probability in setups:
+                belief, likelihood = self.history.belief(candidate, initial, state.floor)
                 if belief is None or likelihood <= 0:
                     continue
                 if belief.completed_battles != completed:
                     # The Actor consumes these as explicit history inputs. Missing
                     # reward evidence cannot masquerade as an unplayed battle.
                     continue
-                candidates.append((state, setup, belief, goods if shopping else (),
-                    float(route_probability) * setup_probability * likelihood))
-        if not candidates:
+                root = JointRoot(core=state, notes=notes, setup=candidate, full_stock=goods if shopping else (),
+                                 shelf_generation=shelf.generation, shelf_cause=shelf.cause)
+                roots.append((root, belief, float(route_probability) * setup_probability * likelihood))
+        if not roots:
             raise JointObservationIncomplete("当前音符变化缺少已过战斗的完整记录，或与已确认自然战斗路线不相容")
         if None in notes:
-            return None, "note_inventory_incomplete"
-        if concerto_weight == 0:
-            return None, None
-        roots = []
-        for state, setup, belief, goods, mass in candidates:
-            public = JointRoot(core=state, notes=notes, setup=setup,
-                concerto_weight=concerto_weight, full_stock=goods,
-                shelf_generation=shelf.generation, shelf_cause=shelf.cause,
-                event_menu_complete=bool(context.get("full_visible_menu", True)))
-            roots.append((public, belief, mass))
-        return tuple(roots), None
+            raise JointObservationIncomplete("note_inventory_incomplete")
+        return tuple(roots)

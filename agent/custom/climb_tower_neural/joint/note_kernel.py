@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
 
-from ........critic.rules import BATTLE_ROUTE as BATTLE_FLOORS
-from ..note_rules import COMMON_NOTE_IDS, NOTE_IDS, NOTE_INDEX, TOWER_ELEMENTS, NoteSetup, load_rules
+from .note_rules import COMMON_NOTE_IDS, NOTE_IDS, NOTE_INDEX, TOWER_NOTE_IDS, NoteSetup, load_rules
 
 
 NOTE_COORDINATES = tuple(range(len(NOTE_IDS)))
@@ -19,16 +18,8 @@ BOSS_FLOORS = (6, 13, 20)
 BONUS_BUDGET_SUPPORT = (2, 3, 4)
 COMMON_DROP = tuple(NOTE_INDEX[note] for note in COMMON_NOTE_IDS)
 TOWER_DROPS = {tower: (*COMMON_DROP, *(NOTE_INDEX[note] for note in notes))
-               for tower, notes in TOWER_ELEMENTS.items()}
+               for tower, notes in TOWER_NOTE_IDS.items()}
 ELEMENT_TO_NOTE = {1: 7, 2: 8, 3: 10, 4: 9, 5: 11, 6: 12}
-
-
-def note_coordinate(note: int) -> int:
-    """Normalize a canonical coordinate or an explicit protocol note ID."""
-    coordinate = NOTE_INDEX.get(note, note)
-    if type(note) is not int or coordinate not in NOTE_COORDINATES:
-        raise ValueError(f"Unknown note identity: {note}")
-    return coordinate
 
 
 @dataclass(frozen=True)
@@ -44,7 +35,7 @@ def pools_for(setup: NoteSetup) -> NotePools:
     if lead_note in drop[len(COMMON_DROP):]:
         drop = (*COMMON_DROP, lead_note)
     rules = load_rules()
-    needed = {note_coordinate(note) for _, _, need in rules.requirements(setup) for note, _ in need}
+    needed = {NOTE_INDEX[note] for _, _, need in rules.requirements(setup) for note, _ in need}
     preferred = tuple(note for note in drop if note in needed)
     return NotePools(tuple(drop), preferred)
 

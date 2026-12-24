@@ -1,15 +1,24 @@
 """Execute and sample the neural drink purchase transaction."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import uuid
 
-from .observation import PotentialObservationIncomplete
-from .pages import BY_NAME
-from .potential_adapter import consume_drink_stock
-from .purchase_evidence import capture_purchase
-from .research_compaction import snapshot
-from .session import RunSession
-from .shop_ui.context import ShelfEntry
-from .shop_ui.purchase import DRINK_PURCHASE_NODE, drink_purchase_override
+from .critic.environment import sim
+from .pages import POTENTIAL_OFFER_NODE
+from .potential_holdings import PotentialObservationIncomplete
+from .session import RunSession, ShelfEntry
+from .shop_ui.interactor import SHOP_PAGES
+from .shop_ui.purchase import DRINK_PURCHASE_NODE, DRINK_RETRY_NODE, capture_purchase, purchase_override
+
+
+def _consume_drink_stock(state, *, price, trekker_specified):
+    """Project one confirmed drink purchase onto the model's stock."""
+    drink_type = 2 if trekker_specified else 1
+    price_index = sim.DRINK_PRICES.index(price)
+    stock = [list(row) for row in state.stock]
+    if stock[drink_type - 1][price_index] < 1:
+        raise ValueError("已确认饮品奖励没有对应的在售库存")
+    stock[drink_type - 1][price_index] -= 1
+    return replace(state, stock=tuple(map(tuple, stock)))
 
 
 @dataclass
@@ -27,7 +36,7 @@ class DrinkPurchase:
             raise PotentialObservationIncomplete("饮品奖励来源与本次购买不一致")
         if self.committed:
             return state
-        return consume_drink_stock(state, price=self.item.price, trekker_specified=self.item.trekker_specified)
+        return _consume_drink_stock(state, price=self.item.price, trekker_specified=self.item.trekker_specified)
 
     def commit_reward(self):
         if not self.committed:
@@ -35,7 +44,7 @@ class DrinkPurchase:
             self.committed = True
 
     def observe_return(self, confirmed_page: str | None):
-        if confirmed_page in (BY_NAME["shop"].node, BY_NAME["shop_main"].node):
+        if confirmed_page in SHOP_PAGES:
             self.return_page = confirmed_page
 
 
@@ -43,33 +52,28 @@ def purchase_drink(context, runtime, handler, item):
     """Return whether the purchase and its potential reward completed."""
     interactor = handler.interactor
     source = "specified_drink" if item.trekker_specified else "drink"
-    transaction = dict(operation_id=uuid.uuid4().hex, stock_scan_id=runtime.collector.stock_scan_id,
-                       item=snapshot(item), source_type=source)
+    operation_id = uuid.uuid4().hex
     data = handler.data
     before_coin = data.current_coin
     session = runtime.session
-    purchase = DrinkPurchase(session, item, transaction["operation_id"], source)
-    tracker = runtime.require_tracker()
-    session.pending_drink_purchase = purchase
+    purchase = DrinkPurchase(session, item, operation_id, source)
     override = {
-        **drink_purchase_override(item, before_coin),
-        "星塔_节点_选择潜能_agent": {"attach": {"reserved_coin": 0, "potential_source": source}},
+        **purchase_override(item, DRINK_PURCHASE_NODE),
+        **purchase_override(item, DRINK_RETRY_NODE, before_coin=before_coin),
+        POTENTIAL_OFFER_NODE: {"attach": {"potential_source": source}},
     }
-    try:
-        with capture_purchase(runtime, item, transaction, before_coin) as capture:
-            try:
-                capture.run(interactor, override, entry=DRINK_PURCHASE_NODE)
-            finally:
-                session.pending_drink_purchase = None
-                succeeded = capture.pipeline_succeeded and purchase.committed
-                capture.result.update(success=succeeded, reward_committed=purchase.committed)
-            if succeeded and not context.tasker.stopping:
-                interactor.update_image()
-                shopping_page = purchase.return_page != BY_NAME["shop_main"].node
-                if shopping_page:
-                    handler.read_goods_page_info(refresh_exhausted=tracker.state.restocks == 0)
-                else:
-                    handler.read_main_page_info(read_coin=True)
-    finally:
-        session.pending_drink_purchase = None
+    with capture_purchase(runtime, item, before_coin, operation_id=operation_id, source_type=source) as capture:
+        session.pending_drink_purchase = purchase
+        try:
+            capture.run(interactor, override, entry=DRINK_PURCHASE_NODE)
+        finally:
+            session.pending_drink_purchase = None
+            succeeded = capture.pipeline_succeeded and purchase.committed
+            capture.result.update(success=succeeded, reward_committed=purchase.committed)
+        if succeeded and not context.tasker.stopping:
+            interactor.update_image()
+            if purchase.return_page != "shop_main":
+                handler.read_goods_page_info()
+            else:
+                handler.read_main_page_info(read_coin=True)
     return succeeded and not context.tasker.stopping

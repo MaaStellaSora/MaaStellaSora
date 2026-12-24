@@ -15,10 +15,6 @@ def note_descriptor(option_id):
     return deepcopy(RULES["note_effects"].get(str(option_id)))
 
 
-def quiz_correct_option(event_id):
-    return QUIZZES[event_id]["correct_option_id"]
-
-
 def awards_potential(event_id, option_id, *, coins_before, coins_after):
     """A direct card payout and the next battle have disjoint wallet deltas."""
     outcomes = sim.EVENT_DATA[event_id][2][option_id][1]

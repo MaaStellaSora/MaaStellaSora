@@ -100,8 +100,7 @@
         "recognition": {
             "type": "Custom",
             "param": {
-                "custom_recognition": "stella_value_frame_observation",
-                "custom_recognition_param": 0
+                "custom_recognition": "stella_value_frame_observation"
             }
         },
         "action": {

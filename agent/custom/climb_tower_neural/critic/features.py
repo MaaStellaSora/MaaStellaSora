@@ -12,8 +12,8 @@ import math
 import numpy as np
 
 from .environment import Action, PublicState, score, sim
+from .presets import DeploymentPreset
 from .vendor.stella_sim import INITIAL_POOL_LENGTHS as POOL_LENGTHS
-from ..deployment_preset import DeploymentPreset
 
 TARGET_SCALE = 20.0
 PHASES = ("ADVANCE", "CORE", "DRAW", "EVENT_DRAW", "SHOP_UNSEEN", "PAGE",

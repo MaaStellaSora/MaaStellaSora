@@ -1,12 +1,13 @@
 """Route observations from public tower pages and wallet evidence."""
 from collections import defaultdict
-from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from types import MappingProxyType
 
 from .critic.environment import sim
 from .event_rules import awards_potential
+
+
+EVENT_REWARD_BASIS = "recognized_event_option_and_reward_page"
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,8 +16,7 @@ class RouteState:
     candidates: tuple[tuple[int, int, tuple[tuple[int, int, Fraction], ...], Fraction], ...]
     pending_event: tuple[int, int] | None = None
     pending_source: sim.Source | None = None
-    source_observation: Mapping[str, str | int | bool] | None = None
-    pending_source_observation: Mapping[str, str | int | bool] | None = None
+    source_basis: str | None = None  # What attributes the open reward page.
     coins_uncertain: bool = False
     estimated: bool = False
 
@@ -26,8 +26,7 @@ class RouteState:
 
     @property
     def event_reward_page(self):
-        return (self.state.phase == "PAGE" and (self.source_observation or {}).get("basis")
-                == "recognized_event_option_and_reward_page")
+        return self.state.phase == "PAGE" and self.source_basis == EVENT_REWARD_BASIS
 
     def reward_source(self, data):
         """Classify a preloaded offer without advancing the route or consuming the choice."""
@@ -48,21 +47,26 @@ class RouteState:
         return dict(floor=self.state.floor if confirmed else None, floor_confirmed=confirmed,
                     floor_candidates=sorted({sim.ROUTE[node - 2][1] for node, *_ in self.candidates}))
 
+    def _seen_after(self, eid):
+        # Event 121 can return, so the simulator never retires it.
+        return self.state.seen if eid == 121 else tuple(sorted({*self.state.seen, eid}))
+
+    def displayed_event(self, eid, option_ids):
+        """Project the menu on screen; option 0 is the simulator's implicit skip."""
+        return replace(self, state=replace(self.state, phase="EVENT", eventId=eid,
+            eventOptions=tuple(sorted({0, *option_ids})), seen=self._seen_after(eid)))
+
     def selected_event(self, eid, oid):
         outcomes = sim.EVENT_DATA[eid][2][oid][1]
         kinds = {(kind, scope) for n, _d, _delta, kind, scope in outcomes if n and kind != "none"}
-        pending_source = pending_observation = None
+        pending_source = None
         if len(kinds) == 1:
             kind, scope = next(iter(kinds))
             pending_source = sim.Source(kind, "main" if scope == "main" else "bound" if scope == "support_random" else "any",
                                         2 if scope == "support_random" else 0)
-            pending_observation = MappingProxyType(dict(status="pending", complete=False,
-                basis="recognized_event_option", event_id=eid, option_id=oid, action_confirmed=False))
         state = replace(self.state, phase="ADVANCE", eventId=0, eventOptions=(),
-                        seen=self.state.seen if eid == 121 else tuple(sorted({*self.state.seen, eid})),
-                        source=None, offer=())
-        return replace(self, state=state, pending_event=(eid, oid), pending_source=pending_source,
-                       source_observation=None, pending_source_observation=pending_observation)
+                        seen=self._seen_after(eid), source=None, offer=())
+        return replace(self, state=state, pending_event=(eid, oid), pending_source=pending_source, source_basis=None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +77,7 @@ class RouteObservation:
     wallet_positions: frozenset[tuple] = frozenset()
 
 
-def _event_coin_deltas(pending_event):
+def event_coin_deltas(pending_event):
     if pending_event is None:
         return ((0, Fraction(1)),)
     eid, oid = pending_event
@@ -92,7 +96,7 @@ def _route_observations(route: RouteState, phase, coins, observed_event=None):
             frontier[node, k, g, f] += route_probability * prior
     skipped = 0
     cold_event = phase == "EVENT_DRAW" and route.state.floor == 0 and route.coins_uncertain
-    coin_deltas = _event_coin_deltas(route.pending_event) if not route.coins_uncertain else ()
+    coin_deltas = event_coin_deltas(route.pending_event) if not route.coins_uncertain else ()
     cold_positions = defaultdict(lambda: defaultdict(Fraction))
     cold_skipped = None
     while frontier:
@@ -180,24 +184,10 @@ def prepare_route(before: RouteState, phase, coins, observed_event=None) -> Rout
     # Reaching a new route boundary also ends the preceding event's
     # possible card reward. In particular, a core page can follow the
     # coin-only outcome of a random event before the next normal draw.
-    source_observation = (MappingProxyType(dict(status="estimated" if recovery_reason else "confirmed",
-        complete=not bool(recovery_reason),
-        basis="route_recovery_estimate" if recovery_reason else "observed_natural_reward_route"))
-        if phase == "DRAW" else None)
+    source_basis = None
+    if phase == "DRAW":
+        source_basis = "route_recovery_estimate" if recovery_reason else "observed_natural_reward_route"
     route = replace(before, state=replace(current, **kw), candidates=route_candidates,
-                    pending_event=None, pending_source=None, source_observation=source_observation,
-                    pending_source_observation=None, coins_uncertain=coins is None, estimated=route_estimated)
+                    pending_event=None, pending_source=None, source_basis=source_basis,
+                    coins_uncertain=coins is None, estimated=route_estimated)
     return RouteObservation(route, recovery_reason, skipped, wallet_positions)
-
-
-def has_combined_wallet_path(before: RouteState, coins, candidates):
-    deltas = _event_coin_deltas(before.pending_event)
-    for node, k, belief, _route_probability in before.candidates:
-        for g, f, _prior in belief:
-            for _probability, desc, _latent in sim._coin_paths(node, k, g, f):
-                if desc not in candidates:
-                    continue
-                if (any(kind == "BATTLE" for kind, _, _ in sim.ROUTE[node - 1 : desc[0] - 1])
-                        and any(before.state.coins + delta + desc[4] == coins for delta, _ in deltas)):
-                    return True
-    return False

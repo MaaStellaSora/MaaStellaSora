@@ -1,39 +1,24 @@
 """Reward pages and event links retained by the research recorder."""
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import uuid
 
 from .critic.rules import MAX_POTENTIAL_LEVEL, shared_enhancement_bonus
-from .language import catalog_name_field
 from .name_matching import NameMatch, clean_name, identity_key
-from .observation import require_potential_identity
-from .potential_catalogue import PotentialNameIndex
+from .potential_reading import LEVEL_NODE, NAME_NODE
 from .provisional_cards import CardBinding
 from .research_compaction import snapshot
 from .sampling_evidence import raw_ocr
 
 
-def _match_unbound_title(name, rarity, role, name_field, name_index, known_fallback):
-    if name_index is None:
-        return NameMatch((), "unresolved", 0.)
-    resolution = name_index.match_observed(name, role=role or None, rarity=rarity, name_field=name_field)
-    if known_fallback and len(resolution.items) != 1 and role in name_index.local_roles:
-        item = require_potential_identity(name, name_index.known_candidates(name, role=role, rarity=rarity))
-        return replace(resolution, items=(item,))
-    return resolution
-
-
-def _candidate_identity(potential, name_field, name_index, known_fallback, name_readings,
-                        binding: CardBinding | None):
+def _candidate_identity(potential, binding: CardBinding, name_readings):
+    """Record what the title alone proves, even where the page settled the card."""
     value = snapshot(potential)
-    row = {key: value[key] for key in ("index", "name", "rarity", "old_level", "new_level") if key in value}
-    role = getattr(getattr(potential, "trekker", None), "index", -1) + 1
+    row = {key: value[key] for key in ("index", "name", "rarity", "old_level", "new_level")}
+    role = binding.item["role"]
     runtime_item = False
     runtime_status = runtime_basis = None
-    if binding is None:
-        resolution = _match_unbound_title(row.get("name", ""), row.get("rarity"), role,
-                                          name_field, name_index, known_fallback)
-    elif binding.catalogue_match is not None:
+    if binding.catalogue_match is not None:
         resolution = binding.catalogue_match
     else:
         resolution = NameMatch(binding.items, "runtime_resolved_item", 1.)
@@ -42,20 +27,19 @@ def _candidate_identity(potential, name_field, name_index, known_fallback, name_
     runtime_unconfirmed = runtime_item and runtime_status != "confirmed"
     matches = resolution.items
     item = matches[0] if len(matches) == 1 and not runtime_unconfirmed else None
-    resolved_role = item["role"] if item else role or None
-    core = row.get("rarity") == "core"
-    before, after = row.get("old_level"), row.get("new_level")
-    before = before if before is not None and before >= 0 else None
-    after = after if after is not None and after >= 1 else None
+    resolved_role = item["role"] if item else role
+    core = row["rarity"] == "core"
+    before = row["old_level"] if row["old_level"] >= 0 else None
+    after = row["new_level"] if row["new_level"] >= 1 else None
     # Fragments belong to one OCR result; repeated reads are independent evidence.
-    name = clean_name(row.get("name"))
+    name = clean_name(row["name"])
     sources = [reading.get("raw_result") or {} for reading in name_readings]
     name_complete = bool(name and sources and len(name) >= len(resolution.matched_alias) and all(
         source.get("hit") and name == clean_name(" ".join(r.get("text", "") for r in source.get("filtered_results", [])))
         for source in sources))
     name_confidence = min((r.get("score", 0.) for source in sources
                            for r in source.get("filtered_results", [])), default=None)
-    validated = bool(item and role in (1, 2, 3) and resolution.method == "closest_name"
+    validated = bool(item and resolution.method == "closest_name"
                      and resolution.similarity >= resolution.minimum_similarity
                      and resolution.similarity_gap >= resolution.minimum_gap
                      and name_complete and name_confidence >= .85)
@@ -66,7 +50,7 @@ def _candidate_identity(potential, name_field, name_index, known_fallback, name_
                character_id=item.get("character_id") if item else None,
                role=resolved_role,
                target_level=item["target_level"] if item else None,
-               identity_basis=(item.get("identity_basis") or resolution.method + ("_and_role" if role else "_unique_in_party")) if item else "unresolved",
+               identity_basis=(item.get("identity_basis") or resolution.method + "_and_role") if item else "unresolved",
                identity_inferred=runtime_unconfirmed or bool(item and resolution.method == "closest_name" and not validated),
                identity_match_validated=validated,
                identity_matched_alias=resolution.matched_alias or None,
@@ -79,7 +63,7 @@ def _candidate_identity(potential, name_field, name_index, known_fallback, name_
                id_candidates=[m["potential_id"] for m in matches if m.get("potential_id") is not None],
                local_identity_candidates=[m["local_identity"] for m in matches if m.get("local_identity")],
                canonical_rarity=item["rarity_class"] if item else None,
-               trekker_index=resolved_role-1 if resolved_role else None, core=core,
+               trekker_index=resolved_role-1, core=core,
                level_before=before, offered_level_after=after,
                level_after=min(after, 1 if core else MAX_POTENTIAL_LEVEL) if after is not None else None,
                level_delta=after-before if after is not None and before is not None else None,
@@ -88,28 +72,21 @@ def _candidate_identity(potential, name_field, name_index, known_fallback, name_
         row.update(identity_runtime_status=runtime_status, identity_runtime_basis=runtime_basis)
     return row
 
-def reward_candidates(data, read, language, name_index: PotentialNameIndex | None, *, known_fallback=False):
-    """Classify each offer against its own name and level recognition evidence."""
-    name_node = "星塔_神经网络_潜能_识别潜能名称"
-    name_results = read.matching(name_node)
-    level_nodes = ("星塔_神经网络_潜能_识别潜能等级", "星塔_神经网络_潜能_识别潜能等级后值")
-    levels = read.matching(level_nodes)
-    name_field = catalog_name_field(language)
-    bindings = getattr(data, "bindings", ())
+
+def reward_candidates(data, read):
+    """Classify each bound card against its own name and level recognition evidence."""
     candidates = []
-    for slot, potential in enumerate(data.potentials):
-        name_roi = getattr(potential, "core_potential_name_roi" if potential.rarity == "core" else "general_potential_name_roi", None)
-        level_roi = getattr(potential, "general_potential_level_roi", None)
-        def adjusted(roi):
-            if roi is None:
-                return None
+    for slot, (potential, binding) in enumerate(zip(data.potentials, data.bindings)):
+        offset = data.params.selected_potential_offset if potential.selected else 0
+
+        def readings(node, roi):
             x, y, width, height = roi
-            return [x, max(0, y-data.params.selected_potential_offset) if potential.selected else y, width, height]
-        name_roi, level_roi = adjusted(name_roi), adjusted(level_roi)
-        name = read.matching_within(name_node, name_roi) if name_roi else name_results[slot:slot+1]
-        level = read.matching_within(level_nodes, level_roi) if level_roi else levels[slot:slot+1]
-        p = _candidate_identity(potential, name_field, name_index, known_fallback, name,
-                                bindings[slot] if bindings else None)
+            return read.matching_within(node, [x, max(0, y - offset), width, height])
+
+        name = readings(NAME_NODE, potential.core_potential_name_roi if potential.core
+                        else potential.general_potential_name_roi)
+        level = readings(LEVEL_NODE, potential.general_potential_level_roi)
+        p = _candidate_identity(potential, binding, name)
         candidates.append(p)
         errors = []
         if identity_key(p) is None:

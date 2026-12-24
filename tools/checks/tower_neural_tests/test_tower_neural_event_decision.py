@@ -14,17 +14,17 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural import event_callbacks, events
 from custom.climb_tower_neural.event_mapping import TEXT, match_event
-from custom.climb_tower_neural.event_policy import EventPolicy
-from custom.climb_tower_neural.event_reader import EVENT_MENU_NODE, _centered_rows
+from custom.climb_tower_neural.event_menu import EventMenu
+from custom.climb_tower_neural.event_reader import _centered_rows
 from custom.climb_tower_neural.joint.runtime import JointRuntime
 from custom.climb_tower_neural.scoring import ActionScore, Decision
-from custom.climb_tower_neural.value_model import sim
-from test_tower_neural_wallet_state import tracker_at_quiz
+from custom.climb_tower_neural.session import RunSession
+from tower_model_fixtures import tracker_at_quiz
 
 
 def event_fixture():
     tracker = tracker_at_quiz()
-    session = tracker.session
+    session = RunSession()
     session.begin_run()
     tracker.model.concerto_weight = 1.0
 
@@ -37,24 +37,19 @@ def event_fixture():
     # only the neural estimates and Maa frame/click boundary are supplied.
     tracker.model.decide = Mock(side_effect=decide)
     node = dict(attach={})
-
-    def update_node(override):
-        node["attach"].update(override[EVENT_MENU_NODE]["attach"])
-
     context = SimpleNamespace(tasker=SimpleNamespace(stopping=False),
-        get_node_data=lambda name: node, override_pipeline=Mock(side_effect=update_node),
+        get_node_data=lambda name: node,
         run_action=Mock(return_value=SimpleNamespace(success=True)))
     runtime = SimpleNamespace(tracker=tracker, require_tracker=lambda: tracker, session=session,
-        event_policy=EventPolicy(), stop_model=Mock(),
+        stop_model=Mock(),
         observe_wallet=Mock(),
-        requested=lambda ctx: True, ui_logs=SimpleNamespace(scope=nullcontext),
-        decision_context=lambda kind, payload: deepcopy(dict(payload, kind=kind)),
-        collector=SimpleNamespace(reads=SimpleNamespace(context=lambda value: value, capture=lambda label: nullcontext()),
+        ui_logs=SimpleNamespace(scope=nullcontext),
+        collector=SimpleNamespace(context=lambda value: value, reads=SimpleNamespace(capture=lambda label: nullcontext()),
                                   event_clicked=Mock(), event_menu=Mock(), event_choice=Mock(return_value="event-choice-record")),
-        notes=SimpleNamespace(input_status=lambda: dict(complete=True, reason=None, revision=1),
-                              inventory_counts=lambda: None,
+        notes=SimpleNamespace(unread_reason=None, before_event=Mock(),
+                              inventory_counts=dict,
                               confirm_event_choice=Mock()),
-        note_decisions=SimpleNamespace(prepare_event_inventory=Mock(return_value=(True, False)), before_event=Mock()))
+        note_decisions=SimpleNamespace(prepare_event_inventory=Mock(return_value=(True, False))))
     runtime.joint = JointRuntime(runtime)
     argv = SimpleNamespace(node_name="星塔_节点_进行对话选择_agent", image=object(), box=None)
     return tracker, runtime, context, argv
@@ -73,7 +68,7 @@ def menu_read(*, coins=480, event=101):
     choices = menu_choices((row["labels"][0], re.sub(r"<sprite[^>]*>|！$", "", row["consequence"])) for row in rows)
     matched = match_event(choices, question=question, language="cn")
     return events.EventMenuRead(question=question, choices=choices, coins=coins, attempts=1,
-        missing=["coin"] if coins is None else [], menu=EventPolicy().menu(choices, matched))
+        missing=["coin"] if coins is None else [], menu=EventMenu.observed(choices, matched))
 
 
 def analyze_event(runtime, context, argv, reading):
@@ -99,14 +94,14 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
             self.assertEqual(tracker.decision_output.snapshot(), forecast_before)
 
         tracker.model.decide.side_effect = score_preview
-        tracker.decision_output.collector = Mock(ensure_run=Mock(return_value=True), model_decision=Mock(side_effect=record_preview))
+        tracker.decision_output.collector = Mock(recording=True, model_decision=Mock(side_effect=record_preview))
         runtime.confirm_start = Mock()
         runtime.ensure_tracker = Mock(return_value=True)
         runtime.ui_logs = SimpleNamespace(scope=nullcontext)
         runtime.note_decisions.prepare_decision_inventory = Mock(return_value=(True, True))
         prepared = menu_read()
         prepared.image = object()
-        with patch.object(event_callbacks.Interactor, "capture", return_value=prepared.image), \
+        with patch.object(event_callbacks.ui_flow, "capture", return_value=prepared.image), \
                 patch.object(event_callbacks, "read_event_menu", return_value=prepared) as read:
             self.assertTrue(event_callbacks.EventPrepare(runtime).run(context, argv))
         read.assert_called_once_with(context, prepared.image, runtime)
@@ -134,8 +129,7 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         self.assertFalse(runtime.session.event_snapshot()["clicked"])
         self.assertEqual(tracker.decision_output.snapshot(), forecast_before)
         self.assertEqual(tracker.model.decide.call_count, 2)
-        self.assertEqual(runtime.note_decisions.before_event.call_args.kwargs["event_id"], event_id)
-        runtime.language = lambda ctx: "cn"
+        self.assertEqual(runtime.notes.before_event.call_args.args[0], event_id)
         choices = deepcopy(reading.choices)
         choices[0].box = [30, 120, 200, 40]
         choices[0].text = choices[0].text.replace(choices[0].text[0], "叽", 1)
@@ -169,7 +163,7 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
 
         with patch.object(event_callbacks, "classify", side_effect=lambda ctx, image, **kwargs: image), \
                 patch.object(event_callbacks, "read_menu_text", return_value=(reading.question, choices)), \
-                patch.object(event_callbacks.Interactor, "run_observed_task", side_effect=run_frames):
+                patch.object(event_callbacks.ui_flow, "run_observed_task", side_effect=run_frames):
             self.assertTrue(click.run(context, argv))
         self.assertEqual(targets, [argv.box, retry_target])
         self.assertEqual((tracker.route.pending_event, tracker.state.coins), ((101, 10101), 500))
@@ -196,6 +190,29 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         self.assertEqual(tracker.model.decide.call_count, 3)
         runtime.stop_model.assert_not_called()
 
+    def test_unconfirmed_event_target_stops_before_click_unless_cancelled(self):
+        for bag, stop, missing in [(False, False, "event_choice_box"), (True, False, "returned_event_menu"),
+                                   (True, True, None)]:
+            tracker, runtime, context, argv = event_fixture()
+            argv.box = [0, 0, 1, 1]
+            analyze_event(runtime, context, argv, menu_read())
+            runtime.note_decisions.prepare_event_inventory.return_value = (True, bag)
+
+            def reread(*args):
+                context.tasker.stopping = stop
+
+            with patch.object(event_callbacks.ui_flow, "observe_frame", side_effect=reread), patch.object(
+                    event_callbacks.ui_flow, "run_observed_task") as click:
+                self.assertFalse(event_callbacks.NoteEventClick(runtime).run(context, argv))
+            click.assert_not_called()
+            runtime.notes.confirm_event_choice.assert_not_called()
+            if stop:
+                runtime.stop_model.assert_not_called()
+            else:
+                runtime.stop_model.assert_called_once_with(context, "event_choice_unconfirmed", phase="event",
+                    missing=(missing,), event_id=runtime.session.event_decision.event_id,
+                    event_mapping=dict(event=101, option=10101))
+
     def test_manual_stop_during_event_transition_leaves_choice_uncommitted(self):
         tracker, runtime, context, argv = event_fixture()
         before = tracker.route
@@ -205,7 +222,7 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
             self.assertEqual(overrides[entry]["action"]["param"]["target"], argv.box)
             context.tasker.stopping = True
 
-        with patch.object(event_callbacks.Interactor, "run_observed_task", side_effect=stop_during_transition):
+        with patch.object(event_callbacks.ui_flow, "run_observed_task", side_effect=stop_during_transition):
             self.assertFalse(event_callbacks.NoteEventClick(runtime).run(context, argv))
         context.run_action.assert_not_called()
         runtime.notes.confirm_event_choice.assert_not_called()
@@ -251,7 +268,7 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
             on_wallet(coins)
             return coins
 
-        with patch.object(event_callbacks.Interactor, "capture", return_value=preparation_image), \
+        with patch.object(event_callbacks.ui_flow, "capture", return_value=preparation_image), \
                 patch.object(events, "read_menu_text", side_effect=[
                     (prepared.question, prepared.choices), (scored.question, scored.choices)]), \
                 patch.object(events, "_read_event_coins", side_effect=wallet):

@@ -9,9 +9,10 @@ import unicodedata
 from .image_ops import bgr_to_hsv, in_range
 from .name_matching import clean_name, match_name
 from .note_catalog import bag_concerto_positions, load_rules
-from .note_cross_checks import collect_cross_checks
-from .note_ocr import (OCR_RULES, TEXT_RULE_NODES, find_icons, read_text, text_rules,
-                       valid_text, white_glyph_image)
+from .note_ocr import (
+    CONCERTO_LEVEL_NODE, OCR_RULES, confirm_count, find_icons, numeric_values, read_text, text_rules, valid_text,
+)
+from .note_requirements import read_requirements
 
 
 SETUP_RULES, CONCERTO_RULES = OCR_RULES["setup"], OCR_RULES["concerto"]
@@ -62,14 +63,13 @@ def _read_main_disc(context, image, slot, roi):
             "status": "confirmed" if disc else "unmapped" if complete else "unknown",
             "mapping_status": "catalogue" if disc else "unmapped",
             "complete": complete,
-            "text": text, "box": list(roi), "raw": raw,
+            "text": text, "box": list(roi),
             "match_method": method, "similarity": similarity}
 
 
-def _numeric_values(raw):
-    return {int(row["text"].strip()) for row in raw
-            if valid_text(row, OCR_RULES["ocr"]["numeric_confidence"])
-            and re.fullmatch(OCR_RULES["ocr"]["numeric_pattern"], row["text"].strip())}
+def _read_digits(context, image, roi):
+    rows = read_text(context, image, roi, only_rec=True, expected=(OCR_RULES["ocr"]["numeric_pattern"],))
+    return [dict(row, text=row["text"].strip()) for row in rows]
 
 
 def _read_supply_count(context, image, icon):
@@ -78,18 +78,10 @@ def _read_supply_count(context, image, icon):
     roi = (x + width, y + rules["count_y_offset"],
            min(rules["count_maximum_width"], rules["count_right"] - x - width),
            max(rules["count_minimum_height"], height - rules["count_height_trim"]))
-    raw = read_text(context, image, roi, only_rec=True, expected=(OCR_RULES["ocr"]["numeric_pattern"],))
-    values = _numeric_values(raw)
-    if len(values) != 1:
-        enlarged = white_glyph_image(image, roi)
-        if enlarged is not None:
-            retry = read_text(context, enlarged, (0, 0, enlarged.shape[1], enlarged.shape[0]),
-                              only_rec=True, expected=(OCR_RULES["ocr"]["numeric_pattern"],))
-            for row in retry:
-                row.update(box=list(roi), preprocessing="white_glyphs_3x")
-            raw.extend(retry)
-            values.update(_numeric_values(retry))
-    return (next(iter(values)) if len(values) == 1 else None), raw, list(roi)
+    raw = _read_digits(context, image, roi)
+    count = confirm_count(image, roi, raw, lambda glyphs: _read_digits(
+        context, glyphs, (0, 0, glyphs.shape[1], glyphs.shape[0])))
+    return count, raw, list(roi)
 
 
 def _supply_rows(image, readings):
@@ -123,7 +115,7 @@ def read_setup(context, image):
     for icon in find_icons(context, image, SUPPLY_REGION,
                            scales=SETUP_RULES["icon_scales"], threshold=SETUP_RULES["icon_threshold"]):
         current, raw, roi = _read_supply_count(context, image, icon)
-        values = _numeric_values(raw)
+        values = numeric_values(raw)
         readings.append({"melody": icon["melody"], "current": current,
                          "source": "starting_supply_total", "box": icon["box"],
                          "icon_score": icon["score"], "count_box": roi, "raw": raw,
@@ -139,13 +131,12 @@ def read_setup(context, image):
                        for melody, values in by_melody.items()}
     supply_complete = bool(readings) and all(row["current"] is not None for row in readings) and not conflicts
     return {"starting_supply": starting_supply,
-            "readings": readings, "raw": {"starting_supply": readings},
-            "conflicts": conflicts, "skipped_regions": skipped,
+            "readings": readings, "conflicts": conflicts, "skipped_regions": skipped,
             "supply_complete": supply_complete, "complete": supply_complete}
 
 
-def _concerto_level(raw, context=None):
-    rules = text_rules(context, "concerto_level")
+def _concerto_level(context, raw):
+    rules = text_rules(context, CONCERTO_LEVEL_NODE)
     values = set()
     for row in raw:
         if not valid_text(row):
@@ -208,7 +199,7 @@ def _classify_requirements(rows, group_id, *, level=None):
 
 def read_bag_requirements(context, image, concertos):
     # The slots remain fixed, but the displayed level may have changed since setup.
-    rows = collect_cross_checks(context, image, "bag")
+    rows = read_requirements(context, image)
     for card in concertos:
         _classify_requirements(_card_requirements(rows, card["slot"]), card["group_id"])
     return rows
@@ -226,7 +217,7 @@ def read_bag_skill_page(context, image):
                   for slot, roi in enumerate(BAG_MAIN_NAME_REGIONS, 1)]
     expected_count = (sum(len(disc["secondary_group_ids"]) for disc in main_discs)
                       if all(disc["id"] is not None for disc in main_discs) else None)
-    requirements = collect_cross_checks(context, image, "bag")
+    requirements = read_requirements(context, image)
     cards, empty_slots = [], []
     for slot, box in enumerate(BAG_CONCERTO_REGIONS, 1):
         if context.tasker.stopping:
@@ -236,8 +227,8 @@ def read_bag_skill_page(context, image):
         # field also contains the inactive pill, without the title's last glyph.
         left, top, trim, level_height = CONCERTO_RULES["level_offset"]
         level_box = [x + left, y + top, width + trim, level_height]
-        level_raw = read_text(context, image, level_box, node=TEXT_RULE_NODES["concerto_level"])
-        level = _concerto_level(level_raw, context)
+        level_raw = read_text(context, image, level_box, node=CONCERTO_LEVEL_NODE)
+        level = _concerto_level(context, level_raw)
         readings = _card_requirements(requirements, slot)
         expected = expected_count is not None and slot <= expected_count
         if not (expected or level_raw or readings or _card_icon_present(image, box)):
@@ -262,8 +253,7 @@ def read_bag_skill_page(context, image):
             level=level, source="bag_skill", box=list(box), level_box=level_box,
             displayed_need=needs, requirements=readings,
             displayed_need_level=level + 1 if level is not None and level < maximum else None,
-            maximum_level=maximum, requirement_conflicts=list(dict.fromkeys(conflicts)),
-            raw={"level": level_raw}))
+            maximum_level=maximum, requirement_conflicts=list(dict.fromkeys(conflicts))))
     _bind_bag_concertos(main_discs, cards)
     for card in cards:
         if card["group_id"] is not None:
@@ -294,21 +284,21 @@ def read_settlement(context, image, concerto_order=None):
                 continue
             offset = CONCERTO_RULES["settlement_level_offset_y"]
             levels = read_text(context, image, (x, y + offset,
-                CONCERTO_RULES["settlement_level_width"], height - offset), node=TEXT_RULE_NODES["concerto_level"])
-            level = _concerto_level(levels, context)
+                CONCERTO_RULES["settlement_level_width"], height - offset), node=CONCERTO_LEVEL_NODE)
+            level = _concerto_level(context, levels)
             concertos.append(dict(slot=slot, name=None, level=level,
                 group_id=previous.get("group_id"), disc_slot=previous.get("disc_slot"),
                 mapping_status=previous.get("mapping_status", "position"),
-                source="settlement", box=[x, y, width, height], raw={"level": levels},
+                source="settlement", box=[x, y, width, height],
                 complete=level is not None))
             continue
         names = read_text(context, image, (x, y, width, CONCERTO_RULES["settlement_title_height"]))
         offset = CONCERTO_RULES["settlement_level_offset_y"]
         levels = ([] if context.tasker.stopping else read_text(context, image, (x, y + offset,
-            CONCERTO_RULES["settlement_cold_level_width"], height - offset), node=TEXT_RULE_NODES["concerto_level"]))
+            CONCERTO_RULES["settlement_cold_level_width"], height - offset), node=CONCERTO_LEVEL_NODE))
         name = "".join(row["text"] for row in sorted(names, key=lambda row: row["box"][0]))
         name_complete = bool(name) and all(valid_text(row) for row in names)
-        level = _concerto_level(levels, context)
+        level = _concerto_level(context, levels)
         groups = [int(gid) for gid, names in load_rules()["concerto_names"].items()
                   if name_complete and clean_name(name) in {clean_name(value) for value in names.values() if value}]
         group_id = groups[0] if len(groups) == 1 else None
@@ -316,14 +306,11 @@ def read_settlement(context, image, concerto_order=None):
                           "group_id": group_id,
                           "mapping_status": "catalogue" if group_id is not None else "unmapped",
                           "source": "settlement", "box": [x, y, width, height],
-                          "raw": {"name": names, "level": levels},
                           "complete": name_complete and level is not None})
-    score_raw = ([] if context.tasker.stopping else read_text(
-        context, image, CONCERTO_RULES["settlement_score_region"], only_rec=True,
-        expected=(OCR_RULES["ocr"]["numeric_pattern"],)))
-    values = _numeric_values(score_raw)
+    values = numeric_values([] if context.tasker.stopping else _read_digits(
+        context, image, CONCERTO_RULES["settlement_score_region"]))
     score = next(iter(values)) if len(values) == 1 else None
-    return {"actual_concertos": concertos, "score": score, "score_raw": score_raw,
+    return {"actual_concertos": concertos, "score": score,
             "mapping_complete": all(row.get("group_id") is not None for row in concertos),
             "complete": score is not None and all(row["complete"] for row in concertos)
                 and not context.tasker.stopping}

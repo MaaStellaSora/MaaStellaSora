@@ -16,10 +16,9 @@ class ActionScore:
 
 @dataclass(frozen=True, slots=True)
 class Decision:
-    selected: ActionScore | None
+    selected: ActionScore
     ordinary_score: int
     values: tuple[ActionScore, ...] = ()
-    objective_current_value: float | None = None
     expected_final_levels: tuple[float, float] | None = None
     tie_break: str = "first_action_index"
     evaluation: dict[str, int | float | str | list[str]] = field(default_factory=dict)
@@ -30,6 +29,4 @@ class Decision:
 
     @property
     def expected_total(self):
-        if self.selected is None:
-            return self.objective_current_value
         return self.selected.expected_total

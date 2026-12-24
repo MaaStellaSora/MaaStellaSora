@@ -1,6 +1,7 @@
 {
     "星塔_维塔托管": {
         "next": [
+            "[JumpBack]星塔_维塔托管_调整为2倍速",
             "[JumpBack]星塔_维塔托管_托管中",
             "星塔_保存记录_agent",
             "[JumpBack]星塔_维塔托管_词元补充界面",
@@ -429,5 +430,25 @@
             }
         },
         "post_delay": 2000
+    },
+    "星塔_维塔托管_调整为2倍速": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "ClimbTower_vita/1x_speed.png"
+                ],
+                "roi": [
+                    750,
+                    150,
+                    90,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100
     }
 }

@@ -47,6 +47,7 @@ class PotentialInteractor(Interactor):
         return bool(self._recognize("星塔_节点_选择潜能_识别核心潜能_agent"))
 
     def check_level_upped(self) -> bool:
+        """使用该节点判断是否升级需要事先排除掉强化状态的可能"""
         return bool(self._recognize("星塔_节点_选择潜能_检测是否升级_agent"))
 
     def get_team_level(self) -> int:

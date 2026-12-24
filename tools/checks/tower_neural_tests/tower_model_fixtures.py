@@ -13,6 +13,19 @@ from custom.climb_tower_neural.route_research import RouteResearchEvidence
 from custom.climb_tower_neural.route_state import RouteState, replace
 
 
+def live_model():
+    """Exercise the real actor with an empty note setup and no recorded drops."""
+    from custom.climb_tower_neural.joint.inputs import JointRoot
+    from custom.climb_tower_neural.joint.note_rules import NoteSetup
+    from custom.climb_tower_neural.value_model import ValueModel
+
+    def roots(state, routes, *, shop_menu):
+        setup = NoteSetup(tower="水风", main_disc_ids=(None,) * 3)
+        return ((JointRoot(state, (0,) * 13, setup, shop_menu.goods if shop_menu else ()), None, 1.),)
+
+    return ValueModel(joint=SimpleNamespace(prepare_scoring=roots))
+
+
 def initial_843():
     """The explicit ordered 8+4+3 preset given in potential state space section 1.3."""
     pools = ((6, 0, 6), (6, 6, 0, 0, 6, 6, 6, 0, 6),

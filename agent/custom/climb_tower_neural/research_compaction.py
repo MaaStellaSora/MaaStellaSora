@@ -228,7 +228,7 @@ def observation_signature(value):
 
 def retains_record(event_type, payload):
     if event_type == "model_decision":
-        return bool(payload.get("fallback_reason"))
+        return bool(payload.get("input_issues"))
     return event_type not in _DISCARD_EVENTS
 
 
@@ -241,8 +241,8 @@ def compact_record(event_type, payload):
 def _project_record(event_type, payload):
     if event_type == "model_decision":
         return {key: deepcopy(payload[key]) for key in (
-            "model_id", "concerto_weight", "effective_concerto_weight", "fallback_reason",
-            "action_record", "decision_index") if key in payload}
+            "model_id", "concerto_weight", "input_issues",
+            "action_record", "purchases", "decision_index") if key in payload}
     if event_type in {"note_bag_inventory_read", "note_detail_read"} and payload.get("complete") and payload.get("bag_closed"):
         return None
     payload = deepcopy(payload)

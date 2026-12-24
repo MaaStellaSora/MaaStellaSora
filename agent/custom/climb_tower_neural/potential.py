@@ -208,7 +208,7 @@ class ModelPotentialHandler(ChoosePotentialHandler):
         actions = tuple(action for action in sim.legal_actions(tracker.state) if action.kind == "SELECT"
                         or (self.data.refreshable and action.price == self.data.refresh_cost))
         labels = {action: cards[action.index - 1].name for action in actions if action.kind == "SELECT"}
-        action = tracker.choose(actions, labels)
+        action = tracker.choose(actions, labels).action
         return None if action.kind == "REROLL" else cards[action.index - 1]
 
     def cache_potential_data(self, potential):

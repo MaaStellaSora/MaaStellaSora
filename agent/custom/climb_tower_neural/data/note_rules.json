@@ -611,6 +611,16 @@
             ]
         },
         {
+            "id": 214025,
+            "aliases": [],
+            "secondary_group_ids": [
+                40251,
+                40252
+            ],
+            "name_zh": "就在你身后",
+            "name_ja": "スリップストリーム"
+        },
+        {
             "id": 214026,
             "name_ja": "古池の水音",
             "name_zh": "潋滟故池水",
@@ -679,6 +689,26 @@
                 40331,
                 40332
             ]
+        },
+        {
+            "id": 214034,
+            "aliases": [],
+            "secondary_group_ids": [
+                40341,
+                40342
+            ],
+            "name_zh": "观众",
+            "name_ja": "熱狂的ステージ"
+        },
+        {
+            "id": 214035,
+            "aliases": [],
+            "secondary_group_ids": [
+                40351,
+                40352
+            ],
+            "name_zh": "海猎时刻",
+            "name_ja": "海釣りの醍醐味"
         },
         {
             "id": 214036,
@@ -1031,6 +1061,36 @@
             ]
         },
         {
+            "id": 214063,
+            "aliases": [],
+            "secondary_group_ids": [
+                40631,
+                40632
+            ],
+            "name_zh": "回到夏日的出口",
+            "name_ja": "陽炎の向こう側"
+        },
+        {
+            "id": 214064,
+            "aliases": [],
+            "secondary_group_ids": [
+                40641,
+                40642
+            ],
+            "name_zh": "决战暗黑之巅",
+            "name_ja": "降臨せし漆黒"
+        },
+        {
+            "id": 214065,
+            "aliases": [],
+            "secondary_group_ids": [
+                40651,
+                40652
+            ],
+            "name_zh": "终将抵达",
+            "name_ja": "想いをつなぐ"
+        },
+        {
             "id": 214066,
             "name_ja": "未来導く明星",
             "name_zh": "指引前路的启明星",
@@ -1089,6 +1149,26 @@
             ],
             "name_zh": "欢迎回家",
             "name_ja": "おかえりなさい"
+        },
+        {
+            "id": 214072,
+            "aliases": [],
+            "secondary_group_ids": [
+                40721,
+                40722
+            ],
+            "name_zh": "掌间星芒",
+            "name_ja": "小さな星明かり"
+        },
+        {
+            "id": 214073,
+            "aliases": [],
+            "secondary_group_ids": [
+                40731,
+                40732
+            ],
+            "name_zh": "谢幕时刻",
+            "name_ja": "カーテンコール"
         }
     ],
     "concerto_groups": {
@@ -3817,6 +3897,95 @@
                 "score": 600
             }
         ],
+        "40251": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_focus": 10,
+                    "melody_of_burst": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_focus": 25,
+                    "melody_of_burst": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_focus": 40,
+                    "melody_of_burst": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_focus": 55,
+                    "melody_of_burst": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_focus": 70,
+                    "melody_of_burst": 70
+                },
+                "score": 600
+            }
+        ],
+        "40252": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_lux": 15,
+                    "melody_of_skill": 15,
+                    "melody_of_burst": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_lux": 30,
+                    "melody_of_skill": 30,
+                    "melody_of_burst": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_lux": 45,
+                    "melody_of_skill": 45,
+                    "melody_of_burst": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_lux": 60,
+                    "melody_of_skill": 60,
+                    "melody_of_burst": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_lux": 75,
+                    "melody_of_skill": 75,
+                    "melody_of_burst": 75
+                },
+                "score": 600
+            }
+        ],
         "40261": [
             {
                 "level": 1,
@@ -4436,6 +4605,184 @@
                     "melody_of_terra": 75,
                     "melody_of_skill": 75,
                     "melody_of_focus": 75
+                },
+                "score": 600
+            }
+        ],
+        "40341": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ultimate": 10,
+                    "melody_of_burst": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ultimate": 25,
+                    "melody_of_burst": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ultimate": 40,
+                    "melody_of_burst": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ultimate": 55,
+                    "melody_of_burst": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ultimate": 70,
+                    "melody_of_burst": 70
+                },
+                "score": 600
+            }
+        ],
+        "40342": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_umbra": 15,
+                    "melody_of_pummel": 15,
+                    "melody_of_burst": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_umbra": 30,
+                    "melody_of_pummel": 30,
+                    "melody_of_burst": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_umbra": 45,
+                    "melody_of_pummel": 45,
+                    "melody_of_burst": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_umbra": 60,
+                    "melody_of_pummel": 60,
+                    "melody_of_burst": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_umbra": 75,
+                    "melody_of_pummel": 75,
+                    "melody_of_burst": 75
+                },
+                "score": 600
+            }
+        ],
+        "40351": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_skill": 10,
+                    "melody_of_pummel": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_skill": 25,
+                    "melody_of_pummel": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_skill": 40,
+                    "melody_of_pummel": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_skill": 55,
+                    "melody_of_pummel": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_skill": 70,
+                    "melody_of_pummel": 70
+                },
+                "score": 600
+            }
+        ],
+        "40352": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_aqua": 15,
+                    "melody_of_burst": 15,
+                    "melody_of_pummel": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_aqua": 30,
+                    "melody_of_burst": 30,
+                    "melody_of_pummel": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_aqua": 45,
+                    "melody_of_burst": 45,
+                    "melody_of_pummel": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_aqua": 60,
+                    "melody_of_burst": 60,
+                    "melody_of_pummel": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_aqua": 75,
+                    "melody_of_burst": 75,
+                    "melody_of_pummel": 75
                 },
                 "score": 600
             }
@@ -7649,6 +7996,273 @@
                 "score": 600
             }
         ],
+        "40631": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_skill": 10,
+                    "melody_of_burst": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_skill": 25,
+                    "melody_of_burst": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_skill": 40,
+                    "melody_of_burst": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_skill": 55,
+                    "melody_of_burst": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_skill": 70,
+                    "melody_of_burst": 70
+                },
+                "score": 600
+            }
+        ],
+        "40632": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ventus": 15,
+                    "melody_of_pummel": 15,
+                    "melody_of_burst": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ventus": 30,
+                    "melody_of_pummel": 30,
+                    "melody_of_burst": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ventus": 45,
+                    "melody_of_pummel": 45,
+                    "melody_of_burst": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ventus": 60,
+                    "melody_of_pummel": 60,
+                    "melody_of_burst": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ventus": 75,
+                    "melody_of_pummel": 75,
+                    "melody_of_burst": 75
+                },
+                "score": 600
+            }
+        ],
+        "40641": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_skill": 10,
+                    "melody_of_burst": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_skill": 25,
+                    "melody_of_burst": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_skill": 40,
+                    "melody_of_burst": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_skill": 55,
+                    "melody_of_burst": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_skill": 70,
+                    "melody_of_burst": 70
+                },
+                "score": 600
+            }
+        ],
+        "40642": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ignis": 15,
+                    "melody_of_pummel": 15,
+                    "melody_of_burst": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ignis": 30,
+                    "melody_of_pummel": 30,
+                    "melody_of_burst": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ignis": 45,
+                    "melody_of_pummel": 45,
+                    "melody_of_burst": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ignis": 60,
+                    "melody_of_pummel": 60,
+                    "melody_of_burst": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ignis": 75,
+                    "melody_of_pummel": 75,
+                    "melody_of_burst": 75
+                },
+                "score": 600
+            }
+        ],
+        "40651": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_focus": 10,
+                    "melody_of_burst": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_focus": 25,
+                    "melody_of_burst": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_focus": 40,
+                    "melody_of_burst": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_focus": 55,
+                    "melody_of_burst": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_focus": 70,
+                    "melody_of_burst": 70
+                },
+                "score": 600
+            }
+        ],
+        "40652": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_terra": 15,
+                    "melody_of_pummel": 15,
+                    "melody_of_burst": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_terra": 30,
+                    "melody_of_pummel": 30,
+                    "melody_of_burst": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_terra": 45,
+                    "melody_of_pummel": 45,
+                    "melody_of_burst": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_terra": 60,
+                    "melody_of_pummel": 60,
+                    "melody_of_burst": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_terra": 75,
+                    "melody_of_pummel": 75,
+                    "melody_of_burst": 75
+                },
+                "score": 600
+            }
+        ],
         "40661": [
             {
                 "level": 1,
@@ -8182,6 +8796,184 @@
                 },
                 "score": 600
             }
+        ],
+        "40721": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ventus": 10,
+                    "melody_of_burst": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ventus": 25,
+                    "melody_of_burst": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ventus": 40,
+                    "melody_of_burst": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ventus": 55,
+                    "melody_of_burst": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ventus": 70,
+                    "melody_of_burst": 70
+                },
+                "score": 600
+            }
+        ],
+        "40722": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ventus": 15,
+                    "melody_of_luck": 15,
+                    "melody_of_burst": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ventus": 30,
+                    "melody_of_luck": 30,
+                    "melody_of_burst": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ventus": 45,
+                    "melody_of_luck": 45,
+                    "melody_of_burst": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ventus": 60,
+                    "melody_of_luck": 60,
+                    "melody_of_burst": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ventus": 75,
+                    "melody_of_luck": 75,
+                    "melody_of_burst": 75
+                },
+                "score": 600
+            }
+        ],
+        "40731": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_pummel": 10,
+                    "melody_of_skill": 10
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_pummel": 25,
+                    "melody_of_skill": 25
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_pummel": 40,
+                    "melody_of_skill": 40
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_pummel": 55,
+                    "melody_of_skill": 55
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_pummel": 70,
+                    "melody_of_skill": 70
+                },
+                "score": 600
+            }
+        ],
+        "40732": [
+            {
+                "level": 1,
+                "need": {
+                    "melody_of_ventus": 15,
+                    "melody_of_ultimate": 15,
+                    "melody_of_pummel": 15
+                },
+                "score": 120
+            },
+            {
+                "level": 2,
+                "need": {
+                    "melody_of_ventus": 30,
+                    "melody_of_ultimate": 30,
+                    "melody_of_pummel": 30
+                },
+                "score": 240
+            },
+            {
+                "level": 3,
+                "need": {
+                    "melody_of_ventus": 45,
+                    "melody_of_ultimate": 45,
+                    "melody_of_pummel": 45
+                },
+                "score": 360
+            },
+            {
+                "level": 4,
+                "need": {
+                    "melody_of_ventus": 60,
+                    "melody_of_ultimate": 60,
+                    "melody_of_pummel": 60
+                },
+                "score": 480
+            },
+            {
+                "level": 5,
+                "need": {
+                    "melody_of_ventus": 75,
+                    "melody_of_ultimate": 75,
+                    "melody_of_pummel": 75
+                },
+                "score": 600
+            }
         ]
     },
     "concerto_names": {
@@ -8425,6 +9217,14 @@
             "name_ja": "青空に描くアーチスト",
             "name_zh": "干完这票就跑"
         },
+        "40251": {
+            "name_ja": "果てなき晴天",
+            "name_zh": "万里天晴"
+        },
+        "40252": {
+            "name_ja": "光輝燦然",
+            "name_zh": "熠熠生辉"
+        },
         "40261": {
             "name_ja": "火照りを冷ます飛沫",
             "name_zh": "泷舞溅跃"
@@ -8480,6 +9280,22 @@
         "40332": {
             "name_ja": "過去の遺物",
             "name_zh": "埋葬过去"
+        },
+        "40341": {
+            "name_ja": "闇夜のレクイエム",
+            "name_zh": "幽夜迷音"
+        },
+        "40342": {
+            "name_ja": "静寂の音色",
+            "name_zh": "余音绕梁"
+        },
+        "40351": {
+            "name_ja": "大海のヌシ",
+            "name_zh": "巨兽破水"
+        },
+        "40352": {
+            "name_ja": "好機の波",
+            "name_zh": "逐浪而行"
         },
         "40361": {
             "name_ja": "鉄の香り漂う愛情",
@@ -8769,6 +9585,30 @@
             "name_ja": "昔日が導く旅路",
             "name_zh": "昔影所指"
         },
+        "40631": {
+            "name_ja": "風の吹く先",
+            "name_zh": "清风过隙"
+        },
+        "40632": {
+            "name_ja": "風に舞う蝶",
+            "name_zh": "蝶翼乘风"
+        },
+        "40641": {
+            "name_ja": "漆黒の烈焔",
+            "name_zh": "漆黑烈炎"
+        },
+        "40642": {
+            "name_ja": "漆黒の劫火",
+            "name_zh": "黑炎焚身"
+        },
+        "40651": {
+            "name_ja": "配達人の使命",
+            "name_zh": "翻山越海"
+        },
+        "40652": {
+            "name_ja": "行き交う便り",
+            "name_zh": "信使往来"
+        },
         "40661": {
             "name_ja": "暁光の輝き",
             "name_zh": "星愿闪耀"
@@ -8816,6 +9656,22 @@
         "40712": {
             "name_ja": "帰路を照らす灯",
             "name_zh": "灯火归途"
+        },
+        "40721": {
+            "name_ja": "星を摘む者",
+            "name_zh": "摘星揽风"
+        },
+        "40722": {
+            "name_ja": "夜風のぬくもり",
+            "name_zh": "星落风起"
+        },
+        "40731": {
+            "name_ja": "クリスマスステージ",
+            "name_zh": "雪夜剧场"
+        },
+        "40732": {
+            "name_ja": "聖夜の主役たち",
+            "name_zh": "今宵难忘"
         }
     }
 }

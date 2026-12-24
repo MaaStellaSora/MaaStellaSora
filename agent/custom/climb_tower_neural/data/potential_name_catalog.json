@@ -21358,6 +21358,502 @@
             "catalog_id_namespace": "JP_data_arcx_e6ce4c1ffa89",
             "region_validation_status": "cn_client_not_verified",
             "cn_server_id_equivalence_verified": false
+        },
+        {
+            "potential_id": 516601,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "铃声交响",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "ジングルケーン"
+        },
+        {
+            "potential_id": 516602,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "循铃使者",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "鈴音の使者"
+        },
+        {
+            "potential_id": 516603,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "甜心锁定",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "スイートロックオン"
+        },
+        {
+            "potential_id": 516604,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 1,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "甜蜜统御",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "スイートフィーバー"
+        },
+        {
+            "potential_id": 516605,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "name_zh_cn": "飞往天空的心愿",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "飛び入りパーティー"
+        },
+        {
+            "potential_id": 516606,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "小鬼当家",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "助手のサポート"
+        },
+        {
+            "potential_id": 516607,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "雪愿拍档",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "シャロのプレゼント"
+        },
+        {
+            "potential_id": 516608,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "name_zh_cn": "甜蜜反射",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "スペシャルホイップ"
+        },
+        {
+            "potential_id": 516609,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "铃音满满",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "ジングルハーモニー"
+        },
+        {
+            "potential_id": 516610,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "摇铃助威",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "ジングルエール"
+        },
+        {
+            "potential_id": 516611,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "name_zh_cn": "雪风中的鼓舞",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "雪風の贈り物"
+        },
+        {
+            "potential_id": 516612,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "雪风中的轻跃",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "雪風のステップ"
+        },
+        {
+            "potential_id": 516613,
+            "character_id": 166,
+            "roles": [
+                "master"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "雪风中的交错",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "雪風のキャロル"
+        },
+        {
+            "potential_id": 516621,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "多重突袭",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "サービスタックル"
+        },
+        {
+            "potential_id": 516622,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "联合突袭",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "飛び入り召喚"
+        },
+        {
+            "potential_id": 516623,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "奶霜凝固",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "追加デコレーション"
+        },
+        {
+            "potential_id": 516624,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 2,
+            "base_max_level": 1,
+            "item_stype": 42,
+            "item_rarity": 1,
+            "name_zh_cn": "流心爆浆",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "炸裂ホイップ"
+        },
+        {
+            "potential_id": 516625,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "name_zh_cn": "排挡升级",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "クリスマステンション"
+        },
+        {
+            "potential_id": 516626,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "雪愿赐福",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "聖夜の祝福"
+        },
+        {
+            "potential_id": 516627,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 1,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "正中甜心",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "独占プレゼント"
+        },
+        {
+            "potential_id": 516628,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "name_zh_cn": "甜味扩散",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "特盛デコレーション"
+        },
+        {
+            "potential_id": 516629,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "偏爱翻糖",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "切り札ケーキ"
+        },
+        {
+            "potential_id": 516630,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 2,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "甜风轻抚",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "雪風の加護"
+        },
+        {
+            "potential_id": 516631,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 1,
+            "name_zh_cn": "雪风中的合奏",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "雪風のアンサンブル"
+        },
+        {
+            "potential_id": 516632,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "雪愿树下的祝福",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "聖夜の一番星"
+        },
+        {
+            "potential_id": 516633,
+            "character_id": 166,
+            "roles": [
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "独一无二的伴星",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "名探偵の助手"
+        },
+        {
+            "potential_id": 516641,
+            "character_id": 166,
+            "roles": [
+                "master",
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "奶油飞溅",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "フォンダンクリーム"
+        },
+        {
+            "potential_id": 516642,
+            "character_id": 166,
+            "roles": [
+                "master",
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "甜蜜永无间",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "エンドレスクリスマス"
+        },
+        {
+            "potential_id": 516643,
+            "character_id": 166,
+            "roles": [
+                "master",
+                "assist"
+            ],
+            "build": 3,
+            "branch_type": 3,
+            "base_max_level": 3,
+            "item_stype": 41,
+            "item_rarity": 2,
+            "name_zh_cn": "雪夜庆典",
+            "catalog_id_namespace": "JP_data_arcx_eb2852b42879",
+            "region_validation_status": "client_artifact_verified",
+            "cn_server_id_equivalence_verified": false,
+            "name_ja_jp": "聖夜の甘い夢"
         }
     ]
 }

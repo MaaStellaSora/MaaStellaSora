@@ -1,6 +1,7 @@
 """Event reward wallets preserve uncertainty in the next draw's route."""
 import sys
 import unittest
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,7 +19,7 @@ from custom.climb_tower_neural import sampling_data
 from custom.climb_tower_neural.session import RunSession
 from custom.climb_tower_neural.shop_drink_purchase import DrinkPurchase
 from custom.climb_tower_neural.shop_ui.context import Item
-from custom.climb_tower_neural.value_model import replace, sim
+from custom.climb_tower_neural.critic.environment import sim
 
 
 def select_quiz(tracker):
@@ -67,7 +68,7 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
             preview = tracker.preview_event_route(480, observed_event=121)
             shown = preview.route.displayed_event(121, (oid,))
             self.assertEqual((shown.state.eventId, shown.state.eventOptions, shown.state.seen),
-                             (121, tuple(sorted({0, oid})), (105,)))
+                             (121, (oid, 0) if oid else (0,), (105,)))
             tracker.commit_event_route(shown.selected_event(121, oid), preview.forecast)
             self.assertEqual(tracker.state.seen, (105,))
 

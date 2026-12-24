@@ -4,13 +4,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from tower_model_fixtures import tracker_at_quiz
+from tower_model_fixtures import live_model, tracker_at_quiz
 from custom.climb_tower.climb_tower_potential.context import Parameters
 from custom.climb_tower_neural.potential import ModelPotentialHandler
 from custom.climb_tower_neural.potential_take import commit_potential_take
 from custom.climb_tower_neural.potential_reading import NeuralPotentialContext
 from custom.climb_tower_neural.session import RunSession
-from custom.climb_tower_neural.value_model import ValueModel, sim
+from custom.climb_tower_neural.critic.environment import sim
 
 
 def enhancement_handler(model, levels):
@@ -42,7 +42,7 @@ def enhancement_handler(model, levels):
 
 class TowerNeuralEnhancementLevelTests(unittest.TestCase):
     def test_observed_levels_reach_model_and_confirmed_take(self):
-        model = ValueModel()
+        model = live_model()
         cases = (
             (((1, 2), (1, 3), (2, 4)), None),
             (((1, 3), (1, 2), (2, 3)), None),

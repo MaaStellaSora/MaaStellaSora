@@ -7,25 +7,24 @@ from .critic.environment import Action
 @dataclass(frozen=True, slots=True)
 class ActionScore:
     action: Action
-    predicted_value: float | None
-    policy_score: float | None
-    expected_total: float | None
-    ordinary_return: float | None
-    concerto_return: float | None = None
+    predicted_value: float
+    expected_total: float
+    ordinary_return: float
+    concerto_return: float
+    purchases: tuple[Action, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class Decision:
     selected: ActionScore
     ordinary_score: int
-    values: tuple[ActionScore, ...] = ()
-    expected_final_levels: tuple[float, float] | None = None
+    values: tuple[ActionScore, ...]
+    expected_final_levels: tuple[float, float]
     tie_break: str = "first_action_index"
     evaluation: dict[str, int | float | str | list[str]] = field(default_factory=dict)
     model_id: str = ""
     concerto_weight: float = 0
-    effective_concerto_weight: float = 0
-    fallback_reason: str | None = None
+    input_issues: tuple[str, ...] = ()
 
     @property
     def expected_total(self):

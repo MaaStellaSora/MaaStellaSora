@@ -58,7 +58,7 @@ class DeferredFinishTests(unittest.TestCase):
                 tracker = Mock(state=replace(initial_843(), H=((1, 1, 1, 1),)))
                 tracker.stage_shop_enhancement.side_effect = lambda *_: (tracker.state, tracker.state)
                 chosen = shop.Action(kind, index=1, price=cost, key="chosen")
-                tracker.choose.return_value = chosen
+                tracker.choose.return_value = SimpleNamespace(action=chosen, purchases=())
                 runtime = SimpleNamespace(collector=collector, session=collector.session, tracker=tracker,
                     notes=Mock(), note_decisions=Mock(), logger=Mock(),
                     confirm_start=Mock(),

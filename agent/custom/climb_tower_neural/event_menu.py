@@ -53,10 +53,10 @@ class EventMenu:
             value = values.get(row["model_option_id"])
             if value is not None:
                 row.update(evaluation_status="evaluated", reason="model_inference", predicted_value=value)
-        mapping = dict(policy_mode="potential_and_concerto" if model.concerto_weight != 0 else "potential_only",
+        mapping = dict(policy_mode="potential_and_concerto" if decision else "official_answer_rule",
                        model_id=model.model_id, event_policy_id=RULES["policy"]["id"], decision_method=decision_method,
                        event=self.event_id, option=self.option_indices.get(selected_ui_index),
                        note_effect=options[selected_ui_index].get("note_effect"),
                        selected_ui_index=selected_ui_index, visible_options=options, full_visible_menu=True,
-                       tie_break=decision.tie_break if decision else "last_ui_index")
+                       tie_break=decision.tie_break if decision else None)
         return dict(mapping, **decision.evaluation) if decision else mapping

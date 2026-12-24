@@ -1,4 +1,4 @@
-"""Compact, complete public-state/action features for the independent Q critic.
+"""Public-state/action features for the compact actor’s potential encoder.
 
 Nothing here accepts an Episode, Transition, latent counter, environment RNG,
 future outcome, model identifier or rollout label. Ordered pools and offers

@@ -80,8 +80,6 @@ class ObservationTracker:
         self.holdings.load_bag(self.preset_data.get("initial_inventory", ()), self.catalogue,
                                inspected=bool(self.preset_data.get("bag_party")))
         self._update_model(**self.holdings.projection())
-        if self.pool_order_ready:
-            self.decision_output.expected_total = self.model.initial_expected_total(self.state, self.preset)
 
     def observe_route(self, phase, coins, *, observed_event=None, commit=True):
         """Resolve the observed route and publish its evidence for live or preview use."""
@@ -223,7 +221,7 @@ class ObservationTracker:
                        eventId=0, eventOptions=())
 
     def choose(self, actions=None, labels=None, *, shop_menu: "PreparedShop | None" = None):
-        return self.score_menu(self._route, actions, labels, shop_menu=shop_menu).selected.action
+        return self.score_menu(self._route, actions, labels, shop_menu=shop_menu).selected
 
     def score_menu(self, route: RouteState, actions, labels, *, forecast=None,
                    shop_menu: "PreparedShop | None" = None):

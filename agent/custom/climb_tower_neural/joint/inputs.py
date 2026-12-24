@@ -34,7 +34,7 @@ WALLET_CONTROL_SCALE = 2000
 class JointRoot:
     """The public facts behind one possible route position."""
     core: sim.PublicState
-    notes: tuple[int, ...]
+    notes: tuple[int | None, ...]
     setup: NoteSetup
     full_stock: tuple[ShopGood, ...] = ()
     shelf_generation: int = 0
@@ -44,7 +44,7 @@ class JointRoot:
 @dataclass(frozen=True)
 class StateBatch:
     notes: np.ndarray                 # [B,13], untruncated stock
-    note_known: np.ndarray            # [B,13], always set: an unread count scores potentials only
+    note_known: np.ndarray            # [B,13], distinguishes a missing count from zero
     drop_mask: np.ndarray             # [B,13], static current D
     concertos: np.ndarray             # [B,6,5,13], complete per-level per-type needs
     concerto_levels: np.ndarray       # [B,6,5], catalogue level of each real row, else 0
@@ -134,8 +134,9 @@ def _event_numbers(branches):
     return note, count, spend, (random_gain, coin, float(random))
 
 
-def _control(root, belief):
+def _control(root):
     core, source = root.core, root.core.source
+    completed = {floor for kind, floor, _ in sim.ROUTE[:core.node - 1] if kind == "BATTLE"}
     return [*(float(core.phase == phase) for phase in features.PHASES),
             *(float(core.shopReturnPhase == phase) for phase in features.RETURNS),
             core.node / 46, core.floor / 20, core.shopOrdinal / 4,
@@ -147,13 +148,13 @@ def _control(root, belief):
             float(source is not None and source.returnPhase == "END"),
             float(source is not None and source.rerollAllowed),
             float(root.shelf_cause == "RESTOCK"), root.shelf_generation / 6,
-            1.,       # The visible event menu is always complete.
+            1.,       # All modeled events have a complete menu.
             0., 0.,   # Keep the missing counter and presence channels for 10502.
-            *(float(floor in belief.completed_battles) for floor in BATTLE_ROUTE)]
+            *(float(floor in completed) for floor in BATTLE_ROUTE)]
 
 
-def _encode_state(root: JointRoot, belief: PublicNoteBelief, actions):
-    """Encode one root's public state and its complete note posterior."""
+def _encode_state(root: JointRoot, belief: PublicNoteBelief | None, actions):
+    """Encode one root's public state and its available note evidence."""
     ids = canonical_note_ids(root.setup.tower)
     order = [NOTE_INDEX[note] for note in ids]
     drop = pools_for(root.setup).D
@@ -169,15 +170,15 @@ def _encode_state(root: JointRoot, belief: PublicNoteBelief, actions):
     enabled = {action.index for action in actions if action.kind in ("EVENT_OPTION", "SKIP_EVENT")}
     for index, option in enumerate(root.core.eventOptions):
         menu[index] = [1, option, option in enabled]
-    table = belief.candidate_table()
-    candidates = np.asarray(table["values"], dtype=np.int64)
+    table = belief.candidate_table() if belief is not None else {"values": (), "weights": ()}
+    candidates = np.asarray(table["values"], dtype=np.int64).reshape(-1, 36)
     return dict(
-        notes=np.asarray([root.notes[index] for index in order], dtype=np.int64),
-        note_known=np.ones(len(ids), dtype=bool),
+        notes=np.asarray([root.notes[index] or 0 for index in order], dtype=np.int64),
+        note_known=np.asarray([root.notes[index] is not None for index in order]),
         drop_mask=np.asarray([index in drop for index in order]),
         concertos=concertos, concerto_levels=levels, concerto_present=present,
         goods=np.asarray(goods, dtype=np.int64), good_mask=np.asarray(good_mask),
-        menu=np.asarray(menu, dtype=np.int64), control=np.asarray(_control(root, belief), dtype=np.float32),
+        menu=np.asarray(menu, dtype=np.int64), control=np.asarray(_control(root), dtype=np.float32),
         posterior_candidates=np.concatenate((candidates[:, :10], candidates[:, 10:23][:, order],
                                              candidates[:, 23:36][:, order]), -1),
         posterior_weights=np.asarray(table["weights"], dtype=np.float64),
@@ -256,7 +257,7 @@ def _immediate(roots, state, actions, raw, aux):
         advances[column], ends[column] = returns == "ADVANCE", returns == "END"
     drops = np.asarray([[_advance_can_drop_notes(root.core)] for root in roots])
     finished = np.asarray([[root.core.node > len(sim.ROUTE)] for root in roots])
-    unknown = advances & drops | aux[:, 2].astype(bool)
+    unknown = advances & drops | aux[:, 2].astype(bool) | ~state.note_known.all(-1, keepdims=True)
     concerto = np.where(unknown, np.float32(np.nan), _concerto_change(state, raw).astype(np.float32))
     return np.stack((np.broadcast_to(potential, concerto.shape), concerto), -1), ends | advances & finished
 

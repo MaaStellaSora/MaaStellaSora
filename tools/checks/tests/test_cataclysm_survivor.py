@@ -50,6 +50,14 @@ class CataclysmSurvivorMovementTests(unittest.TestCase):
         move._reset_state()
         move._owner_job = self.job
 
+    def _attach(self, **overrides):
+        attach = {
+            "min_wait": 1, "still_seconds": 1, "still_ratio": 0.01, "pixel_diff": 1,
+            "max_wait": 1, "left_seconds": 1, "portal_seconds": 1, "attempts": 1,
+        }
+        attach.update(overrides)
+        return {"attach": attach}
+
     def assert_keys_released(self):
         # 每次走位前与 finally 中各松两遍；失败时仍须完成后一次清理。
         self.assertEqual(
@@ -261,6 +269,38 @@ class CataclysmSurvivorMovementTests(unittest.TestCase):
         self.assertTrue(move.CataclysmSurvivorReset().run(self.context, self.argv))
         self.assertEqual(move._owner_job.job_id, 2)
         self.assertFalse(move._state["entered"])
+
+    def test_ready_state_increments_attempt_once_from_reset_default(self):
+        self.context.get_node_data = Mock(return_value=self._attach(max_wait=0))
+        move._state.update(started_at=1, phase=move.PHASE_WAIT)
+        frame = np.full((8, 8, 3), 128, dtype=np.uint8)
+        with patch.object(move.time, "monotonic", return_value=100.0), patch.object(
+            move, "_grab", return_value=frame), patch.object(
+            move, "_update_stillness", return_value=True,
+        ):
+            self.assertTrue(move.CataclysmSurvivorMove().run(self.context, self.argv))
+        self.assertEqual(move._state["attempt"], 1)
+        self.assertEqual(move._state["phase"], move.PHASE_LEFT)
+
+    def test_missing_attempt_is_not_silently_defaulted(self):
+        del move._state["attempt"]
+        move._state.update(started_at=1, phase=move.PHASE_LEFT)
+        with patch.object(move, "_grab", return_value=np.full((8, 8, 3), 128, dtype=np.uint8)), patch.object(
+            move, "_hold", return_value="timeout",
+        ), patch.object(move, "_settle", return_value=(True, 0.0)):
+            with self.assertRaises(KeyError):
+                move.CataclysmSurvivorMove().run(self.context, self.argv)
+
+    def test_missing_attempt_in_wait_is_not_silently_defaulted(self):
+        del move._state["attempt"]
+        move._state.update(started_at=1, phase=move.PHASE_WAIT)
+        self.context.get_node_data = Mock(return_value=self._attach())
+        frame = np.full((8, 8, 3), 128, dtype=np.uint8)
+        with patch.object(move.time, "monotonic", return_value=100.0), patch.object(
+            move, "_grab", return_value=frame,
+        ), patch.object(move, "_update_stillness", return_value=True):
+            with self.assertRaises(KeyError):
+                move.CataclysmSurvivorMove().run(self.context, self.argv)
 
     def test_reentrant_callbacks_fail_without_deadlocking_or_releasing_keys(self):
         with move._action_lock:

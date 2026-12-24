@@ -401,7 +401,7 @@ class CataclysmSurvivorMove(CustomAction):
 
             if ready:
                 _state["phase"] = PHASE_LEFT
-                _state["attempt"] = _state.get("attempt", 0) + 1
+                _state["attempt"] += 1
                 logger.info(
                     "$agent.custom.action.cataclysm_survivor_move._run.portal_attempt",
                     {
@@ -418,7 +418,7 @@ class CataclysmSurvivorMove(CustomAction):
         else:
             return True
 
-        attempt = _state.get("attempt", 1)
+        attempt = _state["attempt"]
         before = _grab(context)
         ## 连续按住方向键；期间每轮截图检查是否进了加载
         outcome = _hold(context, keys, seconds)

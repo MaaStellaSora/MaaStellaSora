@@ -350,13 +350,13 @@ def combine_readings(readings, layout, visible_melodies=()):
         values = {item["current"] for item in items if item["current"] is not None}
         if len(values) > 1 or any(item.get("conflicting_values") for item in items):
             conflicts.append(melody)
+        elif not values:
+            incomplete.append(melody)
         else:
-            if any(item["current"] is None for item in items):
-                incomplete.append(melody)
-            if values:
-                counts[melody] = next(iter(values))
-                if len({item["source"] for item in items if item["current"] is not None}) > 1:
-                    cross_checked.append(melody)
+            # An empty duplicate is not evidence against a uniquely observed count.
+            counts[melody] = next(iter(values))
+            if len({item["source"] for item in items if item["current"] is not None}) > 1:
+                cross_checked.append(melody)
     missing = [melody for melody in visible_melodies if counts[melody] is None]
     return {"layout": layout, "counts": counts, "readings": readings,
             "scope_melodies": list(visible_melodies),

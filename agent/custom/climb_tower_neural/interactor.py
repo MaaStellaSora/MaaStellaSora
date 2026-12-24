@@ -104,9 +104,10 @@ def _run_observed_task(context, entry, observers, overrides, *, actions=None, po
         del _operations[slot]
 
 
-def failed_pipeline_step(context, task):
-    """Only inspect a failed interaction. Recognizing a node does not prove a click."""
+def failed_pipeline_step(context, task, **checkpoints):
+    """Collect named Pipeline milestones on failure, separately from executed clicks."""
     step = {}
+    reached = dict.fromkeys(checkpoints, False)
     for node_id in reversed(task.node_id_list if task else ()):
         node = context.tasker.get_node_detail(node_id)
         # A timed-out recognition can append an unnamed, actionless node.
@@ -114,9 +115,14 @@ def failed_pipeline_step(context, task):
             continue
         if not step:
             step.update(last_node=node.name, node_completed=node.completed)
-        if node.action and node.action.action == ActionEnum.Click:
+        for key, name in checkpoints.items():
+            if node.name == name:
+                reached[key] = True
+        if "last_click" not in step and node.action and node.action.action == ActionEnum.Click:
             step.update(last_click=node.name, click_succeeded=node.action.success)
+        if "last_click" in step and all(reached.values()):
             break
+    step.update(reached)
     logger_module.get_logger(__name__).debug("未确认操作的末次执行记录 %s", step)
     return step
 
@@ -153,6 +159,7 @@ class Interactor(BaseInteractor):
         return self.image
 
     def get_current_coin(self, *, roi=None):
+        self.wallet_regions = None
         return self._read_number(WALLET_NODE, roi=roi)
 
     def _located_wallet_number(self, node_name, params):
@@ -178,10 +185,14 @@ class Interactor(BaseInteractor):
             left, top = max(x, left - padding), max(y, top - padding)
             right, bottom = min(x + width, right + padding), min(y + height, bottom + padding)
             amount_roi = [left, top, right - left, bottom - top]
-        return self.context.run_recognition(node_name, self.image, {
+        result = self.context.run_recognition(node_name, self.image, {
             node_name: {"recognition": {"type": "OCR", "param": dict(params,
                 roi=amount_roi, only_rec=True, replace=[], threshold=.85,
                 expected=["^" + DECIMAL_AMOUNT.pattern + "$"])}}})
+        self.wallet_regions = dict(locator_roi=source_roi, boxes=[list(box) for box in boxes],
+            locator_text=[text for text, _ in self._number_locator_observed],
+            amount_roi=amount_roi, amount_text=[row.text for row in result.all_results] if result else [])
+        return result
 
     def _number_attempts(self, node_name, params, locate_first):
         if not (node_name == WALLET_NODE and locate_first):

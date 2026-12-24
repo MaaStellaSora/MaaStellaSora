@@ -13,7 +13,7 @@ from custom.climb_tower_neural.note_catalog import note_ids
 from custom.climb_tower_neural.note_ledger import NoteLedger
 from custom.climb_tower_neural.note_interval import NoteEventChoice
 from custom.climb_tower_neural.note_setup_reader import _classify_requirements
-from custom.climb_tower_neural.note_bag import BagInventoryRead
+from custom.climb_tower_neural.note_bag import BagInventoryRead, _inventory_observation
 from custom.climb_tower_neural import note_page_reader
 from custom.climb_tower_neural.note_decision import NoteDecisionInventory
 from custom.climb_tower_neural.note_runtime import NoteRuntime
@@ -23,6 +23,31 @@ IDS = note_ids()
 
 
 class JointObservationTests(unittest.TestCase):
+    def test_empty_duplicate_does_not_veto_a_known_inventory_or_hide_a_conflict(self):
+        melody = "melody_of_aqua"
+        requirement = dict(melody=melody, current=None, required=10)
+        for count, other, complete in [(69, None, True), (0, None, True), (None, None, False), (69, 68, False)]:
+            bar = dict(bar_present=True, readings=[dict(melody=melody, current=count)])
+            merged = _inventory_observation([], [melody], [requirement, dict(requirement, current=other)], bar)
+            self.assertEqual(merged["complete"], complete)
+            self.assertEqual(merged["counts"][melody], count if complete else None)
+            self.assertEqual(merged["conflicts"], [melody] if other == 68 else [])
+
+    def test_potential_uses_the_return_frame_even_when_inventory_was_unreadable(self):
+        notes = Mock(observes_model_inventory=True)
+        notes.prepare_menu_boundary.return_value = (None, False)
+        notes.needs_decision_inventory.return_value = True
+        notes.defer_decision_inventory.return_value = False
+        decisions = NoteDecisionInventory(notes, Mock())
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for frame in (object(), None):
+            result = BagInventoryRead(None, frame)
+            with patch.object(decisions, "_read_full_inventory", return_value=result) as read:
+                ready, image = decisions.prepare_potential_reward(context, object())
+                read.assert_called_once_with(context, None, source_page="potential")
+                self.assertIs(ready, frame is not None)
+                self.assertIs(image, frame)
+
     def test_reward_results_keep_independent_inventory_boundaries(self):
         with self.subTest("opening supplies"):
             self.check_opening_supply()
@@ -94,7 +119,7 @@ class JointObservationTests(unittest.TestCase):
         counts["melody_of_pummel"] = 3
         ledger.stage_inventory(dict(complete=True, counts=counts))
         ledger.observe(dict(counts=dict(counts, melody_of_pummel=None)), page="result")
-        with patch.object(notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(None, True)) as read:
+        with patch.object(notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(None, Mock())) as read:
             self.assertEqual(notes.runtime.note_decisions.complete_battle_inventory(None, page="stable_battle_reward"), (True, True))
             self.assertEqual((ledger.reward_closed, ledger.closed_battle_count), (False, 0))
             ledger.observe(dict(counts=counts), page="result")
@@ -124,7 +149,7 @@ class JointObservationTests(unittest.TestCase):
         with patch.object(note_page_reader, "page_image", return_value=None), patch.object(
                 note_page_reader, "read_until") as retry, patch.object(
                 notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(dict(counts=after_second_battle,
-                                                                   complete=True), True)) as bag:
+                                                                   complete=True), Mock())) as bag:
             capture(before_next_offer)
             self.assertEqual((ledger.pending_source, ledger.closed_battle_count), (None, 5))
             capture(before_next_offer)
@@ -210,7 +235,7 @@ class JointObservationTests(unittest.TestCase):
 
         scope = ledger.inventory.visible_melodies
         observation = dict(counts=dict.fromkeys(scope, 0), scope_melodies=list(scope), complete=True)
-        with patch.object(notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(observation, True)) as read:
+        with patch.object(notes.runtime.note_decisions, "_read_full_inventory", return_value=BagInventoryRead(observation, Mock())) as read:
             self.assertEqual(notes.runtime.note_decisions.prepare_event_inventory(None), (True, True))
             read.assert_called_once()
 

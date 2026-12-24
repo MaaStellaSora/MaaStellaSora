@@ -37,7 +37,7 @@ class _ScoringTask:
 
 def _current_concerto(root):
     state = root.public_state
-    levels = load_rules().concerto_levels(state.notes, state.setup.main_disc_ids)
+    levels = load_rules().concerto_levels(state.notes, state.setup)
     return sum(levels)
 
 

@@ -37,8 +37,9 @@ class RouteState:
             return data.params.potential_source
         if self.event_reward_page:
             return "event"
-        if self.pending_event and awards_potential(*self.pending_event, coins_before=self.state.coins,
-                                                  coins_after=data.current_coin, level_upped=data.level_upped):
+        if self.pending_event and awards_potential(
+                *self.pending_event, coins_before=None if self.coins_uncertain else self.state.coins,
+                coins_after=data.current_coin):
             return "event"
         return "level_up" if data.level_upped else "unknown"
 

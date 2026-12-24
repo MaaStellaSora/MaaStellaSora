@@ -53,15 +53,22 @@ def read_potential_offer(runtime, context, image):
     if data is None:
         data = NeuralPotentialContext(params=ChoosePotentialRecognition._get_params(context, POTENTIAL_OFFER_NODE))
 
+        missing = []
+
         def preload(frame):
+            nonlocal missing
             screen.image = frame
-            preload_potential_offer(screen, data)
-            complete = (1 <= data.potential_count <= 3 and data.current_coin >= 0
-                and (data.core_potential or data.params.potential_source == "enhance" or data.refresh_cost >= 0))
-            return True if complete else None
+            missing = preload_potential_offer(screen, data)
+            return True if not missing else None
 
         if read_until(context, with_frame_context(screen, preload), initial_image=image) is None:
-            raise PotentialObservationIncomplete("当前潜能页的卡片布局、钱包或刷新费用仍未完整识别")
+            if context.tasker.stopping:
+                raise PotentialObservationIncomplete("任务已停止")
+            if data.current_coin < 0:
+                logger.debug("潜能预读钱包未确认 %s", screen.wallet_regions)
+            raise PotentialObservationIncomplete(
+                f"潜能预读未确认：{'、'.join(missing)}（品质框 {data.potential_count}，"
+                f"钱包 {data.current_coin}，刷新费 {data.refresh_cost}）")
         data.reward_source = tracker.route.reward_source(data)
     data.params = replace(data.params, max_refresh_count=100000, reserved_coin=0)
     handler = ObservedPotentialHandler(ModelPotentialHandler(screen, data, runtime), runtime.collector)

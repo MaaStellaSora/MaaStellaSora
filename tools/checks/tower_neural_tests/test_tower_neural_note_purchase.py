@@ -174,7 +174,7 @@ class NotePurchaseTests(unittest.TestCase):
                         self.assertTrue(success)
                         self.assertIsNone(runtime.notes.purchase_balance(melody))
                         with patch("custom.climb_tower_neural.note_decision.read_full_inventory",
-                                   return_value=BagInventoryRead(note_observation(result_count), True)):
+                                   return_value=BagInventoryRead(note_observation(result_count), Mock())):
                             self.assertEqual(runtime.note_decisions.read_bag_inventory(context, (melody,))["counts"][melody],
                                              result_count)
                     return success
@@ -182,7 +182,7 @@ class NotePurchaseTests(unittest.TestCase):
                 bag_observation = note_observation(result_count) if case == "unchanged_wallet" else None
                 with patch.object(agent_callbacks, "run_model_shop", side_effect=buy_and_check_return), \
                         patch("custom.climb_tower_neural.note_decision.read_full_inventory",
-                              return_value=BagInventoryRead(bag_observation, True)):
+                              return_value=BagInventoryRead(bag_observation, Mock())):
                     self.assertIs(agent_callbacks.Shop(runtime).run(context, SimpleNamespace(node_name="shop")),
                                   succeeds)
                 context.run_task.assert_called_once()

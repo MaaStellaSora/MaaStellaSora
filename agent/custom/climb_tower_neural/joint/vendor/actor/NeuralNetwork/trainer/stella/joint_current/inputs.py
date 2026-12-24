@@ -146,7 +146,7 @@ def encode_root(state: JointRoot, *, belief: PublicNoteBelief,
     # different Sids. The pure prior is still matched by transition semantics.
     public_notes = tuple(state.notes[NOTE_INDEX[note]] for note in ids)
     notes = tuple(0 if value is None else value for value in public_notes)
-    concertos, _levels, present = load_rules().concerto_requirements(state.setup.main_disc_ids, ids)
+    concertos, _levels, present = load_rules().concerto_requirements(state.setup, ids)
     goods = [[0, -1, 0, 0, 0] for _ in range(8)]
     good_mask = [False] * 8
     for index, good in enumerate(state.full_stock):
@@ -293,7 +293,7 @@ def joint_immediate_components(roots, state, actions, pure_states):
             terminal[row, column] = return_phase == "END" or (
                 return_phase == "ADVANCE" and public.node > len(pure_sim.ROUTE))
     available_levels = np.stack([load_rules().concerto_requirements(
-        root.public_state.setup.main_disc_ids)[1] for root in roots])
+        root.public_state.setup)[1] for root in roots])
     return _joint_immediate(state, actions, potential, unknown_drop, terminal, available_levels)
 
 

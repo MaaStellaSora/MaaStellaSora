@@ -14,7 +14,9 @@ from .adapter import PreparedShop
 from .history import JointHistory, JointObservationIncomplete
 from .shelf import project_shelf
 from .vendor.actor.NeuralNetwork.trainer.stella.joint_current.note_kernel import pools_for
-from .vendor.actor.NeuralNetwork.trainer.stella.note_rules import NOTE_IDS, NoteSetup
+from .vendor.actor.NeuralNetwork.trainer.stella.note_rules import (
+    NOTE_IDS, NoteSetup, ObservedConcerto, concerto_slot, load_rules,
+)
 from ..language import catalog_name_field
 from ..preset_tool import character_id_from_name
 from ..paths import data_path
@@ -23,6 +25,22 @@ from ..paths import data_path
 @lru_cache(maxsize=1)
 def _character_elements():
     return json.loads(data_path("joint_character_elements.json").read_text(encoding="utf-8"))["elements"]
+
+
+def _observed_concertos(cards):
+    """Use only positioned cards that the catalogue does not already supply."""
+    rules = load_rules()
+    for card in cards:
+        position = card.get("model_concerto_position")
+        if position is None or not card["requirements_complete"]:
+            continue
+        need = card["displayed_need"]
+        if len(set(need.values())) != 1:
+            continue
+        key = (len(need), card["displayed_need_level"], next(iter(need.values())))
+        if curve := rules.uniform_curves.get(key):
+            notes = tuple(sorted(note_ids()[name] for name in need))
+            yield ObservedConcerto(concerto_slot(*position), notes, curve)
 
 
 class JointRuntime:
@@ -61,9 +79,8 @@ class JointRuntime:
     def _setup(self):
         notes = self.runtime.notes
         setup = notes.setup or {}
-        discs = sorted(setup.get("main_discs", ()), key=lambda item: item["slot"])
-        if len(discs) != 3 or any(row.get("id") is None for row in discs):
-            raise JointObservationIncomplete("本局三张主秘纹尚未确认")
+        by_slot = {row["slot"]: row.get("id") for row in setup.get("main_discs", ())}
+        discs = tuple(by_slot.get(slot) for slot in range(1, 4))
         tracker = self.runtime.require_tracker()
         lead = next((member for member in tracker.preset_data["party"] if int(member["role"]) == 1), None)
         character = lead.get("character_id") if lead else None
@@ -74,8 +91,8 @@ class JointRuntime:
             element = self.elements.get(str(character))
         if not self.setup_complete or self.initial is None or any(value is None for value in self.initial):
             raise JointObservationIncomplete("本局开局供应尚未完整确认")
-        return NoteSetup(tower=TOWER_NAMES[self.tower],
-            main_disc_ids=tuple(int(row["id"]) for row in discs), lead_element=element)
+        return NoteSetup(tower=TOWER_NAMES[self.tower], main_disc_ids=discs, lead_element=element,
+            observed_concertos=tuple(_observed_concertos(setup.get("concertos", ()))))
 
     def _setup_hypotheses(self, setup, shelf):
         """Marginalise an uncatalogued lead without changing its local card identity."""

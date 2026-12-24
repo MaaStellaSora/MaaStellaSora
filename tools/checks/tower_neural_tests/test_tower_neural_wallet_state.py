@@ -75,7 +75,10 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         tracker.commit_event_route(preview.route.selected_event(115, 11503), preview.forecast)
         reward = page(1340, "common")
         reward.level_upped = True
-        self.assertEqual(preview.route.selected_event(106, 10601).reward_source(reward), "level_up")
+        random_reward = preview.route.selected_event(106, 10601)
+        self.assertEqual(random_reward.reward_source(reward), "event")
+        self.assertEqual(replace(random_reward, coins_uncertain=True).reward_source(reward), "level_up")
+        self.assertEqual(random_reward.reward_source(page(1420, "rare")), "unknown")
         reward.reward_source = tracker.route.reward_source(reward)
         self.assertEqual(reward.reward_source, "event")
         tracker.open_page(reward)
@@ -105,6 +108,7 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
             self.assertEqual(tracker.state.seen, (105,))
 
         reward = page(480, "rare")
+        reward.level_upped = True
         reward.potentials[0].new_level = 3
         tracker.open_page(reward)
         self.assertTrue(tracker.event_reward_page)

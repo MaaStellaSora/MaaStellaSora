@@ -1,8 +1,10 @@
 """Read the actual note-detail list through Maa's existing bag navigation."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from .note_inventory import unresolved_melodies
-from .interactor import Interactor
+import numpy as np
+
+from .note_inventory import complete_in_scope, unresolved_melodies
+from .interactor import Interactor, failed_pipeline_step
 from .bag_navigation import SKILLS_READY
 
 from .note_bag_reader import merge_bag_note_pages, read_bag_note_page
@@ -17,7 +19,12 @@ OPEN_SKILLS = "星塔_背包_打开秘纹技能_agent"
 @dataclass(frozen=True)
 class BagInventoryRead:
     observation: dict | None
-    restored: bool
+    returned_frame: np.ndarray | None = field(repr=False, compare=False)
+    navigation_failure: dict | None = None
+
+    @property
+    def restored(self):
+        return self.returned_frame is not None
 
     @property
     def page(self):
@@ -42,13 +49,6 @@ class BagSetupRead:
     inventory: BagInventoryRead
 
 
-def _skill_counts_complete(bar, requirements, required):
-    return bool(bar and bar.get("complete")) and not any(
-        row.get("kind") != "skipped" and (row.get("melody") is None
-            or row.get("melody") in required and (row.get("current") is None
-                or row.get("conflicting_values"))) for row in requirements)
-
-
 def _inventory_observation(pages, expected_melodies, requirements, bar_observation):
     repeated = [dict(row, source=f"bag_requirement:{index}")
                 for index, row in enumerate(requirements)]
@@ -71,7 +71,15 @@ def _inventory_observation(pages, expected_melodies, requirements, bar_observati
     return observation
 
 
-def _read_inventory_navigation(context, expected_melodies, *, observe_skills=None, tower=None, concertos=()):
+def _returned_page(context, frame, source_page):
+    if source_page == "bag":
+        ready = context.run_recognition(SKILLS_READY, frame)
+        return bool(ready and ready.hit)
+    return source_page in BAG_RETURN_PAGES and classify(context, frame, candidates=BAG_RETURN_PAGES) == source_page
+
+
+def _read_inventory_navigation(context, expected_melodies, *, observe_skills=None, tower=None, concertos=(),
+                               source_page="bag"):
     """Observe inventory pages while Pipeline owns navigation and page traversal."""
     expected = tuple(dict.fromkeys(expected_melodies))
     required = set(expected)
@@ -80,10 +88,7 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
     outer_conflicts, detail_checked = set(), set()
     previous = None
     done = False
-    restored = False
-    close_bag = observe_skills is None
-    source_page = "bag" if not close_bag else classify(
-        context, Interactor.capture(context), candidates=BAG_RETURN_PAGES)
+    returned_frame = None
     prefix = "星塔_神经网络_背包音符_"
     marker = [0, 0, 1, 1]
 
@@ -92,19 +97,20 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
         image = normalize_image(frame) if frame.shape[:2] != (720, 1280) else frame
         setup = observe_skills(ctx, image) if observe_skills is not None else None
         current = list(setup["requirement_readings"]) if setup is not None else read_bag_requirements(ctx, image, concertos)
-        conflicts = set((_inventory_observation([], expected, requirements, bar) or {}).get("conflicts", ()))
+        conflicts = (observation or {}).get("conflicts", ())
         current.extend(row for row in requirements if row.get("melody") in conflicts and row not in current)
         requirements = current
         bar = retain_read_conflicts(bar, read_inventory(ctx, image, "bag", tower=tower))
         observation = _inventory_observation(pages, expected, requirements, bar)
-        complete = _skill_counts_complete(bar, requirements, required) and (setup is None or setup["complete"])
-        return marker if complete else None
+        # Counts absent from the skill page belong to the detail pass.
+        visible = required.intersection(observation["visible_melodies"])
+        ready = bar["bar_present"] and complete_in_scope(observation, visible)
+        return marker if ready and (setup is None or setup["complete"]) else None
 
     def needs_detail(ctx, frame):
-        nonlocal observation, outer_conflicts
-        observation = _inventory_observation(pages, expected, requirements, bar)
+        nonlocal outer_conflicts
         outer_conflicts = set((observation or {}).get("conflicts", ())) & required
-        if observation is None or observation["missing"] or outer_conflicts:
+        if observation is None or unresolved_melodies(observation) & required:
             return marker
         return None
 
@@ -123,7 +129,7 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
         observation = _inventory_observation(pages, expected, requirements, bar)
         detail_checked.update(row["melody"] for row in page["readings"]
             if row.get("melody") and row.get("current") is not None)
-        unresolved = set(observation["missing"]) | (set(observation["conflicts"]) & required)
+        unresolved = unresolved_melodies(observation) & required
         signature = tuple((item.get("melody"), item.get("current"), item.get("kind"))
             for item in page["readings"])
         done = (not unresolved - (outer_conflicts & detail_checked)
@@ -132,14 +138,17 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
         return marker
 
     def returned(ctx, frame):
-        nonlocal restored
-        ready = ctx.run_recognition(SKILLS_READY, frame) if not close_bag else None
-        restored = (source_page in BAG_RETURN_PAGES and classify(
-            ctx, frame, candidates=BAG_RETURN_PAGES) == source_page) if close_bag else bool(ready and ready.hit)
-        return marker if restored else None
+        nonlocal returned_frame
+        # Before the first skill read the original bag tab is also a valid
+        # return point. The preset initializer owns closing that bag.
+        if _returned_page(ctx, frame, source_page) or (
+                source_page == "bag" and observation is None and classify(ctx, frame, candidates={"bag"}) == "bag"):
+            returned_frame = frame
+            return marker
+        return None
 
-    entry = prefix + ("盘中" if close_bag else "首局")
-    Interactor.run_observed_task(context, entry, {
+    entry = prefix + ("进入技能" if observe_skills is not None else "盘中")
+    task = Interactor.run_observed_task(context, entry, {
         prefix + "技能数量": skills,
         prefix + "需要详情": needs_detail,
         prefix + "详情数量": detail,
@@ -147,16 +156,25 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
         prefix + "详情完成": lambda ctx, frame: marker if done else None,
         prefix + "返回": returned,
     })
-    return BagInventoryRead(observation, restored)
+    failure = None
+    if observe_skills is None and not context.tasker.stopping and (observation is None or returned_frame is None):
+        failure = failed_pipeline_step(context, task, bag_opened=prefix + "已开包", skills_visible=prefix + "技能页")
+    return BagInventoryRead(observation, returned_frame, failure)
 
 
-def read_full_inventory(context, expected_melodies, *, logger, concertos=()):
-    """Read from a tower page and report whether its bag navigation returned."""
+def read_full_inventory(context, expected_melodies, *, logger, concertos=(), source_page=None):
+    """A known offer stays the return target even if its button disappears during capture."""
     try:
-        return _read_inventory_navigation(context, expected_melodies, concertos=concertos)
+        if source_page is None:
+            source_page = classify(context, Interactor.capture(context), candidates=BAG_RETURN_PAGES)
+        return _read_inventory_navigation(context, expected_melodies, concertos=concertos, source_page=source_page)
     except Exception:
         logger.debug("Note inventory read failed", exc_info=True)
-        return BagInventoryRead(None, False)
+        frame = None
+        if source_page and not context.tasker.stopping:
+            frame = Interactor.observe_frame(context, "星塔_神经网络_交互_等待",
+                lambda ctx, image: image if _returned_page(ctx, image, source_page) else None)
+        return BagInventoryRead(None, frame, dict(read_error=True))
 
 
 def read_setup_inventory(context, expected_melodies, *, tower):

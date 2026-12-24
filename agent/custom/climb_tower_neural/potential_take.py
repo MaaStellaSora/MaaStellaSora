@@ -236,13 +236,13 @@ def finish_potential_take(screen, pending, *, confirm_selection):
         nonlocal absent_frames, incomplete_frames, page_left
         screen.image = image
         buttons = screen.get_select_button()
-        if not buttons:
-            outside = outside_potential_page(screen)
-            if outside is not None:
-                return outside, None
-        page = read_potential_take_page(screen, pending, buttons=buttons, allow_unselected=True)
+        outside = None if buttons else outside_potential_page(screen)
+        page = (PotentialTakePage() if outside is not None else
+                read_potential_take_page(screen, pending, buttons=buttons, allow_unselected=True))
         absent_frames = 0 if page.visible else absent_frames + 1
         page_left = page_left or absent_frames >= 2
+        if outside is not None:
+            return outside, None
         # Compare what was on screen at Take. The next menu can be readable
         # before its cards have catalogue identities or even a Take button.
         if page.titles and not (page.identity_observed and page.signature == original.signature):
@@ -335,7 +335,8 @@ def finish_potential_take(screen, pending, *, confirm_selection):
         return False
     if confirmation is None or not task or not task.status.succeeded:
         pending.evidence["pipeline_failure"] = dict(failed_pipeline_step(screen.context, task),
-            selection_confirmed=selected_recorded, transition_confirmed=confirmation is not None)
+            selection_confirmed=selected_recorded, transition_confirmed=confirmation is not None,
+            page_left=page_left, absent_frames=absent_frames)
         return False
     pending.evidence["take_confirmation"] = confirmation
     return True

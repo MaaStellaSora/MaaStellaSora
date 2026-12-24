@@ -127,6 +127,40 @@ class JointActorTests(unittest.TestCase):
         cls.preset = DeploymentPreset("Maa full slots", POOLS)
         cls.public = public_sample()
 
+    def test_unmapped_disc_uses_visible_needs_without_shifting_other_discs(self):
+        from types import SimpleNamespace
+        from custom.climb_tower_neural.joint.runtime import JointRuntime
+        from custom.climb_tower_neural.note_catalog import load_rules
+        from custom.climb_tower_neural.note_setup_reader import _bind_bag_concertos
+        rules = note_rules.load_rules()
+        levels = load_rules()["concerto_groups"]
+        runtime = SimpleNamespace(notes=SimpleNamespace(),
+                                  require_tracker=lambda: SimpleNamespace(preset_data={"party": []}))
+        joint = JointRuntime(runtime)
+        joint.tower, joint.initial, joint.setup_complete = "水风", INITIAL, True
+        for ids, unknown in ((self.public.setup.main_disc_ids, {1}), ((213001, 214001, 213002), {1, 3})):
+            discs, cards = [], []
+            for slot, disc in enumerate(ids, 1):
+                groups = rules.discs[disc]["secondary_group_ids"]
+                discs.append(dict(slot=slot, id=None if slot in unknown else disc,
+                                  secondary_group_ids=[] if slot in unknown else groups))
+                for group in groups:
+                    level = 1 if cards else 2
+                    cards.append(dict(slot=len(cards) + 1, group_id=None, requirements_complete=True,
+                                      displayed_need_level=level, displayed_need=levels[str(group)][level - 1]["need"]))
+            _bind_bag_concertos(discs, cards)
+            runtime.notes.setup = dict(main_discs=discs, concertos=cards)
+            observed = joint._setup()
+            sample = replace(self.public.setup, main_disc_ids=ids)
+            self.assertIsNone(observed.main_disc_ids[0])
+            self.assertEqual(note_kernel.pools_for(observed), note_kernel.pools_for(sample))
+            for actual, expected in zip(rules.concerto_requirements(observed), rules.concerto_requirements(sample)):
+                np.testing.assert_array_equal(actual, expected)
+            cards[0]["requirements_complete"] = False
+            expected = rules.concerto_requirements(sample)[2]
+            expected[0] = False
+            np.testing.assert_array_equal(rules.concerto_requirements(joint._setup())[2], expected)
+
     def test_concerto_scalar_and_batch_use_only_actual_catalogue_levels(self):
         from custom.climb_tower_neural.joint.vendor.actor.NeuralNetwork.trainer.stella.joint_current import inputs
         from types import SimpleNamespace
@@ -137,7 +171,7 @@ class JointActorTests(unittest.TestCase):
             )})
         # A real empty requirement passes; missing levels 2, 4 and 5 do not.
         setup = note_rules.NoteSetup(tower="light_earth", main_disc_ids=(1, 1, 1))
-        needs, levels, present = rules.concerto_requirements(setup.main_disc_ids)
+        needs, levels, present = rules.concerto_requirements(setup)
         notes = np.zeros((1, 13), dtype=np.int64)
         state = SimpleNamespace(notes=notes, note_known=np.ones_like(notes, dtype=bool),
             concertos=needs[None], concerto_present=present[None])
@@ -146,11 +180,11 @@ class JointActorTests(unittest.TestCase):
         actions = inputs.ActionBatch(raw, np.zeros((1, 1, inputs.EVENT_AUX_DIM)), np.ones((1, 1), dtype=bool))
         immediate, _terminal = inputs._joint_immediate(state, actions, np.zeros((1, 1)),
             np.zeros((1, 1), dtype=bool), np.zeros((1, 1), dtype=bool), levels[None])
-        self.assertEqual(rules.concerto_levels(notes[0], setup.main_disc_ids).tolist(), [3, 3, 3])
+        self.assertEqual(rules.concerto_levels(notes[0], setup).tolist(), [3, 3, 3])
         self.assertEqual(immediate[0, 0, 1], 0)
         # Removing the real empty row exposes the exact deterministic gain.
         rules = replace(rules, secondary_by_group={7: rules.secondary_by_group[7][:1]})
-        needs, levels, _present = rules.concerto_requirements(setup.main_disc_ids)
+        needs, levels, _present = rules.concerto_requirements(setup)
         state.concertos = needs[None]
         immediate, _terminal = inputs._joint_immediate(state, actions, np.zeros((1, 1)),
             np.zeros((1, 1), dtype=bool), np.zeros((1, 1), dtype=bool), levels[None])

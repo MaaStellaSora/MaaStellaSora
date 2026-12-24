@@ -263,7 +263,7 @@ class ShopHandler:
     def _enhance(self, checkout) -> bool:
         """从已确认的商店主页执行一次强化。"""
         quote = ShopQuote(self.data.current_coin, self.data.current_enhancement_cost)
-        task = self.interactor.enhance(checkout)
+        task = self.interactor.enhance(checkout, quote)
         checkout.pipeline_succeeded = task.status.succeeded if task is not None else None
         if checkout.pipeline_succeeded:
             if checkout.reached_core:
@@ -280,7 +280,8 @@ class ShopHandler:
         context = self.interactor.context
         if not context.tasker.stopping:
             checkout.pipeline_failure = dict(failed_pipeline_step(context, task),
-                reward_observed=checkout.reward_observed, reward_taken=checkout.reward_taken)
+                reward_observed=checkout.reward_observed, reward_taken=checkout.reward_taken,
+                **self.interactor.failure_evidence(context, enhancement=True))
         return False
 
     def _read_shelf(self, *, purchased=frozenset()):

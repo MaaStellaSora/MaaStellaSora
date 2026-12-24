@@ -8,7 +8,7 @@ import unicodedata
 
 from .image_ops import bgr_to_hsv, in_range
 from .name_matching import clean_name, match_name
-from .note_catalog import load_rules
+from .note_catalog import bag_concerto_positions, load_rules
 from .note_cross_checks import collect_cross_checks
 from .note_ocr import (OCR_RULES, TEXT_RULE_NODES, find_icons, read_text, text_rules,
                        valid_text, white_glyph_image)
@@ -171,29 +171,17 @@ def _card_icon_present(image, box):
     return float(colored.mean()) > CONCERTO_RULES["icon_minimum_fraction"]
 
 
-def _catalogue_order(main_discs):
-    if len(main_discs) != 3 or any(row.get("id") is None for row in main_discs):
-        return None
-    return [dict(group_id=group, disc_slot=disc["slot"])
-            for disc in main_discs for group in disc["secondary_group_ids"]]
-
-
-def _known_card_mapping(main_discs, cards):
-    """Map known prefix/suffix groups without inventing an unknown disc's size."""
-    if len(main_discs) != 3 or [row["slot"] for row in cards] != list(range(1, len(cards) + 1)):
-        return {}
-    unknown = [index for index, row in enumerate(main_discs) if row.get("id") is None]
-    if not unknown:
-        order = _catalogue_order(main_discs)
-        return {row["slot"]: mapped for row, mapped in zip(cards, order)} if len(cards) == len(order) else {}
-    prefix = [dict(group_id=group, disc_slot=disc["slot"])
-              for disc in main_discs[:unknown[0]] for group in disc["secondary_group_ids"]]
-    suffix = [dict(group_id=group, disc_slot=disc["slot"])
-              for disc in main_discs[unknown[-1] + 1:] for group in disc["secondary_group_ids"]]
-    if len(prefix) + len(suffix) > len(cards):
-        return {}
-    return {**{row["slot"]: mapped for row, mapped in zip(cards, prefix)},
-            **{row["slot"]: mapped for row, mapped in zip(cards[len(cards) - len(suffix):], suffix)}}
+def _bind_bag_concertos(main_discs, cards):
+    positions = bag_concerto_positions(main_discs, cards)
+    for card in cards:
+        if card["slot"] not in positions:
+            continue
+        disc_slot, index, group = positions[card["slot"]]
+        if group is None:
+            # Keep positional evidence separate from confirmed catalogue identities.
+            card["model_concerto_position"] = (disc_slot, index)
+        else:
+            card.update(disc_slot=disc_slot, group_id=group, mapping_status="catalogue")
 
 
 def _card_requirements(requirements, slot):
@@ -236,7 +224,8 @@ def read_bag_skill_page(context, image):
     """
     main_discs = [_read_main_disc(context, image, slot, roi)
                   for slot, roi in enumerate(BAG_MAIN_NAME_REGIONS, 1)]
-    order = _catalogue_order(main_discs)
+    expected_count = (sum(len(disc["secondary_group_ids"]) for disc in main_discs)
+                      if all(disc["id"] is not None for disc in main_discs) else None)
     requirements = collect_cross_checks(context, image, "bag")
     cards, empty_slots = [], []
     for slot, box in enumerate(BAG_CONCERTO_REGIONS, 1):
@@ -250,7 +239,7 @@ def read_bag_skill_page(context, image):
         level_raw = read_text(context, image, level_box, node=TEXT_RULE_NODES["concerto_level"])
         level = _concerto_level(level_raw, context)
         readings = _card_requirements(requirements, slot)
-        expected = order is not None and slot <= len(order)
+        expected = expected_count is not None and slot <= expected_count
         if not (expected or level_raw or readings or _card_icon_present(image, box)):
             empty_slots.append(slot)
             continue
@@ -275,25 +264,22 @@ def read_bag_skill_page(context, image):
             displayed_need_level=level + 1 if level is not None and level < maximum else None,
             maximum_level=maximum, requirement_conflicts=list(dict.fromkeys(conflicts)),
             raw={"level": level_raw}))
-    mapping = _known_card_mapping(main_discs, cards)
+    _bind_bag_concertos(main_discs, cards)
     for card in cards:
-        if mapped := mapping.get(card["slot"]):
-            card.update(mapped, mapping_status="catalogue")
+        if card["group_id"] is not None:
             _classify_requirements(card["requirements"], card["group_id"], level=card["level"])
         card["requirements_complete"] = (bool(card["displayed_need"]) and not card["requirement_conflicts"]
             and all(row.get("melody") and row.get("required") is not None for row in card["requirements"]
                     if row.get("kind") != "skipped"))
         card["complete"] = card["level"] is not None and (
             card["level"] == card["maximum_level"] or card["requirements_complete"])
-    names_complete = all(row["complete"] for row in main_discs)
-    scope_complete = bool(cards) or order == []
+    concertos_complete = (bool(cards) or expected_count == 0) and all(row["complete"] for row in cards)
     return dict(main_discs=main_discs, concertos=cards, empty_slots=empty_slots,
                 requirement_readings=requirements,
                 unmapped_disc_slots=[row["slot"] for row in main_discs if row["id"] is None],
-                names_complete=names_complete, concertos_complete=scope_complete and all(row["complete"] for row in cards),
+                names_complete=all(row["complete"] for row in main_discs), concertos_complete=concertos_complete,
                 mapping_complete=all(row["group_id"] is not None for row in cards),
-                complete=names_complete and scope_complete and all(row["complete"] for row in cards)
-                    and not context.tasker.stopping, page="bag_skill")
+                complete=concertos_complete and not context.tasker.stopping, page="bag_skill")
 
 
 def read_settlement(context, image, concerto_order=None):

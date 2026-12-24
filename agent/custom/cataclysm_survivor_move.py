@@ -4,7 +4,7 @@
 画面持续静止后，分阶段按住 W+A、S+D，检测加载黑屏确认进入下半场。
 键盘需使用前台控制器的 Seize；每段走位前后释放方向键，停止或异常也须清理。
 
-1280×720 实测静止画面变化率约 1.3%~1.9%；阈值、等待和走位时长见节点 attach。
+1280×720 实测静止画面变化率约 1.3%~1.9%；阈值、等待和走位时长由节点 attach 提供。
 """
 
 from __future__ import annotations
@@ -344,15 +344,16 @@ class CataclysmSurvivorMove(CustomAction):
             return True
 
         node_data = context.get_node_data(argv.node_name) or {}
-        attach = node_data.get("attach", {}) or {}
-        min_wait = float(attach.get("min_wait", 120))
-        still_seconds = float(attach.get("still_seconds", 8))
-        still_ratio = float(attach.get("still_ratio", 0.05))
-        pixel_diff = int(attach.get("pixel_diff", 16))
-        max_wait = float(attach.get("max_wait", 330))
-        left_seconds = float(attach.get("left_seconds", 12))
-        portal_seconds = float(attach.get("portal_seconds", 5))
-        attempts = int(attach.get("attempts", 8))
+        # 走位参数由 Pipeline 节点提供；覆盖该节点时必须保证最终 attach 含有这八个键。
+        attach = node_data["attach"]
+        min_wait = float(attach["min_wait"])
+        still_seconds = float(attach["still_seconds"])
+        still_ratio = float(attach["still_ratio"])
+        pixel_diff = int(attach["pixel_diff"])
+        max_wait = float(attach["max_wait"])
+        left_seconds = float(attach["left_seconds"])
+        portal_seconds = float(attach["portal_seconds"])
+        attempts = int(attach["attempts"])
 
         now = time.monotonic()
 

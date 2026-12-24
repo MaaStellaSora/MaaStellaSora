@@ -22,6 +22,19 @@ with patch("maa.agent.agent_server.AgentServer.custom_action", side_effect=lambd
     spec.loader.exec_module(move)
 
 
+# _run 需要的完整 attach。测试值独立于 Pipeline，避免再抄一份生产参数。
+ATTACH = {
+    "min_wait": 1,
+    "still_seconds": 1,
+    "still_ratio": 0.01,
+    "pixel_diff": 1,
+    "max_wait": 1,
+    "left_seconds": 1,
+    "portal_seconds": 1,
+    "attempts": 1,
+}
+
+
 class CataclysmSurvivorMovementTests(unittest.TestCase):
     def setUp(self):
         self.controller = Mock()
@@ -31,7 +44,7 @@ class CataclysmSurvivorMovementTests(unittest.TestCase):
         self.tasker = SimpleNamespace(controller=self.controller, stopping=False)
         self.job = SimpleNamespace(job_id=1, done=False)
         self.context = SimpleNamespace(
-            tasker=self.tasker, get_node_data=Mock(return_value={}), get_task_job=lambda: self.job,
+            tasker=self.tasker, get_node_data=Mock(return_value={"attach": ATTACH}), get_task_job=lambda: self.job,
         )
         self.argv = SimpleNamespace(node_name="灾变防线_走位")
         move._reset_state()
@@ -136,6 +149,30 @@ class CataclysmSurvivorMovementTests(unittest.TestCase):
         self.assertIsNone(move._state["started_at"])
         self.assertTrue(action.run(self.context, self.argv))
         self.assertEqual(move._state["phase"], move.PHASE_WAIT)
+
+    def test_run_reads_max_wait_from_attach(self):
+        move._reset_state()
+        context = SimpleNamespace(
+            tasker=self.tasker,
+            get_node_data=Mock(return_value={"attach": dict(ATTACH, max_wait=7)}),
+            get_task_job=lambda: self.job,
+        )
+        with patch.object(move.time, "monotonic", return_value=100.0):
+            self.assertTrue(move.CataclysmSurvivorMove()._run(context, self.argv))
+        self.assertEqual(move._state["force_at"], 107.0)
+
+    def test_run_requires_each_attach_key(self):
+        for missing in ATTACH:
+            with self.subTest(missing=missing):
+                move._reset_state()
+                attach = {key: value for key, value in ATTACH.items() if key != missing}
+                context = SimpleNamespace(
+                    tasker=self.tasker,
+                    get_node_data=Mock(return_value={"attach": attach}),
+                    get_task_job=lambda: self.job,
+                )
+                with self.assertRaises(KeyError):
+                    move.CataclysmSurvivorMove()._run(context, self.argv)
 
     def test_persistent_release_failure_prevents_pressing_any_key(self):
         self.controller.post_key_up.return_value.succeeded = False

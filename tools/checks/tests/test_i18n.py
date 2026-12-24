@@ -315,6 +315,28 @@ logger.exception(*(), msg="Movement failed")
 
         self.assertIn("static exception log without an i18n key", messages)
 
+    def test_reports_fstring_with_constant_expression_exception(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"{'Movement failed'}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_ignores_starred_positional_without_msg_keyword(self):
+        self._write_agent_fixture(
+            """
+logger.exception(*args, "format")
+""",
+            {},
+        )
+
+        self.assertEqual(check(self.root), [])
+
     def test_does_not_report_english_non_exception_logs(self):
         self._write_agent_fixture(
             """

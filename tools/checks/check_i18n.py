@@ -406,10 +406,10 @@ class AgentScope:
         )
 
     def _scan_log_call(self, node: ast.Call, location: str, result: ScanResult) -> None:
-        message = next(
-            (arg for arg in node.args if not isinstance(arg, ast.Starred)), None
-        )
-        if message is None:
+        first_arg = node.args[0] if node.args else None
+        if first_arg is not None and not isinstance(first_arg, ast.Starred):
+            message = first_arg
+        else:
             message = next(
                 (kw.value for kw in node.keywords if kw.arg == "msg"), None
             )
@@ -422,13 +422,21 @@ class AgentScope:
             text = message.value
         elif isinstance(message, ast.JoinedStr):
             parts = []
+            static_fstring = True
             for item in message.values:
                 if isinstance(item, ast.Constant) and isinstance(item.value, str):
                     parts.append(item.value)
+                elif (
+                    isinstance(item, ast.FormattedValue)
+                    and isinstance(item.value, ast.Constant)
+                    and isinstance(item.value.value, str)
+                    and item.conversion == -1
+                    and item.format_spec is None
+                ):
+                    parts.append(item.value.value)
+                else:
+                    static_fstring = False
             text = "".join(parts)
-            static_fstring = not any(
-                isinstance(item, ast.FormattedValue) for item in message.values
-            )
         else:
             return
 

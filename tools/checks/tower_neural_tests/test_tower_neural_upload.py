@@ -48,7 +48,7 @@ class TowerNeuralUploadTests(unittest.TestCase):
             (app / "data/upload_settings.json").write_text(json.dumps(dict(
                 endpoint="https://offline.invalid/v3/runs", access_token="",
                 policy_version="offline-fixture", recipient="fixture", purpose="fixture")), encoding="utf-8")
-            uploader = sample_upload.SampleUpload(app, app, directory, Mock())
+            uploader = sample_upload.SampleUpload(app, directory, Mock(), module_root=app)
             uploader.set_consent(True)
             manifest = dict(run_id=run_id, research_upload=uploader.consent_for_run(run_id))
             marker = directory / "queue" / f"{run_id}.ready.json"

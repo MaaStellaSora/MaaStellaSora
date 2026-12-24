@@ -11,9 +11,9 @@ from utils import logger as logger_module
 
 from .critic.rules import MAX_POTENTIAL_LEVEL
 from .interactor import Interactor
-from .observation import PotentialObservationIncomplete
 from .ocr_number import assess_amount
 from .paths import data_path
+from .potential_holdings import PotentialObservationIncomplete
 from .potential_identity import OfferBindings
 from .provisional_cards import CardBinding
 
@@ -26,7 +26,6 @@ LEVEL_NODE = "星塔_神经网络_潜能_识别潜能等级"
 RECOMMEND_NODE = "星塔_神经网络_潜能_识别推荐等级"
 NAME_NODE = "星塔_神经网络_潜能_识别潜能名称"
 POTENTIAL_NODE = "星塔_神经网络_潜能_"
-OBSERVED = [0, 0, 1, 1]
 
 
 @dataclass(slots=True)
@@ -54,22 +53,21 @@ class NeuralPotentialContext(PotentialContext):
 
     @property
     def refreshable(self):
-        return (self.refresh_button and self.current_coin >= 0
-                and self.current_coin - self.params.reserved_coin >= self.refresh_cost
-                and self.refresh_count < self.refresh_limit)
+        """The model decides within the wallet, without the ordinary tower's refresh budget."""
+        return 0 <= self.refresh_cost <= self.current_coin
 
-    @property
-    def refresh_limit(self):
-        if self.refresh_cost == 0:
-            return self.params.max_refresh_count
-        usable = max(0, self.initial_coin - self.params.reserved_coin)
-        affordable = usable // self.refresh_cost if self.refresh_button else 0
-        return min(self.params.max_refresh_count, affordable)
+
+def potential_levels_valid(old, new, source):
+    """Whether one card's level change can appear on a page of this source."""
+    if old == 0:
+        return source != "enhance" and 1 <= new <= 3
+    if source == "enhance":
+        return 1 <= old < MAX_POTENTIAL_LEVEL and new in (old + 1, min(MAX_POTENTIAL_LEVEL, old + 2))
+    return 1 <= old < MAX_POTENTIAL_LEVEL and new == old + 1
 
 
 def preload_potential_offer(interactor, data):
-    data.initial_coin = interactor.get_current_coin()
-    data.current_coin = data.initial_coin
+    data.current_coin = interactor.get_current_coin()
     data.core_potential = interactor.check_core_potential()
     needs_price = not data.core_potential and data.params.potential_source != "enhance"
     data.refresh_cost = interactor.get_refresh_cost() if needs_price else -1
@@ -114,12 +112,11 @@ def read_recommendations(screen, potentials):
             raise PotentialObservationIncomplete("推荐图标未对应实际潜能卡片")
         card.recommended = True
         card.recommended_level = 1 if card.core else screen.get_recommend_level(box)
-    return boxes
 
 
 class NeuralPotentialInteractor(Interactor, PotentialInteractor):
     def get_refresh_cost(self):
-        return self._read_number("星塔_神经网络_识别刷新花费")
+        return self.read_number("星塔_神经网络_识别刷新花费")
 
     def get_team_level(self):
         node = POTENTIAL_NODE + "识别队伍升级"
@@ -144,8 +141,7 @@ class NeuralPotentialInteractor(Interactor, PotentialInteractor):
             box = transition[0].box
             right = box[0] + box[2]
             before = self._recognize(LEVEL_NODE, roi=[roi[0], roi[1], box[0] - roi[0], roi[3]])
-            after = self._recognize("星塔_神经网络_潜能_识别潜能等级后值",
-                roi=[right, roi[1], roi[0] + roi[2] - right, roi[3]])
+            after = self._recognize(LEVEL_NODE, roi=[right, roi[1], roi[0] + roi[2] - right, roi[3]])
             return self._parse_level_text([" ".join(row.text for row in before), "▶",
                                            " ".join(row.text for row in after)])
         return self._parse_level_text([row.text for row in self._recognize(LEVEL_NODE, roi=roi)])

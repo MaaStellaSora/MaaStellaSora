@@ -17,6 +17,7 @@
         {"name": "stella_value_potential_refresh", "handler": "PotentialRefresh"}
     ],
     "recognitions": [
+        {"name": "stella_value_shop_item_price", "handler": "ShopItemPrice"},
         {"name": "stella_value_shop_terminal_departure", "handler": "ShopTerminalDeparture"},
         {"name": "stella_value_potential", "handler": "Potential"},
         {"name": "stella_value_event", "handler": "Event"}

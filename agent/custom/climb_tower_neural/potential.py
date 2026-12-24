@@ -1,40 +1,39 @@
 """Read, score, and refresh the neural tower's potential offers."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from custom.climb_tower.climb_tower_potential.handler_default import ChoosePotentialHandler
 from custom.climb_tower.climb_tower_potential.main import ChoosePotentialRecognition
 from utils import logger as logger_module
 
-from .interactor import Interactor
+from . import ui_flow
+from .critic.environment import sim
 from .name_matching import clean_name
-from .observation import ObservationTracker, PotentialObservationIncomplete, potential_levels_valid
+from .observation import ObservationTracker
+from .pages import POTENTIAL_OFFER_NODE
+from .potential_holdings import PotentialObservationIncomplete
 from .potential_identity import bind_offer_cards
-from .potential_adapter import available_potential_actions, prepare_core
 from .potential_reading import (
-    OBSERVED, POTENTIAL_NODE, NeuralPotentialContext, NeuralPotentialInteractor,
-    card_signature, preload_potential_offer, read_recommendations,
+    POTENTIAL_NODE, NeuralPotentialContext, NeuralPotentialInteractor,
+    card_signature, potential_levels_valid, preload_potential_offer, read_recommendations,
 )
 from .potential_take import PendingPotentialTake
-from .tower_sampling_collector import ObservedPotentialHandler
-from .ui_flow import read_until, with_frame_context
-from .critic.environment import Action, sim
+from .ui_flow import HIT, read_until, with_frame_context
 
 
 logger = logger_module.get_logger(__name__)
-POTENTIAL_OFFER_NODE = "星塔_节点_选择潜能_agent"
 
 
 @dataclass(slots=True)
 class PotentialRefreshRequest:
     """Keep the offer and its wallet correction for one Pipeline refresh."""
-    handler: ObservedPotentialHandler
+    handler: "ModelPotentialHandler"
     tracker: ObservationTracker
     confirmed: bool = False
 
-    def execute(self, context, collector):
+    def execute(self, context):
         if self.confirmed:
             return True
-        self.handler.screen.context = collector.context(context)
+        self.handler.screen.context = context
         self.confirmed = self.handler.refresh()
         self.tracker.observe_potential_refresh_wallet(self.handler.data.current_coin)
         return self.confirmed
@@ -43,10 +42,10 @@ class PotentialRefreshRequest:
         return self.handler.data if self.confirmed and self.tracker is tracker else None
 
 
-def read_potential_offer(runtime, context, image):
+def read_potential_offer(runtime, context, image, handler_type):
     """Read or resume one complete offer before route or model decisions."""
     tracker = runtime.require_tracker()
-    refresh = runtime.pending_potential_refresh
+    refresh = runtime.session.pending_potential_refresh
     data = refresh.restored_offer(tracker) if refresh is not None else None
     screen = NeuralPotentialInteractor(context, on_wallet=runtime.observe_wallet)
     screen.image = image
@@ -55,9 +54,8 @@ def read_potential_offer(runtime, context, image):
 
         missing = []
 
-        def preload(frame):
+        def preload(_image):
             nonlocal missing
-            screen.image = frame
             missing = preload_potential_offer(screen, data)
             return True if not missing else None
 
@@ -70,30 +68,28 @@ def read_potential_offer(runtime, context, image):
                 f"潜能预读未确认：{'、'.join(missing)}（品质框 {data.potential_count}，"
                 f"钱包 {data.current_coin}，刷新费 {data.refresh_cost}）")
         data.reward_source = tracker.route.reward_source(data)
-    data.params = replace(data.params, max_refresh_count=100000, reserved_coin=0)
-    handler = ObservedPotentialHandler(ModelPotentialHandler(screen, data, runtime), runtime.collector)
+    handler = handler_type(screen, data, runtime)
     handler.read_potentials_info()
     return handler
 
 
 def publish_potential_choice(runtime, handler):
+    """Leave one pending operation for the Pipeline: a paid refresh or a take."""
     potential = handler.choose_potential()
-    handler.handle_draw_data(potential)
-    if potential is None and handler.data.refreshable:
-        runtime.pending_potential_refresh = PotentialRefreshRequest(handler, runtime.require_tracker())
-        return True
     if potential is None:
-        raise PotentialObservationIncomplete("未能选出本页潜能")
-    runtime.pending_potential_refresh = None
-    handler.cache_potential_data(potential, offer_id=handler.offer_id)
+        runtime.session.pending_potential_refresh = PotentialRefreshRequest(handler, runtime.require_tracker())
+    else:
+        runtime.session.pending_potential_refresh = None
+        handler.cache_potential_data(potential)
     return True
 
 
 class ModelPotentialHandler(ChoosePotentialHandler):
+    offer_id = None  # Only a recorded offer has a research link.
+
     def __init__(self, interactor, data, runtime):
         super().__init__(interactor, data)
         self.runtime = runtime
-        self.decision_method = "official_policy"
 
     def refresh(self):
         if self.screen.context.tasker.stopping:
@@ -106,9 +102,8 @@ class ModelPotentialHandler(ChoosePotentialHandler):
         def retryable():
             return self.data.refresh_cost > 0 and old_coin >= 0 and not wallet_changed
 
-        def read_coin(image):
+        def read_coin():
             nonlocal wallet_changed
-            self.screen.image = image
             coin = self.screen.get_current_coin()
             if coin >= 0 and coin != old_coin:
                 wallet_changed = True
@@ -117,29 +112,29 @@ class ModelPotentialHandler(ChoosePotentialHandler):
                 self.data.current_coin = coin
             return coin
 
-        def confirmed(image):
+        def confirmed(_image):
             nonlocal result
-            coin = read_coin(image)
+            coin = read_coin()
             if coin == expected_coin:
                 rarities = self.screen.get_potentials_rarity(self.data.core_potential)
                 if len(rarities) == self.data.potential_count:
                     result = coin, rarities
-                    return OBSERVED
+                    return HIT
             return None
 
-        def unchanged(image):
-            return retryable() and read_coin(image) == old_coin and not wallet_changed
+        def unchanged():
+            return retryable() and read_coin() == old_coin and not wallet_changed
 
-        def retry(image):
-            if unchanged(image):
+        def retry(_image):
+            if unchanged():
                 hits = self.screen._recognize(POTENTIAL_NODE + "点击刷新")
                 return list(hits[0].box) if hits else None
             return None
 
-        task = Interactor.run_observed_task(self.screen.context, POTENTIAL_NODE + "点击刷新", {
+        task = ui_flow.run_observed_task(self.screen.context, POTENTIAL_NODE + "点击刷新", {
             POTENTIAL_NODE + "确认刷新": with_frame_context(self.screen, confirmed),
             POTENTIAL_NODE + "刷新补点等待": with_frame_context(self.screen,
-                lambda image: OBSERVED if unchanged(image) else None),
+                lambda _image: HIT if unchanged() else None),
             POTENTIAL_NODE + "刷新补点": with_frame_context(self.screen, retry),
         })
         if result is not None and task and task.status.succeeded and not self.screen.context.tasker.stopping:
@@ -149,17 +144,11 @@ class ModelPotentialHandler(ChoosePotentialHandler):
         logger.debug("Potential refresh remains unconfirmed: expected=%s", expected_coin)
         return False
 
-    def _update_recommended_potentials(self):
-        boxes = read_recommendations(self.screen, self.data.potentials)
-        if boxes:
-            self.data.preset_available = boxes[0][1] < 300
-
     def read_potentials_info(self):
         last_error = PotentialObservationIncomplete("当前潜能页的卡片布局仍未完整识别")
 
-        def observed(image):
+        def observed(_image):
             nonlocal last_error
-            self.screen.image = image
             rarities = self.screen.get_potentials_rarity(self.data.core_potential)
             if rarities != self.data.potential_rarities:
                 last_error = PotentialObservationIncomplete("当前潜能布局与预读页面尚未一致")
@@ -191,7 +180,7 @@ class ModelPotentialHandler(ChoosePotentialHandler):
 
     def _read_potentials_info(self):
         tracker = self.runtime.require_tracker()
-        self._update_recommended_potentials()
+        read_recommendations(self.screen, self.data.potentials)
         self._update_names()
         self._update_levels()
         for potential in self.data.potentials:
@@ -206,59 +195,24 @@ class ModelPotentialHandler(ChoosePotentialHandler):
             single_role=not self.data.core_potential and self.data.params.potential_source != "enhance")
 
     def choose_potential(self):
+        """Return the selected card, or None when the model pays for a refresh."""
         tracker = self.runtime.require_tracker()
-        signature = self._page_signature()
-        page_key = self._pending_page_key(signature)
-        pending = getattr(self.runtime, "pending_take", None)
-        if pending is not None and pending.tracker is tracker and pending.page_key == page_key:
-            self.decision_method = pending.evidence.get("decision_method", "official_policy")
-            return self.data.potentials[pending.potential.index]
-        self.runtime.pending_take = None
-        self.decision_method = "official_policy"
         if not tracker.decision_route_ready and not tracker.event_reward_page:
             raise PotentialObservationIncomplete("当前路线位置未确认，无法进行模型决策",
                 reason="route_position_unconfirmed")
+        cards = self.data.potentials
         if self.data.core_potential:
-            candidates = tuple(Action("SELECT", index=i) for i in range(1, len(self.data.potentials) + 1))
-            decision_context = self.runtime.decision_context("core", {
-                "candidates": sim.to_jsonable(candidates),
-                "visible_cards": [dict(ui_index=i, name=p.name, role=p.trekker.index + 1,
-                                       target_level=self.data.bindings[i - 1].item["target_level"])
-                                  for i, p in enumerate(self.data.potentials, 1)],
-            })
-            action = prepare_core(candidates, decision_context)
-            self.decision_method = "core_target_rule"
-            return self.data.potentials[action.index - 1]
-        candidates = [Action("SELECT", index=i) for i in range(1, len(self.data.potentials) + 1)]
-        if self.data.refresh_cost >= 0 and self.data.refreshable:
-            candidates.append(Action("REROLL", price=self.data.refresh_cost))
-        decision_context = self.runtime.decision_context("potential", {
-            "candidates": sim.to_jsonable(candidates),
-            "visible_cards": [dict(ui_index=i, name=p.name, role=p.trekker.index + 1,
-                                   rarity=p.rarity, old_level=p.old_level, new_level=p.new_level)
-                              for i, p in enumerate(self.data.potentials, 1)],
-            "refresh_cost": self.data.refresh_cost,
-        })
-        actions = available_potential_actions(tracker.state, candidates)
-        labels = {a: self.data.potentials[a.index-1].name
-                  for a in actions if a.kind == "SELECT"}
-        action = tracker.choose(actions, labels, decision_context=decision_context)
-        self.decision_method = "model_policy"
-        return None if action.kind == "REROLL" else self.data.potentials[action.index-1]
+            return next((card for card, binding in zip(cards, self.data.bindings)
+                         if binding.item["target_level"] > 0), cards[0])
+        # The simulator's refresh is available only at the price and wallet on this page.
+        actions = tuple(action for action in sim.legal_actions(tracker.state) if action.kind == "SELECT"
+                        or (self.data.refreshable and action.price == self.data.refresh_cost))
+        labels = {action: cards[action.index - 1].name for action in actions if action.kind == "SELECT"}
+        action = tracker.choose(actions, labels)
+        return None if action.kind == "REROLL" else cards[action.index - 1]
 
-    def cache_potential_data(self, potential, *, offer_id=None):
-        tracker = self.runtime.require_tracker()
-        signature = self._page_signature()
-        self.runtime.pending_take = PendingPotentialTake(
-            potential, self.data.params.selected_potential_offset,
-            self.data.params.potential_layouts, tracker, signature,
-            self._pending_page_key(signature), data=self.data,
-            evidence={"decision_method": self.decision_method}, offer_id=offer_id)
-
-    def _page_signature(self):
-        return tuple(card_signature(binding.item, p.rarity, p.old_level, p.new_level)
-                     for binding, p in zip(self.data.bindings, self.data.potentials))
-
-    def _pending_page_key(self, signature):
-        return (self.data.params.potential_source, self.data.core_potential,
-                self.data.current_coin, signature)
+    def cache_potential_data(self, potential):
+        signature = tuple(card_signature(binding.item, card.rarity, card.old_level, card.new_level)
+                          for binding, card in zip(self.data.bindings, self.data.potentials))
+        self.runtime.session.pending_take = PendingPotentialTake(
+            potential, self.data, self.runtime.require_tracker(), signature, offer_id=self.offer_id)

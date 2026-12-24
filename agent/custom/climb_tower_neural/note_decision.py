@@ -2,18 +2,14 @@
 from .critic.rules import ROUTE
 from .note_bag import read_full_inventory, read_setup_inventory
 from .note_catalog import tower_from_melodies
-from .note_interval import NoteEffect
 from .note_ocr import configured_tower_melodies
-from .note_page_reader import read_inventory_page, read_settlement_page, read_starting_supply
+from .note_page_reader import read_inventory_page, read_settlement_page
 
 
 def observe_potential_reward(runtime, screen, *, core=False):
     """Apply the Tracker's source evidence before asking notes to close rewards."""
-    notes = runtime.notes
-    if not notes.observes_inventory:
-        return True
     tracker = runtime.require_tracker()
-    source_basis = (tracker.route.source_observation or {}).get("basis")
+    source_basis = tracker.route.source_basis
     natural = (tracker.decision_route_ready and (core or source_basis in {
         "observed_natural_reward_route", "route_recovery_estimate"}))
     battle = None
@@ -41,19 +37,11 @@ class NoteDecisionInventory:
             raise StopIteration
         return tower
 
-    def read_start_setup(self, context, image, node):
-        setup = read_starting_supply(context, image, node, self.logger)
-        self.notes.accept_start_setup(setup)
-        return setup
-
     def start(self, context, *, setup):
-        if self.notes.observing and setup is not None:
-            return self.notes.start(self._tower(context), setup=setup)
+        self.notes.start(self._tower(context), setup=setup)
 
     def read_bag_setup(self, context):
         """Read the open bag and let the caller close it."""
-        if not self.notes.observes_inventory:
-            return None
         read = read_setup_inventory(context, self.notes.opening_inventory_scope(), tower=self._tower(context))
         return self.notes.accept_bag_setup(read, stopping=context.tasker.stopping)
 
@@ -61,9 +49,11 @@ class NoteDecisionInventory:
         return read_full_inventory(context, self.notes.inventory_read_scope(scope), logger=self.logger,
                                    concertos=self.notes.concertos or (), source_page=source_page)
 
-    def read_bag_inventory(self, context, scope=None, *, page=None):
-        read = self._read_full_inventory(context, scope)
-        return self.notes.accept_bag_inventory(read, page=page)
+    def read_purchase_inventory(self, context, melody):
+        """Look up one stock count that the shop page does not show."""
+        read = self._read_full_inventory(context, (melody,))
+        self.notes.accept_bag_inventory(read, page="bag_detail")
+        return read
 
     def _read_boundary(self, context, request):
         if request is None:
@@ -72,20 +62,9 @@ class NoteDecisionInventory:
         self.notes.accept_boundary_inventory(request, read)
         return read.restored, True
 
-    def read_hud_inventory(self, context, image, layout, observation=None):
-        if not self.notes.observes_inventory:
-            return None
-        observation = read_inventory_page(context, image, layout, observation, self.notes.visible_melodies, self.logger)
-        if context.tasker.stopping:
-            return None
-        return observation
-
-    def before_event(self, context, *, choice="", consequence="", note_effect=None, **source):
-        if not self.notes.observes_inventory:
-            return
-        effect = NoteEffect.from_observation(note_effect) if note_effect is not None else None
-        spends = effect is not None and effect.operation == "spend"
-        self.notes.before_event(choice=choice, consequence=consequence, effect=effect, spends=spends, **source)
+    def _read_bar(self, context, image, layout):
+        observation = read_inventory_page(context, image, layout, self.notes.visible_melodies, self.logger)
+        return None if context.tasker.stopping else observation
 
     def prepare_event_inventory(self, context):
         if not self.notes.event_spends_notes():
@@ -96,36 +75,25 @@ class NoteDecisionInventory:
         return restored, navigated
 
     def settlement(self, context, image):
-        if not self.notes.observes_inventory:
-            return None
-        image, inventory, actual = read_settlement_page(context, image, self.notes.concertos)
-        if context.tasker.stopping or actual is None:
-            return None
-        inventory = self.read_hud_inventory(context, image, "settlement", observation=inventory)
-        return self.notes.accept_settlement(inventory, actual)
+        inventory, actual = read_settlement_page(context, image, self.notes.concertos)
+        if not context.tasker.stopping:
+            self.notes.accept_settlement(inventory, actual)
 
-    def observe_result(self, context, image, *, observation=None):
-        observation = self.read_hud_inventory(context, image, "result", observation)
-        self.notes.observe_result(observation)
+    def observe_result(self, context, image):
+        if self.notes.observes_inventory:
+            self.notes.observe_result(self._read_bar(context, image, "result"))
 
     def finish_result(self, context):
         """Settle the reward before the Pipeline leaves its result page."""
-        result = self.notes.take_result()
-        if result is None:
-            return True
-        if result.source == "battle":
-            restored, _ = self.complete_battle_inventory(context, page="stable_battle_reward")
-            return restored
-        restored, _ = self.complete_event_inventory(context, page="stable_battle_reward",
-                                                     close_interval=result.closes_interval)
+        restored, _ = self._read_boundary(context, self.notes.result_boundary())
         return restored
 
     def prepare_decision_inventory(self, context, image, kind, *, payment_visible=False, items=None, request=None):
         """Read at most one bag and return the actual frame accepted by its Pipeline."""
         scope = None
-        if request is None and self.notes.observes_model_inventory:
+        if request is None:
             if kind == "event":
-                observation = self.read_hud_inventory(context, image, "event")
+                observation = self._read_bar(context, image, "event")
                 if observation is not None:
                     self.notes.publish_hud_inventory(observation, "event")
             request, read_menu = self.notes.prepare_menu_boundary(kind)
@@ -155,8 +123,6 @@ class NoteDecisionInventory:
 
     def prepare_potential_reward(self, context, image, *, event_reward=False, natural_battle=None, core=False):
         """Apply the offer's known source before the common decision inventory pass."""
-        if not self.notes.observes_inventory:
-            return True, image
         if event_reward:
             self.notes.confirm_event_potential_reward()
         needs_inventory = False
@@ -168,12 +134,3 @@ class NoteDecisionInventory:
             return True, image
         request = self.notes.battle_inventory_boundary("stable_natural_potential") if needs_inventory else None
         return self.prepare_decision_inventory(context, image, "potential", request=request)
-
-    def complete_battle_inventory(self, context, *, page):
-        """Close a natural reward from current evidence, reading only missing stock."""
-        return self._read_boundary(context, self.notes.battle_inventory_boundary(page))
-
-    def complete_event_inventory(self, context, *, page, close_interval=True):
-        """Close a pending observation when possible; report restoration and navigation."""
-        request = self.notes.event_inventory_boundary(page, close_interval=close_interval)
-        return self._read_boundary(context, request)

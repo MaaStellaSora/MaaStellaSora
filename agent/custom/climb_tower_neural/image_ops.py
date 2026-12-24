@@ -105,6 +105,11 @@ def resize_cubic(image, size=None, *, scale=None):
     return _resize(image, size, scale, cubic=True)
 
 
+def normalize_image(image):
+    """Bring a client-area frame to the Pipeline's 1280 x 720 space; such a frame is returned unchanged."""
+    return resize_cubic(image, (1280, 720))
+
+
 def resize_cubic_for_roi(image, roi, *, scale):
     """Keep the scaled frame geometry for Maa and compute only the matching ROI."""
     if scale == 1:
@@ -200,18 +205,6 @@ def connected_components(mask):
                             twice_sum_x / (2 * area), sum_y / area)
                   for label, left, top, right, bottom, area, twice_sum_x, sum_y in component_stats.values()]
     return labels, components
-
-
-def close_mask(mask, size):
-    """Fill small holes in a binary mask using a square structuring element."""
-    before, after = size // 2, (size - 1) // 2
-    for erode in (False, True):
-        for axis in (0, 1):
-            padding = ((before, after), (0, 0)) if axis == 0 else ((0, 0), (before, after))
-            padded = np.pad(mask, padding, constant_values=erode)
-            windows = np.lib.stride_tricks.sliding_window_view(padded, size, axis=axis)
-            mask = windows.all(axis=-1) if erode else windows.any(axis=-1)
-    return mask
 
 
 def match_vertical_strip(image, strip):

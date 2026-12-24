@@ -6,7 +6,6 @@ import re
 import unicodedata
 
 from .event_rules import QUIZZES, RULES
-from .language import normalize_language
 from .paths import data_path
 
 
@@ -118,8 +117,7 @@ def _closest(text, variants):
 
 def _rank_menu(choices, question, language):
     """Rank distinct assignments using only text visible in this frame."""
-    catalogue = TEXT.get(language)
-    if catalogue is None or len(choices) < 2:
+    if len(choices) < 2:
         return [], 0
     sets = _menus(len(choices), language)
     if not sets:
@@ -129,11 +127,11 @@ def _rank_menu(choices, question, language):
     if not weight:
         return [], 0
     option_ids = {oid for _, ids in sets for oid in ids}
-    options = catalogue["options"]
+    options, questions = TEXT[language]["options"], TEXT[language]["questions"]
     scores = [{oid: (_closest(choice.text, options[str(oid)]["labels"])
                     + 2 * _similarity(choice.consequence, options[str(oid)]["consequence"]))
                for oid in option_ids} for choice in choices]
-    question_scores = {event: _closest(question, catalogue["questions"][str(event)]) for event, _ in sets}
+    question_scores = {event: _closest(question, questions[str(event)]) for event, _ in sets}
     ranked = {}
     for event, ids in sets:
         for order in permutations(ids):
@@ -150,7 +148,6 @@ def _rank_menu(choices, question, language):
 
 def match_event(choices, *, question, language):
     """Return the game event ID and a mapping from visible rows to option IDs."""
-    language = normalize_language(language)
     ranked, weight = _rank_menu(choices, question, language)
     if not ranked:
         return None

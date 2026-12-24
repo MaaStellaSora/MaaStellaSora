@@ -12,9 +12,11 @@ from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
+from custom.climb_tower.climb_tower_potential.context import Potential, PotentialLayouts
 from custom.climb_tower_neural import research_data, research_database
-from custom.climb_tower_neural.potential_catalogue import PotentialNameIndex
+from custom.climb_tower_neural.name_matching import NameMatch
 from custom.climb_tower_neural.potential_reading import NAME_NODE
+from custom.climb_tower_neural.provisional_cards import CardBinding
 from custom.climb_tower_neural.purchase_evidence import purchase_wallet_evidence
 from custom.climb_tower_neural.sampling_data import SamplingCollector
 from custom.climb_tower_neural.sampling_evidence import ReadEvidence
@@ -155,37 +157,37 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
                 issues = [row["code"] for row in payload["tables"]["quality_issues"] if row["record_id"] == "result"]
                 self.assertEqual(issues, [issue_code] if issue_code else [])
 
-    def test_unbound_offer_keeps_ocr_candidates_and_the_optional_known_fallback(self):
-        known = dict(potential_id=101, name_zh_cn="共有名称", rarity_class="rare", target_level=3)
-        local = dict(local_identity="local-slot", name_zh_cn="共有名称", rarity_class="rare",
-                     target_level=0, provisional=True)
-        preset = dict(language="jp", pools=[[3, 0]], party=[dict(
-            role=1, character_id=42, local_potential_catalogue=True, targets=[known, local])])
-        potential = SimpleNamespace(index=0, name="共有名称", rarity="rare", old_level=0, new_level=1,
-                                    trekker=SimpleNamespace(index=0))
-        page = SimpleNamespace(params=SimpleNamespace(potential_source="default"), potentials=[potential],
-                               core_potential=False, level_upped=False, refresh_count=0, reward_source="unknown",
-                               current_coin=200, refresh_cost=10)
-        for shared_index in (False, True):
-            with self.subTest(shared_index=shared_index):
-                collector = SamplingCollector(self.directory / str(shared_index), Mock())
-                collector.begin_task("cn", "name-evidence-test")
+    def test_title_evidence_stays_ambiguous_when_the_page_settled_the_card(self):
+        known = dict(potential_id=101, role=1, character_id=42, name_zh_cn="共有名称", rarity_class="rare", target_level=3)
+        other = dict(known, potential_id=102)
+        preset = dict(language="cn", pools=[[3, 0]], party=[dict(role=1, character_id=42, targets=[known, other])])
+        potential = Potential(PotentialLayouts()[3][0], index=0, rarity="rare", name="共有名称",
+                              old_level=0, new_level=1)
+        for matches in ((known,), (known, other)):
+            with self.subTest(matches=len(matches)):
+                binding = CardBinding((known,), catalogue_match=NameMatch(matches, "normalized_name", 1.))
+                page = SimpleNamespace(params=SimpleNamespace(potential_source="default"), potentials=[potential],
+                                       bindings=(binding,), core_potential=False, level_upped=False, refresh_count=0,
+                                       reward_source="unknown", current_coin=200, refresh_cost=10)
+                collector = SamplingCollector(self.directory / str(len(matches)), Mock())
+                collector.begin_task("cn")
                 collector.start_intent("start", collector.session.prepare_run())
                 collector.confirm_start("entered")
-                index = PotentialNameIndex(preset) if shared_index else None
-                collector.bind_preset(preset, index)
+                collector.bind_preset(preset)
                 read = ReadEvidence("potential_page")
                 hits = [dict(text=potential.name, score=.97)]
-                read.recognitions.append(dict(node_name=NAME_NODE,
+                read.recognitions.append(dict(node_name=NAME_NODE, roi=potential.general_potential_name_roi,
                     raw_result=dict(hit=True, filtered_results=hits, all_results=hits)))
                 with patch.object(collector, "emit", wraps=collector.emit) as emit:
                     collector.observe_offer(page, read)
                 observed, = (call.kwargs["candidates"][0] for call in emit.call_args_list
                              if call.args == ("offer_observed",))
-                self.assertEqual(observed["id_candidates"], [101])
-                self.assertEqual(observed["local_identity_candidates"], [] if shared_index else ["local-slot"])
-                self.assertEqual(observed["potential_id"], 101 if shared_index else None)
-                self.assertEqual(observed["character_id"], 42 if shared_index else None)
+                confirmed = len(matches) == 1
+                self.assertEqual(observed["id_candidates"], [101] if confirmed else [101, 102])
+                self.assertEqual(observed["potential_id"], 101 if confirmed else None)
+                self.assertEqual(observed["character_id"], 42 if confirmed else None)
+                self.assertEqual((observed["role"], observed["recognition_errors"]),
+                                 (1, [] if confirmed else ["unresolved_identity"]))
 
 
 if __name__ == "__main__":

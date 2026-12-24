@@ -5,72 +5,48 @@ from maa.custom_action import CustomAction
 from maa.define import BoxAndScoreResult
 
 from custom.climb_tower.climb_tower_record_scan import (
-    LEVEL_NODE, LOOP_NODE, POTENTIAL_LOCATION_NODE, POTENTIAL_RECOGNITION_NODE, RecordScanAction,
+    LEVEL_NODE, POTENTIAL_LOCATION_NODE, POTENTIAL_RECOGNITION_NODE,
 )
+from . import RuntimeCallback, ui_flow
 from .interactor import Interactor
-from .note_bag import OPEN_SKILLS
 from .ocr_number import assess_ocr_number
+from .pages import BY_NAME
 from .settlement_counts import check_potential_counts
-from .ui_flow import read_until
 
 
-def configure_settlement_tab(context):
-    """Keep the settlement ROI while reusing the active resource's skill-tab label."""
-    expected = context.get_node_data(OPEN_SKILLS)["recognition"]["param"]["expected"]
-    context.override_pipeline({
-        "星塔_神经网络_结算切秘纹页": {"recognition": {"param": {"expected": expected}}},
-    })
-
-
-class SettlementReader(CustomAction):
-    def __init__(self, runtime):
-        super().__init__()
-        self.runtime = runtime
-
+class SettlementReader(RuntimeCallback, CustomAction):
     def run(self, context, argv):
+        image = ui_flow.capture(context)
+        if context.tasker.stopping:
+            return False
+        observed, count_conflicts = {}, []
+
+        def observe(context, frame):
+            screen = Interactor(context)
+            screen.image = frame
+            level = screen.read_number(LEVEL_NODE)
+            observed.update(record_level=level if level >= 0 else None, record_level_complete=level >= 0,
+                            **self._read_potential_counts(context, frame))
+            for conflict in observed["potential_counts_conflicts"]:
+                if conflict not in count_conflicts:
+                    count_conflicts.append(conflict)
+            if count_conflicts:
+                observed["potential_counts_conflicts"] = list(count_conflicts)
+                observed["potential_counts_complete"] = False
+                for conflict in count_conflicts:
+                    observed["potential_counts"][conflict["ui_position"] - 1] = None
+            return True if level >= 0 and observed["potential_counts_complete"] else None
+
+        ui_flow.read_until(context, observe, initial_image=image, anchor=BY_NAME["settlement"].node)
+        if context.tasker.stopping:
+            return False
         collector = self.runtime.collector
-        context = collector.context(context)
-        observed = {}
-        with collector.reads.capture("settlement"):
-            image = Interactor.capture(context)
-            if context.tasker.stopping:
-                return False
-            level, parts = -1, []
-            first, count_conflicts = True, []
-
-            def observe(context, frame):
-                nonlocal level, parts, first
-                if not first:
-                    ready = context.run_recognition("星塔_记录界面_读取数值_agent", frame)
-                    if not ready or not ready.hit:
-                        return None
-                first = False
-                screen = Interactor(context)
-                screen.image = frame
-                level = screen._read_number(LEVEL_NODE)
-                observed.update(record_level=level if level >= 0 else None, record_level_complete=level >= 0,
-                                **self._read_potential_counts(context, frame))
-                for conflict in observed["potential_counts_conflicts"]:
-                    if conflict not in count_conflicts:
-                        count_conflicts.append(conflict)
-                if count_conflicts:
-                    observed["potential_counts_conflicts"] = list(count_conflicts)
-                    observed["potential_counts_complete"] = False
-                    for conflict in count_conflicts:
-                        observed["potential_counts"][conflict["ui_position"] - 1] = None
-                parts = observed["potential_counts"] if observed["potential_counts_complete"] else []
-                return True if level >= 0 and parts else None
-
-            read_until(context, observe, initial_image=image)
-            if context.tasker.stopping:
-                return False
-            if not observed["potential_counts_complete"]:
-                collector.logger.warning(
-                    "$agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed")
-            if RecordScanAction._is_options_active(context, LOOP_NODE):
-                attach = (context.get_node_data(LOOP_NODE) or {}).get("attach", {})
-                attach.update(record_level=level, potential_count=sum(parts) if parts else -1)
-                context.override_pipeline({LOOP_NODE: {"attach": attach}})
+        if not observed:
+            observed.update(record_level=None, record_level_complete=False, **check_potential_counts([], {}))
+        observed.update(potential_counts_order="ui_position_order", potential_count_roles=None)
+        if not observed["potential_counts_complete"]:
+            collector.logger.warning(
+                "$agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed")
         collector.settlement_result = observed
         collector.emit("settlement_observed", **observed)
         return True
@@ -117,7 +93,7 @@ class SettlementReader(CustomAction):
                 dict(ui_position=index + 1, observed_values=list(values), reason="independent_ocr_conflict")
                 for index, values in sorted(ocr_conflicts.items()))
             checked["potential_counts_complete"] = False
-        return dict(checked, potential_counts_order="ui_position_order", potential_count_roles=None)
+        return checked
 
     @staticmethod
     def _read_settlement_number(context, image, params, roi, *, detect=True):
@@ -131,16 +107,12 @@ class SettlementReader(CustomAction):
         return assess_ocr_number(result)
 
 
-class SettlementNotes(CustomAction):
+class SettlementNotes(RuntimeCallback, CustomAction):
     """Read the tab selected by Pipeline; saving remains in the original graph."""
-
-    def __init__(self, runtime):
-        super().__init__()
-        self.runtime = runtime
 
     def run(self, context, argv):
         if context.tasker.stopping:
             return False
-        if self.runtime.session.run_confirmed:
-            self.runtime.note_decisions.settlement(context, Interactor.capture(context))
+        if self.runtime.notes.observes_inventory:
+            self.runtime.note_decisions.settlement(context, ui_flow.capture(context))
         return not context.tasker.stopping

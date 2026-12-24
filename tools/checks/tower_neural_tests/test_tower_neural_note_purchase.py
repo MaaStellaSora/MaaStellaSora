@@ -21,13 +21,13 @@ from custom.climb_tower_neural.note_bag import BagInventoryRead
 from custom.climb_tower_neural.note_decision import NoteDecisionInventory
 from custom.climb_tower_neural.note_ledger import NoteLedger
 from custom.climb_tower_neural.note_runtime import NoteRuntime
-from custom.climb_tower_neural.joint.adapter import prepare_shop
+from custom.climb_tower_neural.joint.shelf import prepare_shop
 from custom.climb_tower_neural.sampling_data import SamplingCollector
 from custom.climb_tower_neural.research_compaction import snapshot
 from custom.climb_tower_neural.session import RunSession
 from custom.climb_tower_neural.shop_ui.context import Item
 from custom.climb_tower_neural.shop_ui.purchase import NOTE_PURCHASE_NODE
-from custom.climb_tower_neural.critic.environment import Action, sim
+from custom.climb_tower_neural.critic.environment import Action
 from tower_model_fixtures import initial_843
 from custom.climb_tower.climb_tower_shop.context import ITEM_ROIS
 
@@ -65,15 +65,15 @@ class NotePurchaseTests(unittest.TestCase):
                 result_count = before if case == "unchanged_wallet" else before + 5
                 session = RunSession()
                 collector = SamplingCollector(directory, Mock(), session=session)
+                collector.begin_task("cn")
                 collector.start_intent("start", session.prepare_run())
                 session.begin_run()
                 collector.confirm_start("entered")
                 collector.context = lambda context: context
                 note_intervals = []
-                runtime = SimpleNamespace(session=session, collector=collector, requires_notes=True,
-                    logger=Mock(), confirm_start=Mock(), requested=lambda _context: True,
+                runtime = SimpleNamespace(session=session, collector=collector,
+                    logger=Mock(), confirm_start=Mock(),
                     ensure_tracker=lambda *_args: True, ui_logs=SimpleNamespace(scope=nullcontext),
-                    policy_mode="model", pending_take=None, pending_potential_refresh=None,
                     tracker=SimpleNamespace(decision_route_ready=True,
                                             state=SimpleNamespace(restocks=0, floor=floor)),
                     joint=SimpleNamespace(observe_interval=note_intervals.append))
@@ -81,10 +81,9 @@ class NotePurchaseTests(unittest.TestCase):
                 runtime.notes = NoteRuntime(runtime)
                 runtime.note_decisions = NoteDecisionInventory(runtime.notes, runtime.logger)
                 runtime.notes.ledger = NoteLedger()
-                runtime.notes.accept_start_setup(dict(supply_complete=True))
                 runtime.notes.ledger.begin_run(
                     dict(counts={melody: before}, readings=[dict(kind="total", melody=melody)],
-                         conflicts=[], complete=True), "火暗", run_id=session.run_id)
+                         conflicts=[], complete=True), "火暗")
                 runtime.notes.in_shop, runtime.notes.floor = True, floor
                 item = Item(grid_num=action.index, internal_name=melody, quantity=5, price=action.price)
                 session.observe_shelf([Item(grid_num=1), item], shop_visit_id="shop")
@@ -96,13 +95,13 @@ class NotePurchaseTests(unittest.TestCase):
                 context.tasker.post_stop = lambda: setattr(context.tasker, "stopping", True)
                 handler = SimpleNamespace(data=data,
                     interactor=SimpleNamespace(context=context, update_image=Mock(), image=result_frame,
-                                               current_shop_page=lambda **_kwargs: "shopping"))
+                                               wait_for_shelf=lambda: True))
                 result_node = "星塔_点击空白处关闭_agent"
                 shelf_node = "星塔_节点_商店_确认处于购物界面_agent"
                 result_box = [564, 641, 149, 20]
 
                 def note_observation(count, *, complete=True):
-                    scope = list(runtime.notes.ledger.visible_melodies)
+                    scope = list(runtime.notes.visible_melodies)
                     counts = {**dict.fromkeys(scope, 0), melody: count}
                     return dict(counts=counts, complete=complete, bar_present=True, readings=[],
                                 visible_melodies=scope, scope_melodies=scope, conflicts=[],
@@ -134,10 +133,10 @@ class NotePurchaseTests(unittest.TestCase):
                         missing = next(key for key in observation["scope_melodies"] if key != melody)
                         observation["counts"][missing] = None
                         observation.update(complete=False, missing=[missing])
-                    with patch("custom.climb_tower_neural.agent_callbacks.Interactor.capture",
+                    with patch("custom.climb_tower_neural.ui_flow.capture",
                                return_value=result_frame), \
                             patch("custom.climb_tower_neural.note_page_reader.read_inventory", return_value=observation), \
-                            patch("custom.climb_tower_neural.note_page_reader.read_until", return_value=None):
+                            patch("custom.climb_tower_neural.ui_flow.observe_frame", return_value=None):
                         self.assertTrue(NoteContinue(runtime).run(
                             context, SimpleNamespace(node_name=result_node, box=result_box)))
                         self.assertTrue(NoteFinishResult(runtime).run(context, SimpleNamespace()))
@@ -157,11 +156,10 @@ class NotePurchaseTests(unittest.TestCase):
                 handler.read_goods_page_info = read_shelf
                 context.run_task = Mock(side_effect=run_task)
                 chosen_item = session.shelf_snapshot().item(item.grid_num)
-                self.assertEqual(chosen_item.price_roi, ITEM_ROIS[item.grid_num - 1]["price_roi"])
                 self.assertEqual(snapshot(chosen_item), dict(snapshot(item), bought=False))
                 flow = object.__new__(shop.ShopFlow)
-                flow.context, flow.runtime, flow.handler, flow.data = context, runtime, handler, data
-                flow.decision = shop.ShopDecision(action, 0, 0, chosen_item)
+                flow.runtime, flow.handler, flow.data, flow.interactor = runtime, handler, data, handler.interactor
+                flow.decision = shop.ShopDecision(action, chosen_item)
                 flow.unread_note_slots = set()
 
                 def buy_and_check_return(*_args):
@@ -175,8 +173,8 @@ class NotePurchaseTests(unittest.TestCase):
                         self.assertIsNone(runtime.notes.purchase_balance(melody))
                         with patch("custom.climb_tower_neural.note_decision.read_full_inventory",
                                    return_value=BagInventoryRead(note_observation(result_count), Mock())):
-                            self.assertEqual(runtime.note_decisions.read_bag_inventory(context, (melody,))["counts"][melody],
-                                             result_count)
+                            read = runtime.note_decisions.read_purchase_inventory(context, melody)
+                            self.assertEqual(read.usable_counts[melody], result_count)
                     return success
 
                 bag_observation = note_observation(result_count) if case == "unchanged_wallet" else None

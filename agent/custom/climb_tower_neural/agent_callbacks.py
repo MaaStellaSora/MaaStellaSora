@@ -1,50 +1,40 @@
-"""Maa callbacks: reuse official flows and select the model only for its mode."""
+"""Maa callbacks named by agent_bindings.json; each one delegates to the runtime's services."""
 from functools import partial
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
-from .interactor import Interactor
-from custom.climb_tower.climb_tower_preparation import AscensionPreparation
 from custom.climb_tower.climb_tower_loop import HOME_NODE_OFF, HOME_NODE_ON
-from . import RuntimeCallback
+from . import RuntimeCallback, ui_flow
 from .event_callbacks import Event, EventPrepare, NoteEventClick
-
-from .language import SUPPORTED_LANGUAGES
+from .language import SUPPORTED_LANGUAGES, configured_language
 from .note_decision import observe_potential_reward
-from .note_page_reader import PreparedNoteStart
-from .observation import PotentialObservationIncomplete
-from .potential import POTENTIAL_OFFER_NODE, publish_potential_choice, read_potential_offer
+from .note_page_reader import read_starting_supply
+from .pages import POTENTIAL_OFFER_NODE
+from .potential import publish_potential_choice, read_potential_offer
+from .potential_holdings import PotentialObservationIncomplete
 from .potential_reading import NeuralPotentialInteractor
 from .potential_take import commit_potential_take, finish_potential_take
-from .shop import ShopTerminalDeparture, run_model_shop
-from .settlement_reader import SettlementNotes, SettlementReader, configure_settlement_tab
-from .tower_sampling_collector import record_potential_selection
+from .shop import run_model_shop
+from .shop_ui.purchase import ShopItemPrice
+from .settlement_reader import SettlementNotes, SettlementReader
+from .tower_sampling_collector import ObservedPotentialHandler, ObservedShopHandler, record_potential_selection
 
 
-class Preparation(RuntimeCallback, AscensionPreparation):
+class Preparation(RuntimeCallback, CustomAction):
     def run(self, context, argv):
-        if not self.runtime.settings.get("enabled", True):
-            self.runtime.stop_model(context, "model_disabled", phase="preparation")
-            return False
-        if self.runtime.language(context) not in SUPPORTED_LANGUAGES:
+        if configured_language(context) not in SUPPORTED_LANGUAGES:
             self.runtime.logger.error("$agent.custom.action.climb_tower_neural.preset_language_unsupported")
             return False
         environment = context.get_node_data("星塔_神经网络_运行环境") or {}
         if not environment.get("attach", {}).get("native_windows", False):
             self.runtime.logger.error("$agent.custom.action.climb_tower_neural.unsupported_controller")
             return False
-        with self.runtime.ui_logs.scope():
-            result = super().run(context, argv)
-        if not result:
-            return False
-        configure_settlement_tab(context)
-        return self.runtime.begin_task(context) is not False
+        return self.runtime.begin_task(context)
 
 
 class TowerLoop(RuntimeCallback, CustomAction):
     def run(self, context, argv):
-        self.runtime.close_run_at_boundary("run_loop_boundary", "loop_without_settlement")
-        self.runtime.reset_run()
+        self.runtime.finish_sweep()
         context.override_pipeline(HOME_NODE_ON)
         # This task stops at its requested sweep count, independent of OCR at settlement.
         settings = (context.get_node_data(argv.node_name) or {}).get("attach", {})
@@ -64,22 +54,27 @@ class PotentialPrepare(RuntimeCallback, CustomAction):
     def run(self, context, argv):
         context = self.runtime.collector.context(context)
         self.runtime.confirm_start(context, argv.node_name)
-        frame = [Interactor.capture(context)]
-        if not self.runtime.ensure_tracker(context, "potential", returned_frame=frame):
+        image = ui_flow.capture(context)
+        if self.runtime.fresh_entry:
+            image = self.runtime.initialize_from_bag(context)
+            if image is None:
+                return False
+        elif not self.runtime.ensure_tracker(context, "potential"):
             return False
-        if frame[0] is None:
-            frame[0] = Interactor.capture(context)
+        if image is None:
+            image = ui_flow.capture(context)
         source = (context.get_node_data(POTENTIAL_OFFER_NODE) or {}).get("attach", {}).get("potential_source", "default")
         try:
             if source != "default":
-                restored, frame[0] = self.runtime.note_decisions.prepare_decision_inventory(
-                    context, frame[0], "potential")
+                restored, image = self.runtime.note_decisions.prepare_decision_inventory(
+                    context, image, "potential")
                 if not restored:
                     raise PotentialObservationIncomplete("音符背包返回潜能页面尚未确认")
             with self.runtime.ui_logs.scope(), self.runtime.collector.reads.capture("potential_callback"):
-                handler = read_potential_offer(self.runtime, context, frame[0])
+                handler = read_potential_offer(self.runtime, context, image, ObservedPotentialHandler)
                 tracker = self.runtime.require_tracker()
                 session = self.runtime.session
+                session.cache_event_decision(None)
                 enhancement = session.pending_enhancement
                 if enhancement is not None and handler.data.params.potential_source == "enhance":
                     enhancement.observe_reward(tracker, handler.data)
@@ -100,16 +95,17 @@ class PotentialPrepare(RuntimeCallback, CustomAction):
 
 class Potential(RuntimeCallback, CustomRecognition):
     def analyze(self, context, argv):
-        refresh = self.runtime.pending_potential_refresh
+        session = self.runtime.session
+        refresh = session.pending_potential_refresh
         refresh_requested = refresh is not None and not refresh.confirmed
         if (context.get_node_data(argv.node_name) or {}).get("attach", {}).get("refresh_requested"):
             ready = refresh_requested and not context.tasker.stopping
-            return CustomRecognition.AnalyzeResult(box=[0, 0, 1, 1] if ready else None, detail={})
-        pending = self.runtime.pending_take
+            return CustomRecognition.AnalyzeResult(box=ui_flow.HIT if ready else None, detail={})
+        pending = session.pending_take
         box = None
         if not context.tasker.stopping:
             if refresh_requested:
-                box = [0, 0, 1, 1]
+                box = ui_flow.HIT
             elif pending is not None:
                 box = pending.potential.box
         return CustomRecognition.AnalyzeResult(box=box, detail={})
@@ -117,12 +113,12 @@ class Potential(RuntimeCallback, CustomRecognition):
 
 class PotentialRefresh(RuntimeCallback, CustomAction):
     def run(self, context, argv):
-        pending = self.runtime.pending_potential_refresh
+        pending = self.runtime.session.pending_potential_refresh
         if pending is None or context.tasker.stopping:
             return False
-        succeeded = pending.execute(context, self.runtime.collector)
+        succeeded = pending.execute(context)
         if not succeeded:
-            self.runtime.pending_potential_refresh = None
+            self.runtime.session.pending_potential_refresh = None
             if not context.tasker.stopping:
                 self.runtime.stop_model(context, "potential_refresh_unconfirmed", phase="potential_refresh",
                     missing=("confirmed_refreshed_potential_page",))
@@ -131,45 +127,34 @@ class PotentialRefresh(RuntimeCallback, CustomAction):
 
 class PotentialTake(RuntimeCallback, CustomAction):
     def run(self, context, argv):
-        context = self.runtime.collector.context(context)
-        pending = self.runtime.pending_take
+        pending = self.runtime.session.pending_take
         if pending is None or context.tasker.stopping:
             return False
         screen = NeuralPotentialInteractor(context, on_wallet=self.runtime.observe_wallet)
         confirm_selection = partial(record_potential_selection, self.runtime.collector, pending)
         with self.runtime.collector.reads.capture("potential_take"):
-            result = finish_potential_take(screen, pending, confirm_selection=confirm_selection)
-        if result:
-            return commit_potential_take(self.runtime, pending)
-        if not context.tasker.stopping and self.runtime.collector.enabled:
-            selection = self.runtime.collector.rewards.selection_snapshot() or {}
-            self.runtime.collector.emit("potential_take_unresolved", reason="take_transition_unconfirmed",
-                operation_confirmed=False, offer_id=selection.get("offer_id"),
-                operation_id=selection.get("operation_id"), reward_chain_id=selection.get("reward_chain_id"))
+            confirmation = finish_potential_take(screen, pending, confirm_selection=confirm_selection)
+        if confirmation is not None:
+            return commit_potential_take(self.runtime, pending, confirmation)
         if not context.tasker.stopping:
+            self.runtime.collector.take_unresolved()
             self.runtime.stop_model(context, "potential_take_unconfirmed", phase="potential_take",
-                missing=("confirmed_potential_take",), pipeline_failure=pending.evidence.get("pipeline_failure"))
+                missing=("confirmed_potential_take",), pipeline_failure=pending.pipeline_failure)
         return False
 
 
 class Shop(RuntimeCallback, CustomAction):
-    @staticmethod
-    def _init_data(context, node_name):
-        from .shop_ui.context import ShopContext, ShopParams
-
-        attachment = (context.get_node_data(node_name) or {}).get("attach", {})
-        return ShopContext(ShopParams(**attachment))
-
     def run(self, context, argv):
         context = self.runtime.collector.context(context)
         self.runtime.confirm_start(context, argv.node_name)
         self.runtime.notes.enter_shop()
-        self.runtime.collector.shop_entered(argv.node_name)
+        self.runtime.collector.shop_entered()
         with self.runtime.collector.defer_finish(), self.runtime.ui_logs.scope():
             try:
                 if not self.runtime.ensure_tracker(context, "shop"):
                     return False
-                return run_model_shop(self, context, argv, self.runtime)
+                return run_model_shop(context, argv.node_name, self.runtime,
+                                      partial(ObservedShopHandler, collector=self.runtime.collector))
             except ValueError as error:
                 self.runtime.stop_model(context, "shop_model_inputs_unconfirmed", phase="shop",
                     missing=["joint_model_input"], observed_error=str(error))
@@ -178,26 +163,30 @@ class Shop(RuntimeCallback, CustomAction):
                 self.runtime.notes.after_shop()
 
 
+class ShopTerminalDeparture(RuntimeCallback, CustomRecognition):
+    def analyze(self, context, argv):
+        if context.tasker.stopping:
+            return None
+        return ui_flow.HIT if self.runtime.session.shop_terminal_departure else None
+
+
 class NoteStart(RuntimeCallback, CustomAction):
     def run(self, context, argv):
         if context.tasker.stopping:
             return False
-        setup = None
-        if self.runtime.notes.enabled:
-            setup = self.runtime.note_decisions.read_start_setup(context, context.tasker.controller.cached_image, argv.node_name)
+        setup = read_starting_supply(context, context.tasker.controller.cached_image, argv.node_name, self.runtime.logger)
         if context.tasker.stopping:
             return False
-        self.runtime.start_setup = PreparedNoteStart(setup)
+        self.runtime.start_setup = setup
         return True
 
 
 class NoteStartSent(RuntimeCallback, CustomAction):
     def run(self, context, argv):
-        prepared = self.runtime.start_setup
-        self.runtime.start_setup = None
-        if prepared is None or context.tasker.stopping:
+        setup, self.runtime.start_setup = self.runtime.start_setup, None
+        if setup is None or context.tasker.stopping:
             return False
-        self.runtime.start_clicked("星塔_编队秘纹_agent", prepared)
+        self.runtime.start_clicked("星塔_编队秘纹_agent", setup)
         return True
 
 
@@ -206,7 +195,7 @@ class NoteContinue(RuntimeCallback, CustomAction):
         if context.tasker.stopping:
             return False
         self.runtime.confirm_start(context, argv.node_name)
-        image = Interactor.capture(context)
+        image = ui_flow.capture(context)
         if context.tasker.stopping:
             return False
         self.runtime.note_decisions.observe_result(context, image)

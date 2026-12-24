@@ -1,16 +1,17 @@
 """Read one located payable amount after the shelf's ink-color filter."""
 import re
 
+from custom.climb_tower.climb_tower_shop.context import ITEM_STANDARD_PRICES
+
 
 AMOUNT = re.compile(r"\W*([0-9]+)\W*")
 
 
-def price_key(name, quantity):
-    if name == "potential_drink":
-        return "potential_drink"
+def standard_price(name, quantity):
+    """Undiscounted price in the native shop table, or None for an unknown good."""
     if name.startswith("melody_of_"):
-        return f"melody_{quantity}"
-    return None
+        name = f"melody_{quantity}"
+    return ITEM_STANDARD_PRICES.get(name)
 
 
 def payable_amount(rows, roi, standard_price):

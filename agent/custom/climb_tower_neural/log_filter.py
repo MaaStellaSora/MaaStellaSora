@@ -5,7 +5,6 @@ import logging
 
 
 class ModelLogFilter(logging.Filter):
-    PREPARATION_IMPORTED_KEY = "agent.custom.action.climb_tower_preparation.run.imported"
     LEGACY_LOGGERS = (
         "custom.climb_tower.climb_tower_potential.",
         "custom.climb_tower.climb_tower_shop.",
@@ -25,11 +24,6 @@ class ModelLogFilter(logging.Filter):
                 self._console_handlers.append(handler)
 
     def filter(self, record):
-        if (self._active.get() and record.levelno == logging.INFO
-                and record.name == "custom.climb_tower.climb_tower_preparation"
-                and (getattr(record, "i18n_key", None) == self.PREPARATION_IMPORTED_KEY
-                     or record.msg == f"${self.PREPARATION_IMPORTED_KEY}")):
-            return False
         # Maa enables DEBUG_MODE after importing custom callbacks.
         if any(handler.level <= logging.DEBUG for handler in self._console_handlers):
             return True
@@ -37,8 +31,8 @@ class ModelLogFilter(logging.Filter):
                     and record.name.startswith(self.LEGACY_LOGGERS))
 
     @contextmanager
-    def scope(self, value_model=True):
-        token = self._active.set(value_model)
+    def scope(self):
+        token = self._active.set(True)
         try:
             yield
         finally:

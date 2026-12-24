@@ -1,16 +1,15 @@
-"""Associate tower bag cards across pages and assemble the preset evidence."""
+"""Associate tower bag cards across pages and confirm the three members' presets."""
 from collections import Counter
 from dataclasses import dataclass
 import re
 
-from .bag_navigation import CONTROLS, TEXT_RULES, _knob
-from .bag_preset_card import BagCard, DETAIL_TITLE_ROI, join_title
+from . import ui_flow
+from .bag_preset_card import BagCard, TEXT_RULES, join_title
 from .bag_preset_image import (
-    COLUMNS, LIST_BOX, ROW_CARD_COUNTS, ROW_OFFSETS, THUMB_NODE, content_shift,
-    headers, inside, matches, scrollbar_at_bottom,
+    CARD_SIZE, COLUMNS, LIST_BOX, ROW_CARD_COUNTS, ROW_OFFSETS, THUMB_NODE, all_cards_knob,
+    content_shift, headers, inside, matches, scrollbar_at_bottom,
 )
-from .image_ops import resize_cubic
-from .interactor import Interactor
+from .image_ops import normalize_image
 from .name_matching import BAG_HEADER_MIN_SCORE, clean_name
 from .note_ocr import read_text
 from .preset_tool import (
@@ -19,6 +18,11 @@ from .preset_tool import (
 
 
 OBTAINED_COUNT = re.compile(TEXT_RULES["obtained_count_pattern"])
+
+
+def _obtained_counts(rows):
+    return {int(match[1]) for row in rows if row["score"] >= .85
+            and (match := OBTAINED_COUNT.fullmatch(row["text"]))}
 
 
 @dataclass(frozen=True)
@@ -34,9 +38,7 @@ class DetailTarget:
     _card: BagCard
 
     def matches_list_name(self, key):
-        return any(row["source"] == "page" and row["score"] >= .85
-            and clean_name(row["text"], keep_long_vowel=True) == key
-            for row in self._card.readings)
+        return any(clean_name(row["text"], keep_long_vowel=True) == key for row in self._card.page_readings())
 
 
 class BagPresetReader:
@@ -46,7 +48,6 @@ class BagPresetReader:
         self._frame = 0
         self._offset = 0
         self._members = []
-        self._display_conditions = {}
         self._missing = ["collection_tab:not_found"]
         self._catalog = catalog
 
@@ -67,7 +68,7 @@ class BagPresetReader:
         return card.missing(provisional=bool(clean_name(member.get("name"))) and not self._known_member(member))
 
     def screenshot(self):
-        return self.record_frame(Interactor.capture(self.context))
+        return self.record_frame(ui_flow.capture(self.context))
 
     def record_frame(self, image):
         if self.context.tasker.stopping:
@@ -75,35 +76,26 @@ class BagPresetReader:
         if image is None or not image.size:
             raise ValueError("背包潜能截图缺失")
         self.capture_size = image.shape[1], image.shape[0]
-        if image.shape[:2] != (720, 1280):
-            image = resize_cubic(image, (1280, 720))
         self._frame += 1
-        return image
+        return normalize_image(image)
 
-    def read_control(self, image, name):
-        control = CONTROLS[name]
-        try:
-            knob = _knob(image, control["roi"])
-        except ValueError:
-            self._missing = [f"{name}:unreadable"]
-            return None
-        if knob["right"] != control["right"]:
-            self._missing = [f"{name}:wrong_position"]
+    def read_all_cards(self, image):
+        """Locate the All Cards switch and note why the list may leave cards out."""
+        knob = all_cards_knob(image)
+        if knob is None:
+            self._missing = ["all_cards:unreadable"]
+        elif knob.right:
+            self._missing = ["all_cards:wrong_position"]
         return knob
 
     def pending_collection(self, *, skills_visible):
         self._missing = ["collection_tab:switch_unconfirmed" if skills_visible else "collection_list:unconfirmed"]
 
     def confirm_display(self, image):
-        controls = {}
-        for name, control in CONTROLS.items():
-            knob = self.read_control(image, name)
-            if knob is None or knob["right"] != control["right"]:
-                return False
-            controls[name] = dict(knob, roi=control["roi"])
+        knob = self.read_all_cards(image)
+        if knob is None or knob.right:
+            return False
         self._missing = ["list_position"]
-        self._display_conditions[self._frame] = dict(frame=self._frame,
-            basis="observed_white_knob_positions", controls=controls)
         return True
 
     def at_bottom(self):
@@ -167,8 +159,7 @@ class BagPresetReader:
         return DetailTarget(box, card)
 
     def confirm_detail(self, target: DetailTarget, text, current):
-        target._card.name_evidence = dict(text=text, source="selected_detail_title",
-            source_frame=self._frame, source_roi=list(DETAIL_TITLE_ROI), card_box=list(target.box))
+        target._card.confirmed_name = text
         self._missing.pop(0)
         self.remember_view(current)
 
@@ -205,39 +196,26 @@ class BagPresetReader:
             position = y + self._offset
             member = next((row for row in self._members if abs(row["position"] - position) < 12), None)
             if member is None:
-                member = dict(position=position, name="", obtained_count=None, header_readings=[],
-                              obtained_readings=[],
-                              cards=[BagCard("", index) for index in range(sum(ROW_CARD_COUNTS))])
+                member = dict(position=position, name="", header_rank=(), obtained_count=None,
+                              cards=[BagCard(index) for index in range(sum(ROW_CARD_COUNTS))])
                 self._members.append(member)
                 self._members.sort(key=lambda row: row["position"])
             names = [row for row in texts if inside(row, (295, y - 10, 460, 35)) and row["score"] >= .65]
             if not names:
                 names = read_text(self.context, image, (295, max(80, y - 10), 460, 35))
             if names:
-                reading = names[0] if len(names) == 1 else dict(
-                    text=join_title(names), score=min(row["score"] for row in names), fragments=names)
-                member["header_readings"].append(dict(reading, frame=self._frame))
-                length = len(clean_name(reading["text"]))
-                score = reading["score"]
-                rank = (score >= BAG_HEADER_MIN_SCORE, length, score)
-                if length and rank > member.get("header_rank", ()):
-                    member["name"] = reading["text"]
-                    member["header_rank"] = rank
+                text, score = join_title(names), min(row["score"] for row in names)
+                rank = (score >= BAG_HEADER_MIN_SCORE, len(clean_name(text)), score)
+                if rank[1] and rank > member["header_rank"]:
+                    member["name"], member["header_rank"] = text, rank
             if not member["name"]:
                 missing.append(f"member@{position}:name")
             if member["obtained_count"] is not None:
                 continue
-            count_rows = [row for row in texts if inside(row, (x + 14, y - 10, 78, 35))]
-            member["obtained_readings"].extend(dict(row, frame=self._frame) for row in count_rows)
-            totals = {int(match[1]) for row in count_rows if row["score"] >= .85
-                      and (match := OBTAINED_COUNT.fullmatch(row["text"]))}
-            if not totals:
-                count_rows = read_text(self.context, image, (x + 14, y - 10, 78, 35), only_rec=True,
-                                       expected=(TEXT_RULES["obtained_count_pattern"],))
-                member["obtained_readings"].extend(dict(row, frame=self._frame,
-                    source="obtained_count_crop") for row in count_rows)
-                totals = {int(match[1]) for row in count_rows if row["score"] >= .85
-                          and (match := OBTAINED_COUNT.fullmatch(row["text"]))}
+            count_box = (x + 14, y - 10, 78, 35)
+            totals = _obtained_counts(row for row in texts if inside(row, count_box)) or _obtained_counts(
+                read_text(self.context, image, count_box, only_rec=True,
+                          expected=(TEXT_RULES["obtained_count_pattern"],)))
             if len(totals) == 1:
                 member["obtained_count"] = totals.pop()
             else:
@@ -247,13 +225,9 @@ class BagPresetReader:
         for member, card, _, box in self._visible_cards():
             if card.name()[1]:
                 continue
-            left, top, _, _ = box
-            name_box = (left + 3, top + 108, 112, 39)
-            rows = [row for row in texts if inside(row, name_box) and row["score"] >= .6]
-            card.add_name(rows, name_box, "page", self._frame)
-            a, b, w, h = name_box
+            a, b, w, h = name_box = (box[0] + 3, box[1] + 108, 112, 39)
+            card.add_name([row for row in texts if inside(row, name_box) and row["score"] >= .6], frame=self._frame)
             card.crop = image[b:b + h, a:a + w].copy()
-            card.crop_box, card.crop_frame = list(name_box), self._frame
         thumbs = matches(self.context, THUMB_NODE, image, LIST_BOX, .7)
         for member, card, index, box in self._visible_cards():
             if self.context.tasker.stopping:
@@ -261,7 +235,7 @@ class BagPresetReader:
             visible += 1
             if not self._card_missing(member, card):
                 continue
-            if not card.read_state(self.context, image, box, texts, thumbs, self._frame,
+            if not card.read_state(self.context, image, box, texts, thumbs,
                                    first_member=member is self._members[0]):
                 missing.append(_CardIssue(member["position"], index, "rarity"))
                 continue
@@ -281,8 +255,8 @@ class BagPresetReader:
             for relative, count in zip(ROW_OFFSETS, ROW_CARD_COUNTS):
                 top = round(origin + relative)
                 for column, card in enumerate(member["cards"][index:index + count]):
-                    if 98 <= top and top + 148 <= 688:
-                        yield member, card, index + column + 1, (COLUMNS[column], top, 118, 148)
+                    if 98 <= top and top + CARD_SIZE[1] <= 688:
+                        yield member, card, index + column + 1, (COLUMNS[column], top, *CARD_SIZE)
                 index += count
 
     def _finish_names(self):
@@ -305,22 +279,17 @@ class BagPresetReader:
             cards = []
             for card in member["cards"]:
                 label = f"背包角色{role}卡片{card.index + 1}"
-                if not card.observations:
+                if not card.seen:
                     raise ValueError(f"{label}未覆盖")
-                for field, values in (("品质", card.rarities), ("等级", card.levels), ("推荐等级", card.targets)):
-                    if len(values) != 1:
-                        reason = "读数冲突" if values else "未读到"
-                        raise ValueError(f"{label}{field}{reason}")
+                unread = card.missing()
+                for field, title in (("rarity", "品质"), ("level", "等级"), ("target_level", "推荐等级")):
+                    if field in unread:
+                        raise ValueError(f"{label}{title}未读到")
                 name, confirmed = card.name()
-                target = next(iter(card.targets))
-                level = next(iter(card.levels))
                 if not confirmed and not card.name_deferred and (self._known_member(member) or not clean_name(name)):
-                    raise ValueError(f"背包角色{role}卡片{card.index + 1}完整名称未确认")
-                cards.append(dict(name=name, rarity_class=card.rarity, target_level=target,
-                    level=level, name_confirmed=confirmed,
-                    raw=dict(name_readings=card.readings, observations=card.observations,
-                             name_confirmation=card.name_evidence,
-                             bag_display_index=card.index)))
+                    raise ValueError(f"{label}完整名称未确认")
+                cards.append(dict(name=name, rarity_class=card.rarity, target_level=card.target,
+                    level=card.level, name_confirmed=confirmed))
                 if card.name_deferred and not confirmed:
                     cards[-1]["name_deferred"] = True
             if Counter(card["rarity_class"] for card in cards) != {"core": 4, "rare": 3, "common": 9}:
@@ -330,12 +299,7 @@ class BagPresetReader:
             if sum(card["level"] > 0 for card in cards) != member["obtained_count"]:
                 raise ValueError(f"背包角色{role}实际持有与标题种数不一致")
             party.append(dict(role=role, name=member["name"], obtained_count=member["obtained_count"],
-                cards=cards, raw=dict(header_readings=member["header_readings"],
-                    obtained_count_readings=member["obtained_readings"],
-                    display_conditions=[self._display_conditions[frame] for frame in sorted(
-                        {row["frame"] for card in member["cards"] for row in card.observations})],
-                    role_basis="game_team_list_order",
-                    catalogue_order="bag_display_order", real_draw_pool_order="unknown")))
+                header_confirmed=member["header_rank"][0], cards=cards))
         if len(party) != 3:
             raise ValueError(f"背包只读到{len(party)}名角色")
         return party

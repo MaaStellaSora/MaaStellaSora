@@ -1,14 +1,8 @@
 """Inventory observations, tower scopes and carried off-tower readings."""
 from copy import deepcopy
-from dataclasses import dataclass, replace
-from datetime import datetime
+from dataclasses import dataclass
 
 from .note_catalog import MELODIES, TOWER_ELEMENTS, note_ids, visible_melodies_for_tower
-
-
-TOWER_INVENTORY_PAGES = frozenset({
-    "bag", "event", "event_menu", "field", "result", "associated_skill", "level_up",
-})
 
 
 def unresolved_melodies(observation):
@@ -39,17 +33,6 @@ def _unknown_counts():
     return dict.fromkeys(MELODIES)
 
 
-def _timestamp():
-    return datetime.now().astimezone().isoformat(timespec="milliseconds")
-
-
-@dataclass(frozen=True)
-class NoteReadAttempt:
-    reason: str
-    bag_restored: bool | None = None
-    observed: bool = True
-
-
 @dataclass(frozen=True)
 class InventoryReading:
     observation: dict
@@ -58,10 +41,9 @@ class InventoryReading:
 
 @dataclass(frozen=True)
 class NoteReadEvidence:
-    """The latest attempt and the exact inventory reading it accepted."""
+    """The latest attempt, its failure if incomplete, and the exact inventory reading it accepted."""
 
-    read_revision: int = 0
-    attempt: NoteReadAttempt = NoteReadAttempt("notes_not_observed")
+    failure: str = "notes_not_observed"
     observation: dict | None = None
     inventory: InventoryReading | None = None
 
@@ -74,15 +56,6 @@ class NoteReadEvidence:
         unread = unresolved_melodies(observed)
         return {key: value for key, value in observed.get("counts", {}).items() if value is not None and key not in unread}
 
-    def record(self):
-        status = dict(complete=self.complete, reason=None if self.complete else self.attempt.reason,
-                      revision=self.read_revision)
-        if not self.complete and self.observation:
-            status["observed_counts"] = self.directly_observed_counts()
-        if self.attempt.bag_restored is not None:
-            status.update(bag_attempted=True, page_restored=self.attempt.bag_restored)
-        return status
-
 
 @dataclass(frozen=True)
 class InitialNoteInventory:
@@ -92,8 +65,8 @@ class InitialNoteInventory:
 
 
 class NoteInventory:
-    def __init__(self, *, latest_read=None):
-        self.latest_read = NoteReadEvidence() if latest_read is None else latest_read
+    def __init__(self):
+        self.latest_read = NoteReadEvidence()
         self.tower = None
         self.active_melodies = ()
         self.visible_melodies = ()
@@ -116,30 +89,27 @@ class NoteInventory:
     def revision(self):
         return self._current_snapshot["revision"] or 0
 
-    @property
-    def current_observation(self):
-        return deepcopy(self._current_snapshot)
-
     def initial_inventory(self):
         return InitialNoteInventory(self.tower, dict(self.initial), self._initial_complete)
 
-    def record_attempt(self, observation, attempt, *, inventory=None):
-        self.latest_read = NoteReadEvidence(self.latest_read.read_revision + 1, attempt, observation, inventory)
+    def record_attempt(self, observation, failure, *, inventory=None):
+        self.latest_read = NoteReadEvidence(failure, observation, inventory)
 
-    def stage_read(self, observation, *, attempt=None):
+    def stage_read(self, observation, *, opening_page=None, failure=None):
+        """Keep a bag read beside the current snapshot, without advancing the accounting baseline."""
+        if opening_page is not None:
+            self.cache_spend_extras(observation, page=opening_page)
         self._staged_read = (InventoryReading(deepcopy(observation), self.revision)
                              if observation is not None else None)
-        if attempt is not None:
-            self.record_attempt(self._staged_read.observation if self._staged_read else None, attempt,
+        if failure is not None:
+            self.record_attempt(self._staged_read.observation if self._staged_read else None, failure,
                                 inventory=self._staged_read)
 
-    def _active_read(self):
+    def decision_observation(self):
+        """The opening bag read until the first inventory page replaces it."""
         if self._staged_read is not None and self._staged_read.inventory_revision == self.revision:
             return self._staged_read.observation
         return self._current_snapshot
-
-    def decision_observation(self):
-        return deepcopy(self._active_read())
 
     def _counts_with_persistent_evidence(self, observation):
         values = dict(observation.get("counts", {}))
@@ -176,7 +146,7 @@ class NoteInventory:
 
     def decision_counts(self, *, carry_last_displayed=False):
         """Use confirmed off-tower facts and, for scoring only, the previous display."""
-        values = self._counts_with_persistent_evidence(self._active_read())
+        values = self._counts_with_persistent_evidence(self.decision_observation())
         if carry_last_displayed:
             for melody, value in self.last_displayed_counts.items():
                 if values.get(melody) is None and value is not None:
@@ -207,7 +177,7 @@ class NoteInventory:
             *(key for key, value in self.last_displayed_counts.items() if value is not None and value > 0),
             *displayed)))
 
-    def cache_spend_extras(self, observation, *, page="bag_detail", observed_at=None):
+    def cache_spend_extras(self, observation, *, page):
         """Remember actual off-tower reads without advancing an inventory frame.
 
         Ordinary gains cannot add off-tower notes. These component readings
@@ -228,9 +198,7 @@ class NoteInventory:
         for melody in extras:
             count = None if melody in unresolved else counts.get(melody)
             self._spend_extras[melody] = dict(count=count, valid=count is not None,
-                page=page or raw.get("page") or raw.get("layout") or "inventory",
-                observed_at=observed_at or raw.get("observed_at") or raw.get("timestamp") or _timestamp(),
-                revision=self.revision, source=raw.get("sources", {}).get(melody, "inventory"),
+                page=page or "inventory", revision=self.revision, source=raw.get("sources", {}).get(melody, "inventory"),
                 readings=deepcopy([row for row in readings if row.get("melody") == melody]))
             if count == 0:
                 self._possible_spend_extras.discard(melody)
@@ -265,7 +233,7 @@ class NoteInventory:
         return dict(counts=_unknown_counts(), sources=dict.fromkeys(MELODIES, "unknown"),
                     scope_melodies=list(self.visible_melodies),
                     complete=False, missing=list(self.tracked_melodies), incomplete=[],
-                    conflicts=[], page=None, observed_at=None, revision=None)
+                    conflicts=[], page=None, revision=None)
 
     def _snapshot(self, observation, page, revision):
         raw = observation
@@ -279,12 +247,11 @@ class NoteInventory:
         observed.update(raw.get("conflicts", ()))
         observed.update(raw.get("incomplete", ()))
         self._track(observed)
-        page = page or raw.get("page") or raw.get("layout")
         # In-run bars always show the tower's nine types, regardless of the
         # party or extra elements supplied by discs. OCR does not choose this
         # scope. Settlement appends held extras, but omits unheld extras even
         # if a requirement previously displayed their explicit zero count.
-        scope = (self.visible_melodies if page in TOWER_INVENTORY_PAGES else
+        scope = (self.visible_melodies if page in ("event", "result") else
                  self.inventory_scope(raw.get("scope_melodies", ())) if page == "settlement" else
                  tuple(raw.get("scope_melodies", self.tracked_melodies)))
         conflicts = list(raw.get("conflicts", ()))
@@ -303,9 +270,7 @@ class NoteInventory:
                              for key, value in counts.items()},
                     scope_melodies=list(scope),
                     complete=bool(complete), missing=missing, incomplete=incomplete,
-                    conflicts=conflicts, page=page,
-                    observed_at=raw.get("observed_at") or raw.get("timestamp") or _timestamp(),
-                    revision=revision, observation=deepcopy(observation))
+                    conflicts=conflicts, page=page, revision=revision, observation=deepcopy(observation))
 
     def begin(self, supply, tower):
         """Initialize a new run from the right-hand supply total exactly once.
@@ -349,23 +314,22 @@ class NoteInventory:
         self._current_snapshot = dict(counts=deepcopy(self.initial), sources=deepcopy(self.initial_sources),
                                       scope_melodies=list(self.tracked_melodies),
                                       complete=bool(complete), missing=missing, incomplete=[], conflicts=conflicts,
-                                      page="initial_supply", observed_at=_timestamp(), revision=0)
-        if self.latest_read.complete:
-            self.latest_read = replace(self.latest_read, inventory=InventoryReading(self._current_snapshot, self.revision))
+                                      page="initial_supply", revision=0)
+        self.record_attempt(dict(complete=supply.get("complete", True)), "starting_supply_incomplete",
+                            inventory=InventoryReading(self._current_snapshot, self.revision))
         if not complete:
             self._possible_spend_extras.update(key for key in MELODIES if key not in self.visible_melodies)
         self.cache_spend_extras(dict(counts=values, sources=self.initial_sources,
             readings=entries,
             missing=[key for key, value in values.items() if value is None], conflicts=conflicts),
-            page="initial_supply", observed_at=self._current_snapshot["observed_at"])
+            page="initial_supply")
 
-    def observe(self, observation, page, *, purchase_operation=None, attempt=None):
+    def observe(self, observation, page, *, purchase_operation=None, failure=None):
         snapshot = self._snapshot(observation, page, self.revision + 1)
         if purchase_operation is not None:
             snapshot["purchase_operation"] = purchase_operation
         self._current_snapshot = snapshot
-        self.cache_spend_extras(observation, page=snapshot["page"], observed_at=snapshot["observed_at"])
-        if attempt is not None:
-            self.record_attempt(snapshot["observation"] if attempt.observed else None, attempt,
-                                inventory=InventoryReading(snapshot, self.revision))
+        self.cache_spend_extras(observation, page=snapshot["page"])
+        if failure is not None:
+            self.record_attempt(snapshot["observation"], failure, inventory=InventoryReading(snapshot, self.revision))
         return snapshot

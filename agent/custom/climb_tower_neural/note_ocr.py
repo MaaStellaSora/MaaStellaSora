@@ -12,7 +12,7 @@ import numpy as np
 
 from .image_ops import (
     bgr_to_gray, gray_to_bgr, in_range, laplacian_variance,
-    resize_cubic, resize_cubic_for_roi, resize_linear,
+    resize_cubic_for_roi, resize_linear,
 )
 from .paths import data_path
 from .note_catalog import COMMON_MELODIES, MELODIES, tower_from_melodies, visible_melodies_for_tower
@@ -21,30 +21,19 @@ from .note_catalog import COMMON_MELODIES, MELODIES, tower_from_melodies, visibl
 ICON_NODE = "星塔_背包_识别音符_agent"
 COUNT_NODE = "星塔_背包_识别音符数量_agent"
 TEXT_NODE = "NoteOCR_Text"
-TEXT_RULE_NODES = {
-    "bag_count": "星塔_音符采集_背包数量",
-    "concerto_level": "星塔_音符采集_协奏等级",
-    "event": "星塔_音符采集_事件文本规则",
-}
+BAG_COUNT_NODE = "星塔_音符采集_背包数量"
+CONCERTO_LEVEL_NODE = "星塔_音符采集_协奏等级"
 
 
 OCR_RULES = json.loads(data_path("note_ocr_rules.json").read_text(encoding="utf-8"))
-
-
-def text_rules(context, kind):
-    """Use the active region's Pipeline rules, with shipped offline defaults."""
-    node = getattr(context, "get_node_data", lambda name: None)(TEXT_RULE_NODES[kind]) or {}
-    return node.get("attach", {}).get("text_rules", OCR_RULES["text_rules"][kind])
-
-
 # Regions describe layouts, while individual digits remain anchored to icons.
 INVENTORY_RULES = OCR_RULES["inventory"]
 INVENTORY_REGIONS = {key: tuple(value) for key, value in INVENTORY_RULES["regions"].items()}
 
 
-def normalize_image(image):
-    """Resize a Maa client-area image to the pipeline coordinates."""
-    return resize_cubic(image, (1280, 720))
+def text_rules(context, node):
+    """Patterns the active region's resource gives for interpreting this node's text."""
+    return context.get_node_data(node)["attach"]["text_rules"]
 
 
 def retain_read_conflicts(previous, current):
@@ -134,13 +123,13 @@ def find_icons(context, image, roi, scales=None, threshold=None, melodies=MELODI
     return sorted(unique, key=lambda item: (item["box"][1], item["box"][0]))
 
 
-def _numeric_values(records):
+def numeric_values(records):
     return {int(item["text"]) for item in records
             if valid_text(item, OCR_RULES["ocr"]["numeric_confidence"])
             and re.fullmatch(OCR_RULES["ocr"]["numeric_pattern"], item.get("text", ""))}
 
 
-def white_glyph_image(image, roi):
+def _white_glyph_image(image, roi):
     """Isolate the existing white count glyphs for the small-number retry."""
     left, top, width, height = roi
     crop = image[top:top + height, left:left + width]
@@ -153,6 +142,16 @@ def white_glyph_image(image, roi):
     border, scale = rules["border"], rules["scale"]
     glyphs = np.pad((~glyph_mask).astype(np.uint8) * 255, border, constant_values=255)
     return gray_to_bgr(resize_linear(glyphs, scale=scale))
+
+
+def confirm_count(image, roi, records, read):
+    """Return the one count these records agree on, adding a read of the isolated digits if needed."""
+    values = numeric_values(records)
+    if len(values) != 1 and (glyphs := _white_glyph_image(image, roi)) is not None:
+        retried = [dict(row, box=list(roi)) for row in read(glyphs)]
+        records.extend(retried)
+        values |= numeric_values(retried)
+    return next(iter(values)) if len(values) == 1 else None
 
 
 def _locate_inventory_bar(image, icons, visible_melodies, *, append_elements=False):
@@ -244,34 +243,19 @@ def _read_count(context, image, icon, layout):
     # Settlement icons vary slightly in vertical alignment. Keep the digit's
     # upper strokes inside the ROI for every icon in that row.
     offset = INVENTORY_RULES["settlement_count_offset" if layout == "settlement" else "count_offset"]
-    detail = context.run_recognition(COUNT_NODE, image, {
-        COUNT_NODE: {"recognition": {"param": {
-            "roi": icon["box"],
-            "roi_offset": offset,
-            "replace": [], "expected": [],
-        }}},
-    })
-    records = _records(detail)
-    values = _numeric_values(records)
-    if len(values) != 1:
-        x, y, width, height = icon["box"]
-        roi = [max(0, x + offset[0]), y + offset[1],
-               width + offset[2], height + offset[3]]
-        text_image = white_glyph_image(image, roi)
-        if text_image is not None:
-            retry = context.run_recognition(COUNT_NODE, text_image, {
-                COUNT_NODE: {"recognition": {"param": {
-                    "roi": [0, 0, text_image.shape[1], text_image.shape[0]],
-                    "roi_offset": [0, 0, 0, 0],
-                    "replace": [], "expected": [],
-                }}},
-            })
-            retried = _records(retry)
-            for item in retried:
-                item.update(box=roi, preprocessing="white_glyphs_3x")
-            records.extend(retried)
-            values.update(_numeric_values(retried))
-    return (next(iter(values)) if len(values) == 1 else None), records
+
+    def read(image, roi, roi_offset):
+        return _records(context.run_recognition(COUNT_NODE, image, {
+            COUNT_NODE: {"recognition": {"param": {
+                "roi": roi, "roi_offset": roi_offset, "replace": [], "expected": []}}},
+        }))
+
+    x, y, width, height = icon["box"]
+    roi = [max(0, x + offset[0]), y + offset[1], width + offset[2], height + offset[3]]
+    records = read(image, icon["box"], offset)
+    count = confirm_count(image, roi, records, lambda glyphs: read(
+        glyphs, [0, 0, glyphs.shape[1], glyphs.shape[0]], [0, 0, 0, 0]))
+    return count, records
 
 
 def configured_tower_melodies(context):
@@ -317,10 +301,11 @@ def read_inventory(context, image, layout, *, tower=None):
     readings = []
     for icon in icons:
         current, raw = _read_count(context, image, icon, layout)
+        values = numeric_values(raw)
         readings.append({"melody": icon["melody"], "source": "inventory",
                          "current": current, "raw": raw, "box": icon["box"],
                          "icon_score": icon["score"],
-                         "conflicting_values": sorted(_numeric_values(raw)) if len(_numeric_values(raw)) > 1 else []})
+                         "conflicting_values": sorted(values) if len(values) > 1 else []})
     if layout == "settlement" and bar["bar_present"]:
         visible_melodies = tuple(dict.fromkeys((*visible_melodies, *(item["melody"] for item in icons))))
         for slot, melody in enumerate(bar["bar_evidence"]["observed_order"]):

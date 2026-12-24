@@ -2,13 +2,13 @@
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
-from . import RuntimeCallback
+from . import RuntimeCallback, ui_flow
 from .event_mapping import compatible_questions, match_event
 from .event_reader import read_menu_text
 from .events import analyze_model_event, read_event_menu, stop_on_incomplete_menu
-from .interactor import Interactor
-from .pages import BAG_RETURN_PAGES, classify
-from .ui_flow import read_until
+from .language import configured_language
+from .note_interval import NoteEffect, NoteEventChoice
+from .pages import CHOICE_RESULT_PAGES, classify
 
 
 def _event_choice_record(decision):
@@ -34,11 +34,10 @@ def _record_menu(runtime, reading):
 class EventPrepare(RuntimeCallback, CustomAction):
     """Close pending note evidence before recognizing and scoring an event."""
     def run(self, context, argv):
-        context = self.runtime.collector.reads.context(context)
         self.runtime.confirm_start(context, argv.node_name)
         if not self.runtime.ensure_tracker(context, "event"):
             return False
-        image = Interactor.capture(context)
+        image = ui_flow.capture(context)
         with self.runtime.ui_logs.scope():
             # Inventory consumes the last frame accepted by this wait, and each
             # wallet read publishes evidence. Scoring observes a new frame after
@@ -59,25 +58,25 @@ class EventPrepare(RuntimeCallback, CustomAction):
 
 class Event(RuntimeCallback, CustomRecognition):
     def analyze(self, context, argv):
-        context = self.runtime.collector.reads.context(context)
         with self.runtime.ui_logs.scope():
             reading = read_event_menu(context, argv.image, self.runtime)
             if context.tasker.stopping:
                 return CustomRecognition.AnalyzeResult(box=None, detail={})
             event_id = _record_menu(self.runtime, reading)
-            result = analyze_model_event(context, self.runtime, reading, event_id=event_id, page_key=reading.page_key)
+            result = analyze_model_event(context, self.runtime, reading, event_id=event_id)
         if result.box is None:
             return result
         decision = self.runtime.session.event_decision
         detail = decision.detail
         selection = self.runtime.session.select_event_choice(decision.event_id, decision.box, _event_choice_record(decision))
         choice_record_id = self.runtime.collector.event_choice(selection, observed_coins=detail.get("observed_coins"))
-        self.runtime.note_decisions.before_event(context,
-            event_id=selection["event_id"] if selection else None, event_choice_record_id=choice_record_id,
-            choice=decision.text, consequence=decision.consequence, note_effect=detail.get("note_effect"),
+        effect = detail.get("note_effect")
+        self.runtime.notes.before_event(decision.event_id, NoteEventChoice(
+            choice=decision.text, consequence=decision.consequence,
+            effect=NoteEffect.from_rule(effect) if effect is not None else None,
             model_event_id=detail.get("event"), option_id=detail.get("option"),
-            floor=detail.get("floor"), floor_confirmed=detail.get("floor_confirmed", False),
-            floor_candidates=detail.get("floor_candidates", ()))
+            event_choice_record_id=choice_record_id,
+            floor_candidates=tuple(detail.get("floor_candidates", ()))), floor=detail.get("floor"))
         return result
 
 
@@ -86,9 +85,9 @@ class NoteEventClick(RuntimeCallback, CustomAction):
     FIRST_CLICK = "星塔_神经网络_事件_点击"
 
     def _current_choice(self, context, image, cached):
-        if classify(context, image, candidates=BAG_RETURN_PAGES | {"settlement"}) != "event":
+        if classify(context, image, candidates=CHOICE_RESULT_PAGES) != "event":
             return None
-        language = self.runtime.language(context)
+        language = configured_language(context)
         question, choices = read_menu_text(context, image, language)
         event, options = cached.menu_identity
         if len(choices) != len(options) or not compatible_questions(cached.page_key[0], question):
@@ -100,67 +99,62 @@ class NoteEventClick(RuntimeCallback, CustomAction):
             return None
         index = next(i for i, option in matched[1].items() if option == options[cached.index])
         return dict(actual_box=list(choices[index].box), selected_ui_index=index,
-                    observations=getattr(choices[index], "observations", {}))
+                    observations=choices[index].observations)
 
     def run(self, context, argv):
-        context = self.runtime.collector.reads.context(context)
         tracker = self.runtime.tracker
         cached = self.runtime.session.event_decision
         if tracker is None or cached is None or context.tasker.stopping:
             return False
         restored, inventory_navigation = self.runtime.note_decisions.prepare_event_inventory(context)
-        if inventory_navigation or not restored:
+        recheck_menu = inventory_navigation or not restored
+        evidence = None
+        if recheck_menu:
             # A bag visit invalidates the old input frame. Locate the same
             # option again before issuing this event's initial click.
-            evidence = read_until(context, lambda ctx, image: self._current_choice(ctx, image, cached))
-            if evidence is None:
-                return False
-            evidence["selection_basis"] = "returned_menu_recognition"
-        else:
-            box = list(argv.box)
-            if box != cached.box:
-                return False
-            evidence = dict(actual_box=box, selected_ui_index=cached.index, selection_basis="decision_recognition")
+            evidence = ui_flow.read_until(context, lambda ctx, image: self._current_choice(ctx, image, cached))
+            if evidence is not None:
+                evidence["selection_basis"] = "returned_menu_recognition"
+        elif list(argv.box) == cached.box:
+            evidence = dict(actual_box=cached.box, selected_ui_index=cached.index,
+                            selection_basis="decision_recognition")
         if context.tasker.stopping:
             return False
+        if evidence is None:
+            missing = "returned_event_menu" if recheck_menu else "event_choice_box"
+            self.runtime.stop_model(context, "event_choice_unconfirmed", phase="event",
+                missing=(missing,), event_id=cached.event_id,
+                event_mapping=dict(event=cached.detail.get("event"), option=cached.detail.get("option")))
+            return False
 
-        retry_allowed = False
         previous_transition = transition = None
         transition_seen = False
-        pages = BAG_RETURN_PAGES | {"settlement"}
-        # A hit here only selects a Pipeline branch. The graph owns both clicks.
-        marker = [0, 0, 1, 1]
 
         def finish_waiting(context, image):
             nonlocal previous_transition, transition, transition_seen
-            page = classify(context, image, candidates=pages)
-            current = page if page in pages and page != "event" else None
+            page = classify(context, image, candidates=CHOICE_RESULT_PAGES)
+            current = page if page in CHOICE_RESULT_PAGES - {"event"} else None
             if current is not None:
                 transition_seen = True
                 if current == previous_transition:
                     transition = current
-                    return marker
+                    return ui_flow.HIT
             previous_transition = current
             return None
 
         def check_retry(context, image):
-            nonlocal retry_allowed
-            retry_allowed = not transition_seen and bool(
-                self._current_choice(context, image, cached))
-            return marker if retry_allowed else None
+            unchanged = not transition_seen and self._current_choice(context, image, cached)
+            return ui_flow.HIT if unchanged else None
 
         def retry_target(context, image):
-            nonlocal retry_allowed, evidence
-            if transition_seen or not retry_allowed:
-                return None
-            retry_allowed = False
-            current = self._current_choice(context, image, cached)
+            nonlocal evidence
+            current = None if transition_seen else self._current_choice(context, image, cached)
             if not current:
                 return None
             evidence = dict(current, selection_basis="retry_menu_recognition")
             return evidence["actual_box"]
 
-        result = Interactor.run_observed_task(context, self.FIRST_CLICK, {
+        result = ui_flow.run_observed_task(context, self.FIRST_CLICK, {
             "星塔_神经网络_事件_结束等待": finish_waiting,
             "星塔_神经网络_事件_检查补点": check_retry,
             "星塔_神经网络_事件_补点": retry_target,
@@ -182,8 +176,8 @@ class NoteEventClick(RuntimeCallback, CustomAction):
             decision = confirmed.decision
             self.runtime.notes.confirm_event_choice(event_id=decision.event_id,
                 result_after_click=transition == "note_confirm")
-            self.runtime.collector.event_clicked(confirmed.observation, dict(evidence, node_name=argv.node_name,
-                decision_box=decision.box, confirmation_basis="stable_event_page_transition"))
+            self.runtime.collector.event_clicked(confirmed.observation,
+                dict(evidence, confirmation_basis="stable_event_page_transition"))
             if self.runtime.tracker is not None:
                 self.runtime.tracker.commit_event_route(decision.route_afterstate, decision.forecast_afterstate)
         return True

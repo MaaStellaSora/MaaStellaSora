@@ -2,31 +2,23 @@
 from collections import Counter
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from .critic.environment import sim
-from .critic.rules import MAX_POTENTIAL_LEVEL, shared_enhancement_bonus
+from .critic.presets import DeploymentPreset
+from .critic.rules import shared_enhancement_bonus
 from .decision_log import DecisionOutput, ForecastState
-from .name_matching import clean_name as _clean
 from .pool_identity import IdentityPools
 from .potential_catalogue import PotentialNameIndex
 from .potential_holdings import PotentialHoldings, PotentialObservationIncomplete
 from .provisional_cards import ProvisionalCardMatcher
 from .route_research import RouteResearchEvidence
-from .route_state import RouteState, has_combined_wallet_path, prepare_route
-from .session import RunSession
+from .route_state import EVENT_REWARD_BASIS, RouteState, prepare_route
 
 
 if TYPE_CHECKING:
-    from .joint.adapter import PreparedShop
+    from .joint.shelf import PreparedShop
     from .shop_drink_purchase import DrinkPurchase
-
-
-def require_potential_identity(name, items):
-    if len(items) == 1:
-        return items[0]
-    raise PotentialObservationIncomplete(f"本帧潜能名称归属未确认：{name!r}，等待下一帧识别")
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,40 +27,26 @@ class EventRoutePreview:
     forecast: ForecastState
 
 
-def potential_levels_valid(old, new, source):
-    if old == 0:
-        return source != "enhance" and 1 <= new <= 3
-    if source == "enhance":
-        return 1 <= old < MAX_POTENTIAL_LEVEL and new in (old + 1, min(MAX_POTENTIAL_LEVEL, old + 2))
-    return 1 <= old < MAX_POTENTIAL_LEVEL and new == old + 1
-
-
 class ObservationTracker:
-    def __init__(self, preset_data, logger, model, collector=None, *, session=None):
+    """Route, holdings and pools of one run; a new run builds a new tracker."""
+
+    def __init__(self, preset_data, logger, model, collector=None):
         self.logger = logger
         self.decision_output = DecisionOutput(logger, collector)
         self.route_research = RouteResearchEvidence(collector)
-        self.session = session if session is not None else RunSession()
         self.model = model
-        self.preset = self.model.preset(preset_data)
+        self.preset = DeploymentPreset(str(preset_data["name"]), preset_data["pools"])
         self.preset_data = preset_data
         self.name_index = PotentialNameIndex(preset_data)
         self.catalogue = self.name_index.catalogue
         self.provisional_items = self.name_index.provisional_items
-        self.reset()
-
-    def reset(self):
-        self.decision_output.reset()
-        state = self.model.initial(self.preset)
+        state = sim.PublicState(pools=self.preset.pools, cap=self.preset.total)
         self._route: RouteState = RouteState(state, ((state.node, state.k, state.cBel, Fraction(1)),))
         self.holdings = PotentialHoldings(IdentityPools(self.preset_data))
         self.provisional_matcher = ProvisionalCardMatcher()
-        self.trekkers = {}
+        self.portraits = {}
         self.close_potential_page()
-        self.session.cache_event_decision(None)
         self._event_preview: EventRoutePreview | None = None
-        if self.pool_order_ready:
-            self.decision_output.expected_total = self.model.initial_expected_total(self.state, self.preset)
         self.logger.debug("[神经网络] 开始新一局，模型=%s，预设=%s，普通目标=%d",
                          self.model.model_id, self.preset.name, self.preset.total)
 
@@ -97,19 +75,11 @@ class ObservationTracker:
     def pool_order_ready(self):
         return self.identity_pools.ready
 
-    def identify(self, name, *, role=None, rarity=None):
-        return require_potential_identity(name, self.name_index.known_candidates(name, role=role, rarity=rarity))
-
     def initialize_bag_inventory(self):
         """Build the fresh run's H and pools from its complete bag observation."""
-        def lookup(identity, row):
-            return self.catalogue.get(identity) or self.identify(
-                row.get("name", ""), role=row["role"], rarity=row["rarity_class"])
-
-        self.holdings.load_bag(self.preset_data.get("initial_inventory", ()), lookup,
+        self.holdings.load_bag(self.preset_data.get("initial_inventory", ()), self.catalogue,
                                inspected=bool(self.preset_data.get("bag_party")))
         self._update_model(**self.holdings.projection())
-        self.decision_output.expected_total = None
         if self.pool_order_ready:
             self.decision_output.expected_total = self.model.initial_expected_total(self.state, self.preset)
 
@@ -117,9 +87,7 @@ class ObservationTracker:
         """Resolve the observed route and publish its evidence for live or preview use."""
         before = self._route
         observed = prepare_route(before, phase, coins, observed_event)
-        if observed.wallet_positions:
-            self.route_research.event_wallet_interval(before.state.coins, coins,
-                lambda: has_combined_wallet_path(before, coins, observed.wallet_positions))
+        self.route_research.observe(before, observed, phase, coins)
         if commit:
             self._route = observed.route
         recovery_reason = observed.recovery_reason
@@ -131,8 +99,6 @@ class ObservationTracker:
                 })
             elif coins is not None:
                 self.logger.debug("Wallet synchronized to %(coins)s; previous source unresolved", {"coins": coins})
-            self.route_research.recovered(recovery_reason, phase, coins,
-                previous=before.state, current=current, skipped=observed.skipped)
         return observed.route
 
     def _update_model(self, **fields):
@@ -144,9 +110,10 @@ class ObservationTracker:
     def accept_shop_menu(self, menu: "PreparedShop"):
         self._route = replace(self._route, state=menu.state)
 
-    def stage_shop_enhancement(self, cost, paid_index):
+    def stage_shop_enhancement(self):
+        """Advance the fee tier that the accepted menu quoted. A free enhancement keeps it."""
         before = self.state
-        paid_index = paid_index if cost == 0 else min(len(sim.PRICES) - 1, paid_index + 1)
+        paid_index = before.paidIndex if before.freeEnhance else min(len(sim.PRICES) - 1, before.paidIndex + 1)
         source = sim.Source("regular", "any", 0, "SHOP", False)
         self._update_model(freeEnhance=False, paidIndex=paid_index, source=source)
         return before, source
@@ -156,12 +123,6 @@ class ObservationTracker:
         source = before.source if self.state.source == staged_source else self.state.source
         self._update_model(freeEnhance=before.freeEnhance, paidIndex=before.paidIndex, source=source)
 
-    def apply_shop_restock(self, *, confirmed, debit_coin, previous_restocks):
-        if confirmed:
-            self._update_model(restocks=max(0, self.state.restocks - 1), firstInitial=False)
-        elif debit_coin is not None:
-            self._update_model(restocks=max(0, previous_restocks - 1), coins=debit_coin)
-
     def leave_shop(self):
         phase = "END" if self.state.node > len(sim.ROUTE) else self.state.shopReturnPhase
         self._update_model(phase=phase, source=None, stock=sim.EMPTY_STOCK, paidIndex=0, firstInitial=False)
@@ -170,78 +131,43 @@ class ObservationTracker:
         self._update_model(coins=coins)
 
     def open_page(self, data, *, drink: "DrinkPurchase | None" = None):
-        """Apply one valid card frame, including the associated drink purchase."""
+        """Apply one offer the reader has bound and validated, with its drink purchase."""
         source_name = data.params.potential_source
         coins = int(data.current_coin)
-        if coins < 0:
-            raise PotentialObservationIncomplete("神经网络未读到当前金币")
-        items = self._identify_offer(data, source_name)
+        items = data.resolved_items
         page_key = (source_name, bool(data.core_potential), coins, tuple(
             (item["identity"], int(p.old_level), int(p.new_level))
             for item, p in zip(items, data.potentials)))
         if page_key == self._page_key:
-            self._remember_offer(data)
+            data.offer_bindings.commit(self.portraits, self.provisional_matcher)
             return
         if data.core_potential:
-            self.session.cache_event_decision(None)
             self.observe_route("CORE", coins)
             self._update_model(phase="ADVANCE")
-            self._current_cards = items
-            self._page_key, self.selected_page_index = page_key, None
-            self._remember_offer(data)
+            self._current_cards, self._page_key = items, page_key
+            data.offer_bindings.commit(self.portraits, self.provisional_matcher)
             return
         holdings, retired = self.holdings.observe_offer(data.potentials, items)
         cards = self._offer_cards(data.potentials, items)
-        phase, source, source_observation = self._observe_reward_boundary(
-            getattr(data, "reward_source", None) or self.route.reward_source(data), coins, data.refresh_count)
+        phase, source, source_basis = self._observe_reward_boundary(data.reward_source, coins, data.refresh_count)
         state = self.state
         purchase = drink if source_name in ("drink", "specified_drink") else None
         if purchase is not None:
             state = purchase.reward_state(source_name, state)
-            source_observation = dict(source_observation, purchase_operation_id=purchase.operation_id)
         state = replace(self._offer_state(state, phase, source, cards), **holdings.projection())
-        self._current_cards = items
+        self._current_cards, self._page_key = items, page_key
         self.holdings = holdings
-        self._route = replace(self._route, state=state, pending_source=None,
-                              source_observation=MappingProxyType(dict(source_observation)),
-                              pending_source_observation=None, pending_event=None)
-        self._page_key, self.selected_page_index = page_key, None
-        self._remember_offer(data)
+        self._route = replace(self._route, state=state, source_basis=source_basis,
+                              pending_source=None, pending_event=None)
+        data.offer_bindings.commit(self.portraits, self.provisional_matcher)
         for key in retired:
             self.provisional_matcher.display_names.pop(key, None)
         if purchase is not None:
             purchase.commit_reward()
 
-    def _remember_offer(self, data):
-        bindings = getattr(data, "offer_bindings", None)
-        if bindings is not None:
-            bindings.commit(self.trekkers, self.provisional_matcher)
-
-    def _identify_offer(self, data, source_name):
-        normalized = []
-        observed_items = getattr(data, "resolved_items", ())
-        for index, potential in enumerate(data.potentials):
-            if not _clean(potential.name):
-                raise PotentialObservationIncomplete("本帧潜能名称为空")
-            old, new = int(potential.old_level), int(potential.new_level)
-            if not data.core_potential:
-                if not potential_levels_valid(old, new, source_name):
-                    raise PotentialObservationIncomplete(
-                        f"潜能等级与来源规则不一致：{potential.name} {old}→{new}")
-            normalized.append(observed_items[index] if observed_items else self.identify(
-                potential.name, role=potential.trekker.index + 1, rarity=potential.rarity))
-        identities = [(item["role"], item["identity"]) for item in normalized]
-        if len(set(identities)) != len(identities):
-            raise PotentialObservationIncomplete("同页候选包含重复潜能身份")
-        if (not data.core_potential and source_name != "enhance"
-                and len({item["role"] for item in normalized}) > 1):
-            raise PotentialObservationIncomplete("普通潜能页出现多个角色的候选")
-        return normalized
-
     def _observe_reward_boundary(self, source_name, coins, refresh_count):
         before = self._route
         page_already_open = before.state.phase in ("PAGE", "ENHANCE_PAGE")
-        self.session.cache_event_decision(None)
         shop_page = source_name in ("drink", "specified_drink", "enhance")
         event_page = source_name == "event"
         if refresh_count == 0 and not shop_page and not event_page and not page_already_open:
@@ -251,25 +177,15 @@ class ObservationTracker:
             self._route = replace(before, state=replace(before.state, coins=coins), coins_uncertain=False)
         route = self._route
         if source_name == "enhance":
-            source = sim.Source("regular", "any", 0, "SHOP", False)
-            source_observation = dict(status="confirmed", complete=True, basis="observed_shop_reward")
-            phase = "ENHANCE_PAGE"
-        elif shop_page:
-            source = sim.Source("regular", "main" if source_name == "specified_drink" else "any", 0, "SHOP")
-            source_observation = dict(status="confirmed", complete=True, basis="observed_shop_reward")
-            phase = "PAGE"
-        else:
-            source = (route.pending_source if event_page else None) or route.state.source or sim.Source()
-            pending_observation = route.pending_source_observation if event_page else None
-            source_observation = pending_observation or route.source_observation
-            if event_page and route.pending_event is not None:
-                source_observation = dict(status="confirmed", complete=True,
-                    basis="recognized_event_option_and_reward_page",
-                    event_id=route.pending_event[0], option_id=route.pending_event[1])
-            if source_observation is None:
-                source_observation = dict(status="estimated", complete=False, basis="reward_source_unconfirmed")
-            phase = "PAGE"
-        return phase, source, source_observation
+            return "ENHANCE_PAGE", sim.Source("regular", "any", 0, "SHOP", False), "observed_shop_reward"
+        if shop_page:
+            role = "main" if source_name == "specified_drink" else "any"
+            return "PAGE", sim.Source("regular", role, 0, "SHOP"), "observed_shop_reward"
+        source = (route.pending_source if event_page else None) or route.state.source or sim.Source()
+        basis = route.source_basis or "reward_source_unconfirmed"
+        if event_page and route.pending_event is not None:
+            basis = EVENT_REWARD_BASIS
+        return "PAGE", source, basis
 
     @staticmethod
     def _offer_cards(potentials, items):
@@ -306,53 +222,37 @@ class ObservationTracker:
         return replace(state, phase=phase, source=source, offer=tuple(cards), P=p, Q=q, eBel=belief,
                        eventId=0, eventOptions=())
 
-    def choose(self, actions=None, labels=None, *, decision_context=None, shop_menu: "PreparedShop | None" = None):
-        decision = self.score_menu(self._route, actions, labels, decision_context=decision_context, shop_menu=shop_menu)
-        return decision.selected.action
+    def choose(self, actions=None, labels=None, *, shop_menu: "PreparedShop | None" = None):
+        return self.score_menu(self._route, actions, labels, shop_menu=shop_menu).selected.action
 
-    def score_menu(self, route: RouteState, actions, labels, *, decision_context, forecast=None,
+    def score_menu(self, route: RouteState, actions, labels, *, forecast=None,
                    shop_menu: "PreparedShop | None" = None):
         state = shop_menu.state if shop_menu is not None else route.state
-        event = state.phase == "EVENT" and (decision_context or {}).get("kind") == "event"
-        event_related = event or route.event_reward_page
+        event_related = state.phase == "EVENT" or route.event_reward_page
         if not event_related and not route.ready:
             raise PotentialObservationIncomplete("当前路线位置未确认，无法进行模型决策",
                 reason="route_position_unconfirmed")
-        if not self.identity_pools.available:
-            raise PotentialObservationIncomplete("完整潜能身份目录未确认", reason="pool_catalogue_incomplete")
-        actions = tuple(actions) if actions is not None else None
-        inputs = {"decision_context": decision_context} if decision_context is not None else {}
-        if shop_menu is not None:
-            inputs["shop_menu"] = shop_menu
+        routes = None
         if event_related and len(route.candidates) > 1:
-            inputs["routes"] = tuple((replace(state, floor=sim.ROUTE[node - 2][1], node=node, k=k,
-                cBel=belief), probability) for node, k, belief, probability in route.candidates)
-        decision = self.model.decide(state, actions, self.preset, **inputs)
+            routes = tuple((replace(state, floor=sim.ROUTE[node - 2][1], node=node, k=k, cBel=belief), probability)
+                           for node, k, belief, probability in route.candidates)
+        decision = self.model.decide(state, actions, self.preset, routes=routes, shop_menu=shop_menu)
         self.decision_output.publish(state, decision, labels, self.identity_pools.snapshot, forecast=forecast)
         return decision
-
-    @property
-    def last_decision(self):
-        return self.decision_output.last_decision
 
     def close_potential_page(self):
         """End this offer so an identical following reward is a new page."""
         self._current_cards = None
         self._page_key = None
-        self.selected_page_index = None
 
     def selected(self, potential):
-        index = potential.index + 1
-        item = self._current_cards[index - 1]
-        if self.selected_page_index == index:
-            return
+        """Book the confirmed take once; its pending operation is the only caller."""
+        item = self._current_cards[potential.index]
         if item["rarity_class"] == "core":
-            self.selected_page_index = index
             return
-        state = sim._select(self.state, index)
+        state = sim._select(self.state, potential.index + 1)
         self.holdings.take(item, potential)
         self._route = replace(self._route, state=replace(state, **self.holdings.projection()))
-        self.selected_page_index = index
 
     def preview_event_route(self, coins, *, observed_event):
         """Keep the first menu's route boundary for subsequent OCR revisions."""
@@ -369,9 +269,6 @@ class ObservationTracker:
 
     def commit_event_route(self, route: RouteState, forecast: ForecastState):
         """Apply the afterstate of the session's confirmed choice."""
-        if route.pending_source_observation is not None:
-            pending = MappingProxyType(dict(route.pending_source_observation, action_confirmed=True))
-            route = replace(route, pending_source_observation=pending)
         self._route = route
         self.decision_output.restore(forecast)
         self._event_preview = None

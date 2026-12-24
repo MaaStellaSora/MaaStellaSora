@@ -1,39 +1,22 @@
 """One pending inventory interval and its ordered source operations."""
 from dataclasses import dataclass, replace
-from enum import Enum
 from typing import ClassVar
 
 from .note_inventory import complete_in_scope, inventory_difference
 
 
-class Unrecorded(Enum):
-    VALUE = 0
-
-
-UNRECORDED = Unrecorded.VALUE
-
-
 @dataclass(frozen=True)
 class NoteEffect:
     operation: str
-    selection: str | None
+    selection: str
+    melody: str | None
     count: int
-    target: str | None | Unrecorded
-    weights: tuple[int, int] | None
+    probability: tuple[int, int]
 
     @classmethod
-    def from_observation(cls, effect):
-        return cls(effect["operation"], effect.get("selection"), effect["count"],
-                   effect.get("melody", UNRECORDED),
-                   tuple(effect["probability"]) if "probability" in effect else None)
-
-    @property
-    def melody(self):
-        return None if self.target is UNRECORDED else self.target
-
-    @property
-    def probability(self):
-        return self.weights or (1, 1)
+    def from_rule(cls, effect):
+        return cls(effect["operation"], effect["selection"], effect["melody"], effect["count"],
+                   tuple(effect["probability"]))
 
 
 @dataclass(frozen=True)
@@ -46,7 +29,7 @@ class NoteInventoryLink:
 @dataclass(frozen=True)
 class NoteBattle:
     kind: ClassVar[str] = "battle"
-    opening_included: bool | None = None
+    opening_included: bool = False
 
 
 @dataclass(frozen=True)
@@ -63,35 +46,34 @@ class NotePurchaseCheckout:
 @dataclass(frozen=True)
 class ConfirmedNoteEventClick:
     revision: int
-    result_after_click: bool | None
+    result_after_click: bool
 
 
 @dataclass(frozen=True)
 class NoteEventChoice:
     kind: ClassVar[str] = "event"
-    floor_candidates: tuple[int, ...] | None = None
-    choice: str | None = None
-    consequence: str | None = None
-    effect: NoteEffect | None | Unrecorded = UNRECORDED
-    spends_notes: bool | None = None
-    event_choice_record_id: str | None | Unrecorded = UNRECORDED
-    reported_event_id: int | None | Unrecorded = UNRECORDED
-    option_id: int | None | Unrecorded = UNRECORDED
+    choice: str = ""
+    consequence: str = ""
+    effect: NoteEffect | None = None
+    model_event_id: int | None = None
+    option_id: int | None = None
+    event_choice_record_id: str | None = None
+    floor_candidates: tuple[int, ...] = ()
     click: ConfirmedNoteEventClick | None = None
+
+    @property
+    def spends_notes(self):
+        return self.effect is not None and self.effect.operation == "spend"
 
 
 @dataclass
 class NoteSource:
     operation_id: str | int
     operation: NoteBattle | NoteEventChoice | NotePurchaseCheckout
-    reported_floor: int | None | Unrecorded = UNRECORDED
-    floor_complete: bool | None = None
+    floor: int | None = None
+    # The evidence that located a battle and the page that revealed it.
     floor_source: str | None = None
     source_basis: str | None = None
-    independently_observed: bool | None = None
-    analysis_eligible: bool | None = None
-    probability_eligible: bool | None = None
-    analysis_exclusion_reason: str | None | Unrecorded = UNRECORDED
     inventory_link: NoteInventoryLink | None = None
 
     @property
@@ -100,7 +82,7 @@ class NoteSource:
 
     @property
     def opening_included(self):
-        return self.operation.opening_included if isinstance(self.operation, NoteBattle) else None
+        return isinstance(self.operation, NoteBattle) and self.operation.opening_included
 
     @property
     def event(self):
@@ -114,7 +96,7 @@ class NoteSource:
         self.operation = replace(selection.event, floor_candidates=self.event.floor_candidates, click=self.event.click)
 
     def confirm_event_click(self, revision, *, result_after_click):
-        receipt = ConfirmedNoteEventClick(revision, True if result_after_click else self.result_after_click)
+        receipt = ConfirmedNoteEventClick(revision, result_after_click or self.result_after_click)
         self.operation = replace(self.event, click=receipt)
 
     @property
@@ -122,22 +104,16 @@ class NoteSource:
         return self.kind, str(self.operation_id)
 
     @property
-    def floor(self):
-        return None if self.reported_floor is UNRECORDED else self.reported_floor
-
-    @property
     def model_event_id(self):
-        event = self.event
-        return event.reported_event_id if event is not None and event.reported_event_id is not UNRECORDED else None
+        return self.event.model_event_id if self.event is not None else None
 
     @property
     def note_effect(self):
-        event = self.event
-        return event.effect if event is not None and event.effect is not UNRECORDED else None
+        return self.event.effect if self.event is not None else None
 
     @property
     def spends_notes(self):
-        return self.event.spends_notes if self.event is not None else None
+        return self.event is not None and self.event.spends_notes
 
     @property
     def click_revision(self):
@@ -151,7 +127,7 @@ class NoteSource:
     @property
     def result_after_click(self):
         click = self.event.click if self.event is not None else None
-        return click.result_after_click if click is not None else None
+        return click is not None and click.result_after_click
 
     def reference(self):
         return dict(source_type=self.kind, operation_id=self.operation_id)
@@ -213,20 +189,10 @@ class NoteInterval:
 
 
 @dataclass(frozen=True)
-class StartedNoteInterval:
-    interval: NoteInterval
-    tower: str
-    active_melodies: tuple[str, ...]
-    tracked_melodies: tuple[str, ...]
-    run_id: str | None
-
-
-@dataclass(frozen=True)
 class NoteRunOrigin:
     tower: str
     active_melodies: tuple[str, ...]
     tracked_melodies: tuple[str, ...]
-    run_id: str | None
 
 
 @dataclass(frozen=True)
@@ -234,7 +200,12 @@ class OpenedNoteInventory:
     origin: NoteRunOrigin
     snapshot: dict
     supply: dict
-    already_open: bool
+
+
+@dataclass(frozen=True)
+class StartedNoteInterval:
+    origin: NoteRunOrigin
+    interval: NoteInterval
 
 
 @dataclass(frozen=True)
@@ -305,16 +276,13 @@ def compare_interval(pending, after, scope, *, has_after, unchanged_by_rule):
 @dataclass(frozen=True)
 class ClosedNoteInterval:
     """A committed sequence and its observed inventory before either projection."""
+    origin: NoteRunOrigin
     interval: NoteInterval
     after: dict
     has_after: bool
     unchanged_by_rule: bool
     reason: str
     carried: dict
-    tower: str
-    active_melodies: tuple[str, ...]
-    tracked_melodies: tuple[str, ...]
-    run_id: str | None
     change: NoteIntervalChange
 
     @property

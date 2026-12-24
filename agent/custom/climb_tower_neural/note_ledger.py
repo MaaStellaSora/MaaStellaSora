@@ -5,13 +5,12 @@ Completeness follows the page's display rules. In-run inventory bars contain
 the selected tower's nine notes; supply and settlement have their own scope.
 """
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from typing import Literal
 
 from .note_catalog import MELODIES, melodies_by_id
 from .note_inventory import NoteInventory, complete_in_scope
-from .note_event_boundary import matches_event_result
-from .note_boundary import AcceptedNoteResult, NoteBoundaryOutcome, NoteBoundaryRead, NoteMenuBoundary
-from .note_interval import (UNRECORDED, ClosedNoteInterval, NoteBattle, NoteEventChoice, NoteInterval,
+from .note_interval import (ClosedNoteInterval, NoteBattle, NoteEventChoice, NoteInterval,
                             NoteInventoryLink, NotePurchaseCheckout, NoteRunOrigin, NoteSource,
                             ObservedNoteInventory, OpenedNoteInventory, StartedNoteInterval,
                             UpdatedNoteBaseline, compare_interval, event_sources,
@@ -19,6 +18,45 @@ from .note_interval import (UNRECORDED, ClosedNoteInterval, NoteBattle, NoteEven
 
 
 NATURAL_REWARD_OBSERVATION = "stable_natural_reward_observation"
+EVENT_REWARD_OBSERVATION = "stable_event_reward_observation"
+
+
+@dataclass(frozen=True)
+class AcceptedNoteResult:
+    """A one-use disposition for the immediately following Pipeline action."""
+
+    source: Literal["battle", "event"]
+    closes_interval: bool
+
+
+@dataclass(frozen=True)
+class NoteBoundaryRead:
+    """The stock a bag visit must supply before the pending source can close."""
+
+    scope: tuple[str, ...]
+    page: str
+    operation_id: str | int
+    purpose: Literal["battle_reward", "event_payment", "event_reward"]
+    close_reason: str | None = None
+
+
+NoteBoundaryOutcome = ClosedNoteInterval | NoteBoundaryRead | None
+
+
+def matches_event_result(source, scope, before, after):
+    """Whether the first stock after a click differs from ``before`` by exactly the event's effect."""
+    if after is None or after["revision"] != source.click_revision + 1 or not complete_in_scope(before, scope):
+        return False
+    changes = {key: after["counts"][key] - before["counts"][key] for key in scope
+               if after["counts"][key] != before["counts"][key]}
+    effect = source.note_effect
+    if effect is None:
+        return source.model_event_id is not None and not changes
+    direction = -1 if effect.operation == "spend" else 1
+    if effect.selection == "specified":
+        return changes == {effect.melody: direction * effect.count}
+    return all(change * direction > 0 for change in changes.values()) and (
+        sum(changes.values()) == direction * effect.count)
 
 
 class NoteLedger:
@@ -31,10 +69,8 @@ class NoteLedger:
     battle and operation results.
     """
 
-    def __init__(self, *, latest_read=None):
-        self.inventory = NoteInventory(latest_read=latest_read)
-        self.run_id = None
-        self._started = False
+    def __init__(self):
+        self.inventory = NoteInventory()
         self._pending = None
         self._closed = set()
         self.closed_battle_count = 0
@@ -43,44 +79,15 @@ class NoteLedger:
 
     @property
     def started(self):
-        return self._started
-
-    @property
-    def revision(self):
-        return self.inventory.revision
-
-    @property
-    def visible_melodies(self):
-        return self.inventory.visible_melodies
-
-    def initial_inventory(self):
-        return self.inventory.initial_inventory()
-
-    def opening_inventory_scope(self):
-        return (*self.visible_melodies, *self.inventory.unresolved_spend_extras())
-
-    def stage_inventory(self, observation, *, opening_page=None, attempt=None):
-        if opening_page is not None:
-            self.inventory.cache_spend_extras(observation, page=opening_page)
-        self.inventory.stage_read(observation, attempt=attempt)
-
-    def decision_counts(self, *, carry_last_displayed=False):
-        return self.inventory.decision_counts(carry_last_displayed=carry_last_displayed)
-
-    def purchase_counts(self):
-        return self.inventory.purchase_counts()
-
-    def inventory_scope_status(self):
-        snapshot = self.inventory.snapshot
-        return snapshot["complete"], list(snapshot["scope_melodies"])
+        return self.inventory.supply is not None
 
     def gains_on_result(self, observation):
-        current = self.inventory.snapshot
+        current, visible = self.inventory.snapshot, self.inventory.visible_melodies
         # Only a confirmed gain can reopen a completed source after a result.
         return (observation.get("complete") and current["complete"]
             and all(observation["counts"].get(key) is not None and observation["counts"][key] >= current["counts"][key]
-                    for key in self.visible_melodies)
-            and any(observation["counts"][key] > current["counts"][key] for key in self.visible_melodies))
+                    for key in visible)
+            and any(observation["counts"][key] > current["counts"][key] for key in visible))
 
     def opens_battle_on_result(self, observation):
         return (self.has_pending_source("buy", only=True)
@@ -88,7 +95,7 @@ class NoteLedger:
 
     def missing_spend_scope(self):
         scope = self.spend_scope()
-        known = self.decision_counts()
+        known = self.inventory.decision_counts()
         if (self.inventory.decision_observation().get("complete") and not self.inventory.unresolved_spend_extras()
                 and all(known.get(key) is not None for key in scope)):
             return None
@@ -106,14 +113,6 @@ class NoteLedger:
         return bool(self._pending) and (all if only else any)(
             source.kind == kind for source in self._pending.sources)
 
-    def pending_floor(self):
-        if self.pending_source == "combined_interval":
-            return dict(floor=None, floor_complete=False, floor_source="combined_interval_spans_sources")
-        if self._pending is None:
-            return dict(floor=None, floor_complete=False, floor_source=None)
-        source = self._pending.sources[0]
-        return dict(floor=source.floor, floor_complete=bool(source.floor_complete), floor_source=source.floor_source)
-
     def pending_battle_count(self):
         pending = self._pending
         return sum(source.kind == "battle" for source in pending.sources) if pending else 0
@@ -122,9 +121,7 @@ class NoteLedger:
         pending = self._pending
         if pending and pending.source_type == "battle" and pending.sources[0].floor is None:
             source = pending.sources[0]
-            source.reported_floor = floor
-            source.floor_complete = floor is not None
-            source.floor_source = floor_source
+            source.floor, source.floor_source = floor, floor_source
             return True
         return False
 
@@ -139,7 +136,7 @@ class NoteLedger:
         if closed is not None:
             return closed
         scope = self._read_scope(pending)
-        return NoteBoundaryRead(scope, page, pending.operation_id, "battle_reward")
+        return NoteBoundaryRead(scope, page, pending.operation_id, "battle_reward", NATURAL_REWARD_OBSERVATION)
 
     def defer_decision_inventory(self, kind):
         pending = self._pending
@@ -154,41 +151,32 @@ class NoteLedger:
         if self.pending_source == "event" and self._event_preserves_notes():
             return self.finish_pending(reason="confirmed_event_potential_reward", reward=True, unchanged_by_rule=True)
 
-    def prepare_menu_boundary(self, kind):
+    def prepare_menu_boundary(self, kind) -> tuple[NoteBoundaryOutcome, bool]:
+        """Close or request the pending source, and tell whether the menu may read more stock."""
         if self._pending is None or self.defer_decision_inventory(kind):
-            return NoteMenuBoundary(None, read_menu_inventory=True)
+            return None, True
         page = "stable_event_potential" if kind == "potential" else f"stable_{kind}_menu_before_decision"
         if self.has_pending_source("battle"):
             # A menu still gives us a boundary before the next battle's drops.
-            return NoteMenuBoundary(self.battle_inventory_boundary(page), read_menu_inventory=True)
+            return self.battle_inventory_boundary(page), True
         if kind == "potential" and self._event_preserves_notes():
-            return NoteMenuBoundary(None, read_menu_inventory=False)
+            return None, False
         if self.pending_source in {"event", "combined_interval"}:
-            outcome = self.event_inventory_boundary(page, close_interval=True)
-            return NoteMenuBoundary(outcome, read_menu_inventory=kind == "event")
-        outcome = self.finish_pending(reason="before_" + kind + "_decision")
-        return NoteMenuBoundary(outcome, read_menu_inventory=True)
+            return self.event_inventory_boundary(page, close_interval=True), kind == "event"
+        return self.finish_pending(reason="before_" + kind + "_decision"), True
 
     def _current_event(self):
         return next(iter(reversed(event_sources(self._pending))), None)
 
-    def close_before_event(self, event_id):
-        """Finish a prior source if this menu supplies its inventory boundary."""
-        source = self._current_event()
-        if source is not None and source.key == ("event", str(event_id)):
-            return None
-        if self.pending_source in {"event", "combined_interval"}:
-            clicked = source.click_revision if source is not None else None
-            if clicked is not None and self.observed_in_scope(
-                    self._read_scope(self._pending), page="event", after_revision=clicked) is not None:
-                return self.finish_pending(reason="next_event_menu_observation")
-            return None
-        return self.finish_pending(reason="event_menu_before_click")
+    def close_before_event(self):
+        """Finish a purchase or battle completed by this menu; events were settled while preparing it."""
+        if self.pending_source not in {"event", "combined_interval"}:
+            return self.finish_pending(reason="event_menu_before_click")
 
-    def begin_event(self, operation_id, selection: NoteEventChoice, *, floor=UNRECORDED, **metadata):
+    def begin_event(self, operation_id, selection: NoteEventChoice, *, floor=None):
         """Keep the current menu identity until the next event is observed."""
         self.reward_closed = False
-        incoming = NoteSource(operation_id, selection, reported_floor=floor, **metadata)
+        incoming = NoteSource(operation_id, selection, floor)
         source = self._current_event()
         if source is not None and source.key == incoming.key:
             source.select_event(incoming)
@@ -209,21 +197,18 @@ class NoteLedger:
         if page == "stable_event_menu":
             scope = self.spend_scope()
             snapshot = (None if self.inventory.unresolved_spend_extras() else
-                        self.observed_in_scope(self.visible_melodies, after_revision=clicked))
+                        self.observed_in_scope(self.inventory.visible_melodies, after_revision=clicked))
             purpose = "event_payment"
         else:
             scope = self._read_scope(pending)
             snapshot = self.observed_in_scope(scope, after_revision=clicked if clicked is not None else pending.start_revision)
             purpose = "event_reward"
+        reason = EVENT_REWARD_OBSERVATION if close_interval else None
         if snapshot is not None:
-            return self.close_event_inventory(close_interval)
+            return self.finish_pending(reason=reason, reward=True) if close_interval else None
         if page == "stable_battle_reward" and pending.required_scope:
             return None
-        return NoteBoundaryRead(tuple(scope), page, pending.operation_id, purpose, close_interval)
-
-    def close_event_inventory(self, close):
-        if close:
-            return self.finish_pending(reason="stable_event_reward_observation", reward=True)
+        return NoteBoundaryRead(tuple(scope), page, pending.operation_id, purpose, reason)
 
     def prepare_event_payment(self):
         rows = []
@@ -244,16 +229,12 @@ class NoteLedger:
         source = (self._current_event() if event_id is None else next((source for source in
             event_sources(self._pending) if source.key == ("event", str(event_id))), None))
         if source is not None:
-            source.confirm_event_click(self.revision,
+            source.confirm_event_click(self.inventory.revision,
                 result_after_click=result_after_click and self.pending_source == "event")
             if source.spends_notes:
-                self.invalidate_spend_extras()
-
-    def finish_reward(self):
-        self.reward_closed = True
-
-    def reset_reward(self):
-        self.reward_closed = False
+                # A random spend can draw off-tower stock, so earlier readings of it expire.
+                self.inventory.invalidate_spend_extras()
+                self._pending.spend_baseline_locked = True
 
     def record_result(self, *, observed):
         self._accepted_result = self._result_boundary() if observed else None
@@ -283,7 +264,7 @@ class NoteLedger:
         if ((after_revision is not None and self.inventory.revision <= after_revision)
                 or (page is not None and current["page"] != page) or not complete_in_scope(current, scope)):
             return None
-        return self.inventory.current_observation
+        return current
 
     def spend_scope(self):
         """The nine tower types and extras that may participate in this spend."""
@@ -333,28 +314,18 @@ class NoteLedger:
         return UpdatedNoteBaseline(self._run_origin(), pending.source_type, pending.operation_id,
             deepcopy(before), tuple(scope), complete_in_scope(before, scope), carried_spend_evidence=True)
 
-    def invalidate_spend_extras(self):
-        """Expire earlier extra readings only after a confirmed spend click."""
-        self.inventory.invalidate_spend_extras()
-        if self._pending is not None:
-            self._pending.spend_baseline_locked = True
-
     def _run_origin(self):
         return NoteRunOrigin(self.inventory.tower, self.inventory.active_melodies,
-                             self.inventory.tracked_melodies, self.run_id)
+                             self.inventory.tracked_melodies)
 
-    def begin_run(self, supply, tower, *, run_id=None):
-        repeated = self._started and (run_id is None or run_id == self.run_id)
-        if not repeated:
-            self.__init__(latest_read=self.inventory.latest_read)
-            self.run_id = run_id
-            self.inventory.begin(supply, tower)
-            self._started = True
-        return OpenedNoteInventory(self._run_origin(), self.inventory.snapshot, self.inventory.supply, repeated)
+    def begin_run(self, supply, tower):
+        self.inventory.begin(supply, tower)
+        return OpenedNoteInventory(self._run_origin(), self.inventory.snapshot, self.inventory.supply)
 
-    def begin_battle(self, battle_id, *, floor=UNRECORDED, opening_included=None, natural=False, **metadata):
+    def begin_battle(self, battle_id, *, floor=None, floor_source=None, source_basis=None,
+                     opening_included=False, natural=False):
         self.reward_closed = False
-        source = NoteSource(battle_id, NoteBattle(opening_included), reported_floor=floor, **metadata)
+        source = NoteSource(battle_id, NoteBattle(opening_included), floor, floor_source, source_basis)
         if natural and self.pending_source in {"event", "combined_interval"}:
             # An unmatched result may already include this battle. Only a previous
             # stable menu can still supply a separate pre-battle observation.
@@ -374,14 +345,13 @@ class NoteLedger:
         return [self._source_started()]
 
     def _source_started(self):
-        return StartedNoteInterval(deepcopy(self._pending), self.inventory.tower,
-            self.inventory.active_melodies, self.inventory.tracked_melodies, self.run_id)
+        return StartedNoteInterval(self._run_origin(), deepcopy(self._pending))
 
     def _interval_scope(self, pending):
         """The same comparison scope drives bag requests, closing and the recorded delta."""
         specified = (event.note_effect.melody for event in event_sources(pending)
                      if event.note_effect and event.note_effect.melody)
-        return tuple(dict.fromkeys((*self.visible_melodies,
+        return tuple(dict.fromkeys((*self.inventory.visible_melodies,
             *(pending.required_scope or pending.before["scope_melodies"]), *specified)))
 
     def _unchanged_extras(self, pending):
@@ -403,17 +373,17 @@ class NoteLedger:
         if (self._pending is None or self._pending.spend_baseline_locked
                 or self._pending.source_type == "combined_interval"):
             return None
-        self._pending.before = deepcopy(self.inventory.snapshot)
+        # Only the working baseline may be enriched with carried stock before publication.
+        snapshot = self.inventory.snapshot
+        self._pending.before = deepcopy(snapshot)
         self._pending.start_revision = self.inventory.revision
         self._pending.spend_original_complete = None
-        snapshot = self._pending.before
         return UpdatedNoteBaseline(self._run_origin(), self._pending.source_type, self._pending.operation_id,
             snapshot, tuple(snapshot["scope_melodies"]), snapshot["complete"])
 
-    def begin_purchase(self, operation_id, before_count, *, note_id, quantity, slot,
-                       floor=UNRECORDED, **metadata):
-        checkout = NotePurchaseCheckout(note_id, quantity, slot, before_count, self.revision)
-        return self._begin_source(NoteSource(operation_id, checkout, reported_floor=floor, **metadata))
+    def begin_purchase(self, operation_id, before_count, *, note_id, quantity, slot, floor=None):
+        checkout = NotePurchaseCheckout(note_id, quantity, slot, before_count, self.inventory.revision)
+        return self._begin_source(NoteSource(operation_id, checkout, floor))
 
     def _purchase_source(self, operation_id):
         if self._pending is None:
@@ -452,12 +422,12 @@ class NoteLedger:
         return rows
 
     def observe(self, observation, *, page=None, event_result=False,
-                purchase_operation=None, attempt=None):
+                purchase_operation=None, failure=None):
         """Replace current counts; prompt pages never create their own delta."""
         if event_result:
             self._link_event_result(observation)
         snapshot = self.inventory.observe(observation, page, purchase_operation=purchase_operation,
-                                          attempt=attempt)
+                                          failure=failure)
         pending = self._pending
         return ObservedNoteInventory(self._run_origin(), snapshot, self.pending_source,
                                      self.pending_operation_id, deepcopy(pending.sources[0]) if pending else None)
@@ -480,7 +450,7 @@ class NoteLedger:
         if closed is not None:
             self._commit_close(closed)
             if reward:
-                self.finish_reward()
+                self.reward_closed = True
         return closed
 
     def separate_unclicked_event(self):
@@ -494,9 +464,8 @@ class NoteLedger:
         closed = self._eligible_close(pending.without_tail(), reason="next_event_menu_observation")
         if closed is None:
             return []
-        event = latest.split_source()
         self._commit_close(closed)
-        return [closed, *self._begin_source(event)]
+        return [closed, *self._begin_source(latest)]
 
     def _eligible_close(self, pending, *, reason, unchanged_by_rule=False, final=False):
         # The result page can already be readable before checkout reads the wallet.
@@ -511,10 +480,8 @@ class NoteLedger:
             carried = {}
         if not final and not unchanged_by_rule and (not has_after or not complete_in_scope(after, required)):
             return None
-        return ClosedNoteInterval(interval=pending, after=after, has_after=has_after,
+        return ClosedNoteInterval(self._run_origin(), interval=pending, after=after, has_after=has_after,
             unchanged_by_rule=unchanged_by_rule, reason=reason, carried=carried,
-            tower=self.inventory.tower, active_melodies=self.inventory.active_melodies,
-            tracked_melodies=self.inventory.tracked_melodies, run_id=self.run_id,
             change=compare_interval(pending, after, required, has_after=has_after, unchanged_by_rule=unchanged_by_rule))
 
     def _commit_close(self, closed):

@@ -7,10 +7,10 @@ import os
 import sqlite3
 import uuid
 
-from .potential_catalogue import PotentialNameIndex
 from .research_compaction import compact_preset, snapshot
 from .research_journal import ObservationWriteError, ResearchJournal, timestamp
 from .research_store import ResearchStore
+from .sample_upload import SampleUpload
 from .sampling_evidence import ObservedInventory, ReadCapture
 from .sampling_rewards import SamplingRewards, reward_candidates
 from .session import RunSession
@@ -20,15 +20,16 @@ class SamplingCollector:
     def __init__(self, app_dir, logger, *, session=None):
         self.app_dir, self.logger = Path(app_dir), logger
         self.session = session if session is not None else RunSession()
-        config = self.app_dir / "agent/agent_config/tower_sampling.json"
+        config_path = self.app_dir / "agent/agent_config/tower_sampling.json"
         try:
-            self.config = json.loads(config.read_text(encoding="utf-8-sig")) if config.exists() else {}
-            if not isinstance(self.config, dict):
+            config = json.loads(config_path.read_text(encoding="utf-8-sig")) if config_path.exists() else {}
+            if not isinstance(config, dict):
                 raise ValueError("Sampling config must be a JSON object")
         except (OSError, ValueError) as error:
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_config_load_failed", {"error": str(error)})
-            self.config = {"enabled": False}
-        self.enabled = self.config.get("enabled", True)
+            config = {"enabled": False}
+        self.available = config.get("enabled", True)
+        self.enabled = False
         self._loaded = False
         self.directory = self.app_dir / "debug/tower_sampling"
         self.journal = ResearchJournal(self.directory, logger, app_dir=self.app_dir)
@@ -36,7 +37,7 @@ class SamplingCollector:
         self.session_id = uuid.uuid4().hex
         self.task_id = None
         self.lock = self.journal.lock
-        self.reads = ReadCapture(self.session, lambda: self.enabled and self.run_confirmed)
+        self.reads = ReadCapture(self.session, lambda: self.recording)
         self.inventory = ObservedInventory()
         self.last_wallet = None
         self._last_pool_observation = None
@@ -44,8 +45,6 @@ class SamplingCollector:
         self.preset = None
         self.preset_id = None
         self.target_vector = None
-        self._potential_names = None
-        self._known_name_fallback = False
         self.language = "unknown"
         self.run_metadata = {}
         self.rewards = SamplingRewards(self.session)
@@ -65,30 +64,22 @@ class SamplingCollector:
 
     def note_observation(self, event_type, **payload):
         with self.lock:
-            if self.enabled and self.run_confirmed:
-                # Field inventory read inside a dialogue action can precede its click.
-                if ((event_type == "note_source_started" and payload.get("source_type") == "battle"
-                     and payload.get("floor_complete"))
-                        or (event_type == "note_inventory_observed" and payload.get("page") == "field"
-                            and payload.get("complete") and (self.session.event_snapshot() or {}).get("clicked"))):
+            if self.recording:
+                if (event_type == "note_source_started" and payload.get("source_type") == "battle"
+                        and payload.get("floor_complete")):
                     self.rewards.close_event_reward()
                 return self.emit(event_type, **payload)
 
-    def shop_entered(self, node_name):
+    def shop_entered(self):
         with self.lock:
-            if self.enabled and self.run_confirmed:
+            if self.recording:
                 self.rewards.close_event_reward()
-                return self.emit("lifecycle_observed", lifecycle_type="shop_entry", node_name=node_name)
+                return self.emit("lifecycle_observed", lifecycle_type="shop_entry")
 
-    def loaded(self):
-        if not self.enabled:
-            return
-        try:
-            self.recover_interrupted()
-            self.logger.debug("Tower game recording enabled")
-        except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as error:
-            self.enabled = False
-            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_initialize_failed", {"error": str(error)})
+    @property
+    def recording(self):
+        """Whether this task records and a tower screen confirmed its run."""
+        return self.enabled and self.journal.run_confirmed
 
     def emit(self, event_type, *, record_id=None, **payload):
         if not self.enabled:
@@ -96,64 +87,44 @@ class SamplingCollector:
         try:
             with self.lock:
                 try:
-                    written = self.journal.append_observation(event_type, payload, record_id=record_id,
+                    return self.journal.append_observation(event_type, payload, record_id=record_id,
                         session_id=self.session_id, task_id=self.task_id, language=self.language,
                         preset_id=self.preset_id, target_vector_complete=self.target_vector is not None)
                 except ObservationWriteError as error:
                     if error.gap_start is not None:
-                        self.inventory.uncertain("journal_record_missing",
-                                                 from_sequence=error.gap_start)
+                        self.inventory.uncertain("journal_record_missing", from_sequence=error.gap_start)
                     raise
-                try:
-                    if written is not None and event_type == "task_end" and not self.run:
-                        self.research_store.release_session(self.session_id)
-                except (OSError, TypeError, ValueError, sqlite3.Error) as error:
-                    self.logger.error("$agent.custom.action.climb_tower_neural.sampling_database_failed", {"error": str(error)})
-                return written
         except (OSError, TypeError, ValueError) as error:
             self.logger.error("$agent.custom.action.climb_tower_neural.sampling_record_failed", {"error": str(error)})
 
-    def record_wallet(self, observation, *, native_reco_id=None):
+    def record_wallet(self, observation):
         """Record the UI's final wallet reading without interpreting its OCR again."""
-        if not self.enabled or not self.run_confirmed:
+        if not self.recording:
             return
         read = self.reads.current
         fields = dict(read_kind=read.kind, **read.links) if read else {}
         fields.update(observation)
         observation_id = fields.pop("observation_id")
         fields["preceding_event_id"] = self.rewards.event_context().get("event_id")
-        recognition = read.recognition_by_id(native_reco_id) if read else None
-        wallet_id = self.emit("wallet_observed", record_id=observation_id, **fields)
-        self.last_wallet = dict(fields, record_id=wallet_id,
-            recognition_record_id=recognition["record_id"] if recognition else None)
-        return wallet_id
+        self.last_wallet = dict(fields, record_id=self.emit("wallet_observed", record_id=observation_id, **fields))
+        if read:
+            read.wallet = self.last_wallet
 
     def owned_fields(self):
         return self.inventory.fields()
 
-    def begin_task(self, language, strategy, *, concerto_weight=0.0, model_id=None, recording_enabled=None):
+    def begin_task(self, language, *, recording=True, uploading=False, concerto_weight=0.0, model_id=None):
+        """Apply this task's recording and upload choices to an empty recorder."""
+        self.revoke_upload()
         self._retry_archives()
-        close_before_settings = recording_enabled is None or self.enabled
-        if close_before_settings:
-            self._finish_boundary_run("task_restarted")
-        if recording_enabled is not None:
-            self.enabled = recording_enabled
-            if self.enabled and not self._loaded:
-                self.loaded()
-                self._loaded = self.enabled
-            # Preserve the restart retry after recorder initialization.
-            self._retry_archives()
-            if not close_before_settings:
-                self._finish_boundary_run("task_restarted")
+        self.enabled = bool(self.available and recording)
+        if self.enabled and not self._loaded:
+            self._load()
+        self._retry_archives()
         self._reset_run_observations()
         if not self.enabled:
             return
-        if self.upload:
-            self.upload.set_consent(False)
-        try:
-            self.research_store.release_session(self.session_id)
-        except (OSError, TypeError, ValueError) as error:
-            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_journal_cleanup_failed", {"error": str(error)})
+        self._release_session("$agent.custom.action.climb_tower_neural.sampling_journal_cleanup_failed")
         self.task_id = uuid.uuid4().hex
         self.language = language
         self.run_metadata = {"concerto_weight": concerto_weight}
@@ -165,17 +136,59 @@ class SamplingCollector:
             if version:
                 self.run_metadata["maa_version"] = version
         self.preset = self.preset_id = self.target_vector = None
-        self._potential_names = None
-        self._known_name_fallback = False
         self._initial_pool_order_evidence = []
-        self.emit("task_start", strategy=strategy, observation_policy="stable_pages_only_v1")
+        self.emit("task_start", strategy="value_model", observation_policy="stable_pages_only_v1")
+        if uploading:
+            self._start_upload()
 
-    def bind_preset(self, preset, name_index: PotentialNameIndex | None = None):
-        if not self.enabled or not self.run_confirmed:
+    def end_task(self, reason, *, task_status=None):
+        """Archive an open run, then stay silent until the next task opts in."""
+        if task_status is None:
+            self.finish_at_boundary(reason)
+        elif self.enabled:
+            self.finish_at_boundary("task_ended_without_settlement", task_status=task_status)
+            if self.emit("task_end", **task_status) is not None and not self.run:
+                self._release_session("$agent.custom.action.climb_tower_neural.sampling_database_failed")
+        self.enabled = False
+
+    def _release_session(self, failure):
+        """Recycle the task-level records once no open run refers to them."""
+        try:
+            with self.lock:
+                self.research_store.release_session(self.session_id)
+        except (OSError, TypeError, ValueError) as error:
+            self.logger.error(failure, {"error": str(error)})
+
+    def _load(self):
+        """Archive runs that an ended Agent left open, once per process."""
+        try:
+            self.recover_interrupted()
+            self._loaded = True
+            self.logger.debug("Tower game recording enabled")
+        except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as error:
+            self.enabled = False
+            self.logger.error("$agent.custom.action.climb_tower_neural.sampling_initialize_failed", {"error": str(error)})
+
+    def revoke_upload(self):
+        """Consent ends when any next task starts, before the previous run is archived."""
+        if self.upload is not None:
+            self.upload.set_consent(False)
+
+    def _start_upload(self):
+        try:
+            if self.upload is None:
+                self.upload = SampleUpload(self.app_dir, self.directory, self.logger)
+            self.upload.set_consent(True)
+            self.upload.start()
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            self.upload = None
+            # Private settings may contain credentials; the reason is enough for diagnostics.
+            self.logger.debug("Research uploader configuration unavailable (%s)", type(error).__name__)
+
+    def bind_preset(self, preset):
+        if not self.recording:
             return
         self.preset = compact_preset(snapshot(preset))
-        self._potential_names = name_index if name_index is not None else PotentialNameIndex(preset)
-        self._known_name_fallback = name_index is not None
         self.target_vector = [level for pool in preset["pools"] for level in pool]
         self._initial_pool_order_evidence = [{key: row[key] for key in (
             "role", "character_id", "quality", "region", "status", "basis") if key in row}
@@ -188,21 +201,13 @@ class SamplingCollector:
 
     def initialize_bag_inventory(self, preset):
         """Import the complete visible stock without requiring unnamed non-target IDs."""
-        if not self.ensure_run():
+        if not self.recording:
             return
         self.inventory.initialize_bag_inventory(preset["initial_inventory"])
         self.emit("bag_inventory_observed", original_bag_party=[
             {key: member[key] for key in ("role", "obtained_count") if key in member}
             for member in preset.get("bag_party", [])],
             source="visible_bag_inventory", **self.owned_fields())
-
-    @property
-    def run_confirmed(self):
-        return self.journal.run_confirmed
-
-    @property
-    def start_pending(self):
-        return bool(self.run and self.run.get("awaiting_start"))
 
     def start_intent(self, node, run_id):
         with self.lock:
@@ -214,7 +219,7 @@ class SamplingCollector:
     def confirm_start(self, evidence):
         """Confirm only the pending new run at its first successful entry anchor."""
         with self.lock:
-            if not self.start_pending:
+            if not self.run or self.journal.run_confirmed:
                 return False
             self.journal.confirm_start()
             self.inventory = ObservedInventory(full_start=True)
@@ -223,10 +228,6 @@ class SamplingCollector:
                 **self.owned_fields())
             self.journal.record_start_confirmation(record_id)
             return True
-
-    def ensure_run(self):
-        """Only an explicit new-game click creates a run; callbacks cannot attach."""
-        return self.run["run_id"] if self.enabled and self.run_confirmed and self.run else None
 
     def _reset_run_observations(self):
         """Reset recording state; RunSession owns the runtime occurrences."""
@@ -240,14 +241,12 @@ class SamplingCollector:
         self.settlement_result = None
 
     def _start_run(self, evidence, run_id):
-        manifest = dict(run_id=run_id, session_id=self.session_id,
-                        pid=os.getpid(), started_at=timestamp(), record_count=0,
-                        full_run_start_observed=False, awaiting_start=True, language=self.language)
+        manifest = dict(run_id=run_id, session_id=self.session_id, pid=os.getpid(), started_at=timestamp(),
+                        record_count=0, full_run_start_observed=False, awaiting_start=True, language=self.language)
         if self.upload:
             manifest["research_upload"] = self.upload.consent_for_run(run_id)
         self.journal.open_run(manifest)
         record_id = self.emit("exploration_start", full_run_start_observed=False,
-                  observation_policy="stable_pages_only_v1",
                   resumed=False, boundary_evidence=evidence, start_status="awaiting_entry", **self.run_metadata,
                   original_preset=self.preset, target_vector=self.target_vector,
                   **self.owned_fields())
@@ -275,9 +274,6 @@ class SamplingCollector:
 
     def finish_at_boundary(self, reason, *, task_status=None):
         self._retry_archives()
-        self._finish_boundary_run(reason, task_status=task_status)
-
-    def _finish_boundary_run(self, reason, *, task_status=None):
         self.finish_run("settlement_saved" if self.settlement_seen else reason,
                         completion_observed=self.settlement_seen, settlement=self.settlement_result,
                         task_status=task_status)
@@ -300,7 +296,6 @@ class SamplingCollector:
             end_record = self.emit("exploration_end", completion_observed=completion_observed, reason=reason,
                       **final_inventory,
                       settlement=settlement,
-                      last_wallet_observation_id=(self.last_wallet or {}).get("record_id"),
                       pending_selection=snapshot(pending_selection),
                       full_run_start_observed=self.run["full_run_start_observed"], **terminal)
             ready = self.research_store.close_run(self.journal, end_record, ended_at=timestamp(), reason=reason,
@@ -315,31 +310,29 @@ class SamplingCollector:
             self.research_store.recover_interrupted(self.session_id)
 
     def prepare_offer(self, data):
-        if not self.ensure_run():
+        if not self.recording:
             return
         read = self.reads.current
         source_raw = data.params.potential_source
         return self.rewards.prepare_offer(source_raw, data.reward_source, read.links.get("operation_id") if read else None)
 
-    def observe_offer(self, data, read=None):
-        if not self.ensure_run():
+    def observe_offer(self, data, read):
+        if not self.recording:
             return
         offer_id = self.prepare_offer(data)["offer_id"]
-        read = read if read is not None else self.reads.new("potential_page", offer_id=offer_id)
-        candidates = reward_candidates(data, read, self.language, self._potential_names,
-                                       known_fallback=self._known_name_fallback)
+        candidates = reward_candidates(data, read)
         observed = self.rewards.observe_offer(candidates, data, inventory=self.inventory)
         if observed.record is not None:
             self.emit(observed.event_type, **observed.record)
         return offer_id
 
     def cache_selection(self, potential, offer_id, operation_id):
-        if not self.enabled or not self.run_confirmed:
+        if not self.recording:
             return
         self.rewards.cache_selection(potential.index, offer_id, operation_id)
 
     def selection_confirmed(self, evidence):
-        if not self.enabled or not self.run_confirmed:
+        if not self.recording:
             return
         selection = self.rewards.begin_selection_confirmation()
         if not selection:
@@ -352,8 +345,13 @@ class SamplingCollector:
                                owned_complete=self.inventory.complete, owned_issues=list(self.inventory.issues))
         self.rewards.complete_selection(written_id)
 
+    def take_unresolved(self):
+        selection = self.rewards.selection_snapshot() or {}
+        self.emit("potential_take_unresolved", reason="take_transition_unconfirmed", operation_confirmed=False,
+                  **{key: selection.get(key) for key in ("offer_id", "operation_id", "reward_chain_id")})
+
     def refresh_succeeded(self, offer_id, operation_id):
-        if not self.enabled or not self.run_confirmed:
+        if not self.recording:
             return
         return self.rewards.refresh(offer_id, operation_id)
 
@@ -374,7 +372,7 @@ class SamplingCollector:
         return self.rewards.event_context()
 
     def event_menu(self, observation):
-        if not self.enabled or not self.run_confirmed or observation is None:
+        if not self.recording or observation is None:
             return
         if observation.get("reobserved") or self.rewards.observe_event_menu(observation):
             event_type = "event_menu_reobserved" if observation.get("reobserved") else "event_menu_observed"
@@ -382,12 +380,12 @@ class SamplingCollector:
                                      if key not in {"repeated", "reobserved"}})
 
     def event_choice(self, selection, *, observed_coins=None):
-        if not self.enabled or not self.run_confirmed or selection is None:
+        if not self.recording or selection is None:
             return None
         wallet_before = snapshot(self.last_wallet) if observed_coins is not None else None
         return self.rewards.record_event_choice(selection, wallet_before, self.emit)
 
     def event_clicked(self, event, evidence):
-        if not self.enabled or not self.run_confirmed or event is None:
+        if not self.recording or event is None:
             return
         self.rewards.record_event_click(event, evidence, self.emit)

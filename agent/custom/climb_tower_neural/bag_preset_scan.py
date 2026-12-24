@@ -1,20 +1,35 @@
 """Bind collection evidence to the bag scan's Pipeline nodes."""
 import numpy as np
 
+from . import ui_flow
 from .bag_cursor import park_bag_cursor
-from .bag_navigation import CONTROLS, SKILLS_READY, _collection_tab, _click_target
 from .bag_preset_card import read_detail_title
-from .bag_preset_image import collection_visible, scrollbar_rows, selected_card
+from .bag_preset_image import LIST_BOX, collection_visible, scrollbar_rows, selected_card
 from .bag_preset_reader import BagPresetReader
-from .interactor import Interactor
-from .ui_flow import with_frame_context
 from .name_matching import clean_name
+from .pages import BAG_SKILLS_NODE
+from .ui_flow import HIT, with_frame_context
 
 
 PREFIX = "星塔_神经网络_背包预设_"
+COLLECTION_TAB_NODE = PREFIX + "潜能收集标签"
 SCROLL_NODE = "星塔_神经网络_背包潜能_向下"
 SCROLL_TOP_NODE = "星塔_神经网络_背包潜能_置顶"
-HIT = [0, 0, 1, 1]
+
+
+def _collection_tab(context, image):
+    detail = context.run_recognition(COLLECTION_TAB_NODE, image)
+    rows = detail.filtered_results if detail and detail.hit else []
+    if not rows:
+        return None
+    x, y, width, height = max(rows, key=lambda row: row.score).box
+    return x + width / 2, y + height / 2
+
+
+def _click_target(center, size):
+    x, y = center
+    width, height = size
+    return [round(x * width / 1280), round(y * height / 720), 1, 1]
 
 
 class _DisplayEvidence:
@@ -31,38 +46,35 @@ class _DisplayEvidence:
     def switch_target(self, context, raw):
         image = self.reader.record_frame(raw)
         if not collection_visible(context, image):
-            center = _collection_tab(context, image, self.reader.language)
             self.switching = "collection_tab"
-            return _click_target(center, self.reader.capture_size) if center else None
-        for name, control in CONTROLS.items():
-            knob = self.reader.read_control(image, name)
-            if knob is None:
-                return None
-            if knob["right"] != control["right"]:
-                self.switching = name
-                return _click_target(knob["center"], self.reader.capture_size)
-        return None
+            center = _collection_tab(context, image)
+        else:
+            self.switching = "all_cards"
+            center = self._filtering_knob(image)
+        return _click_target(center, self.reader.capture_size) if center else None
+
+    def _filtering_knob(self, image):
+        knob = self.reader.read_all_cards(image)
+        return knob.center if knob and knob.right else None
 
     def switched(self, context, raw):
         image = self.reader.record_frame(raw)
         if self.switching == "collection_tab":
             if collection_visible(context, image):
                 return HIT
-            skills = context.run_recognition(SKILLS_READY, image)
+            skills = context.run_recognition(BAG_SKILLS_NODE, image)
             self.reader.pending_collection(skills_visible=bool(skills and skills.hit))
             return None
-        knob = self.reader.read_control(image, self.switching)
-        return HIT if knob and knob["right"] == CONTROLS[self.switching]["right"] else None
+        knob = self.reader.read_all_cards(image)
+        return HIT if knob and not knob.right else None
 
     def original(self, context, raw):
         image = self.reader.record_frame(raw)
         if self.switching == "collection_tab":
-            skills = context.run_recognition(SKILLS_READY, image)
-            center = _collection_tab(context, image, self.reader.language) if skills and skills.hit else None
+            skills = context.run_recognition(BAG_SKILLS_NODE, image)
+            center = _collection_tab(context, image) if skills and skills.hit else None
         else:
-            control = CONTROLS[self.switching]
-            knob = self.reader.read_control(image, self.switching)
-            center = knob["center"] if knob and knob["right"] != control["right"] else None
+            center = self._filtering_knob(image)
         return _click_target(center, self.reader.capture_size) if center else None
 
 
@@ -77,7 +89,8 @@ class _ScrollEvidence:
     def at_top(self, _, raw):
         image = self.reader.record_frame(raw)
         rows = scrollbar_rows(image)
-        viewport = np.s_[95:686, 352:944]
+        x, y, width, height = LIST_BOX
+        viewport = np.s_[y:y + height, x:x + width]
         unchanged = self.before_top is not None and not len(rows) and np.mean(np.abs(
             image[viewport].astype(np.int16) - self.before_top[viewport].astype(np.int16))) < 1
         if (len(rows) and rows[0] < 12) or unchanged:
@@ -228,8 +241,8 @@ def read_preset_pages(reader):
     observers.update({SCROLL_TOP_NODE: scroll.top_swipe, SCROLL_NODE: scroll.swipe})
     for node in (SCROLL_TOP_NODE, SCROLL_NODE):
         context.clear_hit_count(node)
-    result = Interactor.run_observed_task(context, PREFIX + "准备显示", observers,
-                                         overrides=_swipe_overrides(context, reader.capture_size))
+    result = ui_flow.run_observed_task(context, PREFIX + "准备显示", observers,
+                                       overrides=_swipe_overrides(context, reader.capture_size))
     if context.tasker.stopping:
         return None
     if not result or not result.status.succeeded or not reader.page_complete():

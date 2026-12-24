@@ -52,12 +52,6 @@
                 580,
                 80
             ],
-            "field": [
-                0,
-                600,
-                620,
-                112
-            ],
             "settlement": [
                 430,
                 135,
@@ -307,47 +301,13 @@
             29
         ]
     },
-    "cross_checks": {
-        "requirement_regions": {
-            "bag": [
-                [
-                    395,
-                    375,
-                    515,
-                    220
-                ]
-            ],
-            "event": [
-                [
-                    85,
-                    145,
-                    210,
-                    405
-                ]
-            ],
-            "shop": [
-                [
-                    65,
-                    75,
-                    225,
-                    500
-                ],
-                [
-                    830,
-                    275,
-                    90,
-                    42
-                ]
-            ],
-            "settlement": [
-                [
-                    440,
-                    255,
-                    790,
-                    270
-                ]
-            ]
-        },
+    "requirements": {
+        "region": [
+            395,
+            375,
+            515,
+            220
+        ],
         "icon_hues": {
             "aqua": 103,
             "burst": 131,
@@ -363,86 +323,15 @@
             "umbra": 156,
             "ventus": 40
         },
-        "level_zero_pattern": "\\s*[LlI1][Vv][.:]?\\s*[Oo〇]\\s*",
-        "level_pattern": "\\d{1,3}",
-        "level_label_pattern": "[LlI1][Vv]",
         "fraction_pattern": "(?<!\\d)(\\d{1,3})?\\s*/\\s*(\\d{1,3})(?!\\d)",
         "fraction_anchor_pattern": "[/∕⁄]\\s*\\d",
-        "level_retry_scale": 2,
-        "result_region": [
-            350,
-            150,
-            570,
-            495
-        ],
-        "result_white_minimum": 180,
-        "result_white_channel_spread": 45,
-        "result_morphology_size": 3,
-        "result_minimum_width": 300,
-        "result_height_range": [
-            45,
-            110
-        ],
-        "result_minimum_fill": 0.55,
-        "result_icon_region": [
-            400,
-            155,
-            150,
-            485
-        ],
-        "result_icon_scales": [
-            0.55,
-            0.6,
-            0.65,
-            0.7,
-            0.75
-        ],
-        "result_icon_threshold": 0.62,
-        "result_retry_icon_threshold": 0.55,
-        "result_icon_anchor_width": 100,
-        "result_level_y_offset": 14,
-        "result_previous_level_offset": [
-            -139,
-            68,
-            38
-        ],
-        "result_current_level_offset": [
-            -70,
-            70,
-            38
-        ],
-        "result_retry_icon_offset": [
-            10,
-            8,
-            85,
-            -16
-        ],
-        "result_skipped_region": [
-            400,
-            155,
-            480,
-            485
-        ],
-        "shop_header_region": [
-            318,
-            172,
-            640,
-            38
-        ],
-        "shop_header_minimum": 120,
-        "shop_header_channel_difference": 60,
-        "shop_header_minimum_fraction": 0.5,
-        "shop_assist_header_height": 55,
-        "shop_assist_white_percentile": 99,
-        "shop_assist_minimum_white": 165,
-        "requirement_icon_scales": [
+        "icon_scales": [
             1.35,
             1.55,
             1.75,
             1.95
         ],
-        "bag_requirement_icon_threshold": 0.58,
-        "requirement_icon_threshold": 0.62,
+        "icon_threshold": 0.58,
         "fraction_y_tolerance": 8,
         "fraction_left_margin": 28,
         "icon_minimum_saturation": 60,
@@ -455,16 +344,5 @@
         "count_x_offset": -1,
         "count_y_padding": 4,
         "count_minimum_width": 8
-    },
-    "text_rules": {
-        "bag_count": {
-            "zero": "未獲得|未获得|未獲取|Not acquired|Unobtained|미획득",
-            "count": "(?:[LlI1][Vv][.:]?\\s*(\\d+)|(\\d+)\\s*(?:个|個|枚|개))"
-        },
-        "concerto_level": {
-            "inactive": "未[発發发][動动]|未激活(?:状态)?|未解[锁鎖]|Inactive|Not activated|미발동|비활성",
-            "level": "(?:[Ll][Vv][.:]?|等级|等級|レベル|Level|레벨)\\s*(\\d+)",
-            "maximum": "(?:(?:[Ll][Vv][.:]?|レベル|等级|等級|Level|레벨)\\s*)?(?:MAX|最大|满级|滿級|최대)"
-        }
     }
 }

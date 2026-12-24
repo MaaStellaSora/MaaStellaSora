@@ -53,6 +53,24 @@
             "星塔_神经网络_背包预设_等待切换"
         ]
     },
+    "星塔_神经网络_背包预设_潜能收集标签": {
+        "description": "列表未打开时要点的左侧标签。标签在打开前后都可见，由 Python 判断是否需要点击。",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "潜能[收蒐]集"
+                ],
+                "roi": [
+                    5,
+                    95,
+                    255,
+                    90
+                ],
+                "threshold": 0.6
+            }
+        }
+    },
     "星塔_神经网络_背包预设_切换完成": {
         "recognition": {
             "type": "Custom",
@@ -83,6 +101,7 @@
         ]
     },
     "星塔_神经网络_背包预设_复核切换": {
+        "description": "首轮复核后仍未切换，等待三秒再用新截图优先验收；仅能确认原控件时补点一次。",
         "action": {
             "type": "DoNothing"
         },
@@ -92,12 +111,11 @@
         "next": [
             "星塔_神经网络_背包预设_切换完成",
             "星塔_神经网络_背包预设_切换补点",
-            "星塔_神经网络_背包预设_切换不补点"
+            "星塔_神经网络_背包预设_扫描失败"
         ],
         "on_error": [
             "星塔_神经网络_背包预设_扫描失败"
-        ],
-        "description": "首轮复核后仍未切换，等待三秒再用新截图优先验收；仅能确认原控件时补点一次。"
+        ]
     },
     "星塔_神经网络_背包预设_切换补点": {
         "recognition": {
@@ -122,12 +140,6 @@
         "on_error": [
             "星塔_神经网络_背包预设_扫描失败"
         ]
-    },
-    "星塔_神经网络_背包预设_切换不补点": {
-        "action": {
-            "type": "DoNothing"
-        },
-        "post_delay": 0
     },
     "星塔_神经网络_背包预设_检查置顶": {
         "action": {
@@ -247,6 +259,86 @@
         "timeout": 3000,
         "next": [
             "星塔_神经网络_背包预设_采集页面"
+        ]
+    },
+    "星塔_神经网络_背包潜能_向下": {
+        "description": "慢滑并在终点按住后松手，等待首列卡片连续稳定；末行其余列会透出场景动画。",
+        "max_hit": 18,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    926,
+                    625
+                ],
+                "end": [
+                    926,
+                    385
+                ],
+                "duration": 600,
+                "end_hold": 1000
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "timeout": 3000,
+            "target": [
+                358,
+                95,
+                118,
+                591
+            ],
+            "threshold": 0.98,
+            "rate_limit": 100
+        },
+        "next": [
+            "星塔_神经网络_背包预设_滚动完成"
+        ]
+    },
+    "星塔_神经网络_背包潜能_置顶": {
+        "description": "慢滑并在终点按住后松手，等待首列卡片连续稳定后再判断置顶。",
+        "max_hit": 7,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    926,
+                    200
+                ],
+                "end": [
+                    926,
+                    625
+                ],
+                "duration": 600,
+                "end_hold": 1000
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "timeout": 3000,
+            "target": [
+                358,
+                95,
+                118,
+                591
+            ],
+            "threshold": 0.98,
+            "rate_limit": 100
+        },
+        "next": [
+            "星塔_神经网络_背包预设_检查置顶"
         ]
     },
     "星塔_神经网络_背包预设_补读详情": {

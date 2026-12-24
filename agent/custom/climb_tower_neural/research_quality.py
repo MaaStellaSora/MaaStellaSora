@@ -2,10 +2,62 @@
 from collections import defaultdict
 from copy import deepcopy
 
-from .sampling_evidence import planned_combined_interval, reused_interval_components, battle_floor_outside_route
+from .critic.rules import BATTLE_ROUTE
+from .note_research_projection import COMBINED_OBSERVATION, combined_interval_basis
 
 
 QUALITY_RANK = {"valid": 0, "partial": 1, "suspect": 2, "invalid": 3}
+
+
+def planned_combined_interval(value):
+    """The explicit stable-page policy excludes inseparable source statistics."""
+    sources = value.get("mixed_sources")
+    if (not isinstance(sources, list) or len(sources) < 2
+            or not all(isinstance(source, dict) and source.get("operation_id")
+                       and source.get("source_type") in {"event", "battle", "buy"}
+                       for source in sources)):
+        return False
+    keys = [(source["source_type"], str(source["operation_id"])) for source in sources]
+    if len(set(keys)) != len(keys):
+        return False
+    basis = value.get("interval_basis")
+    # Earlier journals used this label for either order of event/battle.
+    legacy_event_battle = (basis == "event_then_battle_without_intermediate_capture"
+                          and {source["source_type"] for source in sources} == {"event", "battle"})
+    return (value.get("source_type") == "combined_interval"
+        and value.get("reason") == COMBINED_OBSERVATION
+        and (basis == combined_interval_basis(source["source_type"] for source in sources) or legacy_event_battle)
+        and value.get("independently_observed") is False
+        and value.get("analysis_eligible") is False
+        and value.get("probability_eligible") is False
+        and value.get("analysis_exclusion_reason") == "combined_sources_not_separable")
+
+
+def reused_interval_components(records):
+    """Locate sources claimed again after their earlier interval was closed."""
+    closed, reused = {}, []
+    for row in records:
+        if row.get("event_type") != "note_delta":
+            continue
+        combined = planned_combined_interval(row)
+        sources = row["mixed_sources"] if combined else [row]
+        duplicates = []
+        for source in sources:
+            key = source.get("source_type"), str(source.get("operation_id"))
+            if combined and key in closed:
+                duplicates.append(dict(source_type=key[0], operation_id=source["operation_id"],
+                    previous_record_id=closed[key]))
+            if source.get("operation_id"):
+                closed[key] = row["record_id"]
+        if duplicates:
+            reused.append((row, duplicates))
+    return reused
+
+
+def battle_floor_outside_route(value):
+    floor = value.get("floor")
+    return (value.get("source_type") == "battle" and value.get("floor_complete") is True
+            and isinstance(floor, int) and not isinstance(floor, bool) and floor not in BATTLE_ROUTE)
 
 
 class ResearchQuality:

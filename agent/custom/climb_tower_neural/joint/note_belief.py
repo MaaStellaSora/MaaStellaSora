@@ -1,31 +1,11 @@
-"""Joint public note posterior for NoteStateSpace v5/r3, sections 3.3 and 5.
+"""Exact public note posterior for NoteStateSpace v5/r3, sections 3.3 and 5.
 
-World/kernel interface (pools accept coordinates0..12 or IDs90011..90023):
-
-    belief = PublicNoteBelief.initial(drop_ids, preferred_ids)
-    belief = belief.observe(source="battle", floor=6, delta=observed_delta13)
-
-Public history records have source, floor, delta[13], and optional
-opening_included. Sources are supply, opening, battle, opening_battle,
-event_random, specified, buy, payment. The latter four nonrandom inventory
-transactions NEVER alter historical B/E counts or surprise memory. The
-opening_battle source (or battle with opening_included=True) handles one
-aggregate containing the opening package and that first battle.
-
-Posterior candidates contain the SHARED bonus_budget, early_extra_floor,
-middle_extra_floor, late_extra_floors, surprise_used, surprise_failures,
-boss_need_recovery, type_counts_B[13], type_counts_E[13], opening_issued and
-supply_issued. Old positions are retained and future floor membership is exact.
-
-No latent diagnostic, package order, sampled package count, sampled luck or
-surprise result is read. Complete aggregate delta13 constrains all compatible
-3/9-package decompositions. Package orders are summed by a finite surprise
-DP and exchangeability; identical latent/count outcomes are merged. We keep
-the full support with float64 probability arithmetic, without particles,
-independent marginal sampling, truncation or a posterior-size cutoff.
-
-The model receives every joint candidate and its posterior weight through
-candidate_table().
+condition() accepts one observed 13-type change. A battle (or the battle that also
+pays the opening package) updates B counts and surprise memory, a random event
+reward updates E counts, and specified gains, purchases and payments change
+neither. Package orders are summed by a finite surprise DP; the full support is
+kept in float64 without particles, sampling or a posterior-size cutoff.
+The Actor receives every joint candidate and its weight through candidate_table().
 """
 from __future__ import annotations
 
@@ -37,20 +17,11 @@ import math
 from . import note_kernel as kernel
 
 
-NOTE_IDS = kernel.NOTE_IDS
 BATTLE_NOTE_UNIT = 3
-BOSS_FLOORS = kernel.BOSS_FLOORS
-BATTLE_FLOORS = kernel.BATTLE_FLOORS
+
+
 class IncompatibleNoteObservation(ValueError):
     """The complete public observation has zero probability under this model."""
-
-
-@dataclass(frozen=True, slots=True)
-class NoteObservation:
-    source: str
-    floor: int
-    delta: tuple[int, ...]
-    opening_included: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +131,7 @@ def _b_transitions(previous, used, failures, packages, delta, drop, preferred):
 
 
 def _battle_cases(state, floor):
-    if floor in BOSS_FLOORS:
+    if floor in kernel.BOSS_FLOORS:
         success = float(kernel.boss_success_probability(state))
         if success < 1:
             yield 2, True, 1 - success
@@ -171,76 +142,55 @@ def _battle_cases(state, floor):
 
 @dataclass(frozen=True)
 class PublicNoteBelief:
-    drop_ids: tuple[int, ...]
-    preferred_ids: tuple[int, ...]
+    drop: tuple[int, ...]
+    preferred: tuple[int, ...]
     branches: tuple[PosteriorBranch, ...]
-    observations: tuple[NoteObservation, ...] = ()
     completed_battles: tuple[int, ...] = ()
 
     @classmethod
-    def initial(cls, drop_ids, preferred_ids=()):
-        drop = tuple(sorted({NOTE_IDS[kernel.note_coordinate(note)] for note in drop_ids}))
-        requested = {NOTE_IDS[kernel.note_coordinate(note)] for note in preferred_ids}
-        preferred = tuple(note for note in drop if note in requested)
-        if not drop:
-            raise ValueError("Current note belief requires an explicit nonempty D of protocol note IDs")
-        return cls(drop, preferred, tuple(PosteriorBranch(state, float(mass)) for state, mass in kernel.allocation_prior()))
+    def initial(cls, pools):
+        """The prior once the opening supply, which reveals no posterior evidence, is known."""
+        drop = tuple(sorted(pools.D))
+        return cls(drop, tuple(note for note in drop if note in pools.C),
+            tuple(PosteriorBranch(replace(state, supply_issued=True), float(mass))
+                  for state, mass in kernel.allocation_prior()))
 
-    def observe(self, *, source, delta, floor=0, opening_included=False):
-        observation = NoteObservation(source, floor, tuple(delta), opening_included)
-        updated, _ = self.observe_with_likelihood(observation)
-        if updated is None:
-            if observation.source == "event_random" and min(observation.delta) < 0:
-                raise IncompatibleNoteObservation("A random E reward cannot remove notes")
-            raise IncompatibleNoteObservation(f"No compatible current-note path for {observation}")
-        return updated
-
-    def observe_with_likelihood(self, observation):
+    def condition(self, source, delta, floor=0):
         """Condition once; a zero-mass alternative contributes no posterior."""
-        source, values = observation.source, observation.delta
-        drop = tuple(kernel.note_coordinate(note) for note in self.drop_ids)
-        preferred = tuple(kernel.note_coordinate(note) for note in self.preferred_ids)
-        masses = defaultdict(float)
-        opening = source in ("opening", "opening_battle") or observation.opening_included
-        battle = source in ("battle", "opening_battle")
-        if battle and observation.floor not in BATTLE_FLOORS:
-            raise ValueError(f"Not a current-route battle floor: {observation.floor}")
+        opening, battle = source == "opening_battle", source in ("battle", "opening_battle")
         if source == "event_random":
-            if min(values) < 0:
-                return None, 0.0
-            multiplicity = math.factorial(sum(values)) // math.prod(math.factorial(value) for value in values)
+            multiplicity = math.factorial(sum(delta)) // math.prod(math.factorial(value) for value in delta)
+        masses = defaultdict(float)
         for branch in self.branches:
             state, weight = branch.latent, branch.weight
             if opening and state.opening_issued:
                 raise IncompatibleNoteObservation("The opening package was already observed")
-            if source in ("opening", "battle", "opening_battle"):
-                cases = _battle_cases(state, observation.floor) if battle else ((0, state.boss_need_recovery, 1.0),)
-                for packages, recovery, probability in cases:
+            if battle:
+                for packages, recovery, probability in _battle_cases(state, floor):
                     for counts, r, f, likelihood in _b_transitions(state.type_counts_B,
                             state.surprise_used, state.surprise_failures,
-                            packages + int(opening), values, drop, preferred):
+                            packages + int(opening), delta, self.drop, self.preferred):
                         following = replace(state, surprise_used=r, surprise_failures=f,
                             boss_need_recovery=recovery, type_counts_B=counts,
                             opening_issued=state.opening_issued or opening)
                         masses[following] += weight * probability * likelihood
             elif source == "event_random":
-                probability = _ordered_type_probability(state.type_counts_E, values, drop, preferred)
+                probability = _ordered_type_probability(state.type_counts_E, delta, self.drop, self.preferred)
                 probability *= multiplicity
                 if probability:
-                    counts = tuple(a + b for a, b in zip(state.type_counts_E, values))
+                    counts = tuple(a + b for a, b in zip(state.type_counts_E, delta))
                     masses[replace(state, type_counts_E=counts)] += weight * probability
             else:
                 # Conditional on the observed inventory, payment probabilities
                 # do not depend on historical type counts or surprise memory.
-                following = replace(state, supply_issued=True) if source == "supply" else state
-                masses[following] += weight
+                masses[state] += weight
         total = math.fsum(masses.values())
         if total <= 0:
             return None, 0.0
         branches = tuple(PosteriorBranch(state, mass / total) for state, mass in masses.items() if mass > 0)
-        updated = replace(self, branches=branches, observations=(*self.observations, observation),
-                          completed_battles=self.completed_battles + ((observation.floor,) if battle else ()))
-        return updated, total if battle or source in ("opening", "event_random") else 1.0
+        updated = replace(self, branches=branches,
+                          completed_battles=self.completed_battles + ((floor,) if battle else ()))
+        return updated, total if battle or source == "event_random" else 1.0
 
     def battle_total_candidates(self, floor, *, opening_included):
         """Aggregate amounts worth considering when only a mixed interval is visible."""

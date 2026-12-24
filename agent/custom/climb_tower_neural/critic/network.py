@@ -45,9 +45,9 @@ class QNetwork:
         offset = self._linear("offset_1", silu(self._linear("offset_0", packet))).reshape(-1)
         return tokens, projection, offset
 
-    def encode_menu(self, rows, *, root_row=None):
+    def encode_menu(self, rows):
         """Return the frozen pure score and intermediate root/action activations."""
-        roles, global_, inventory = self.projector.roots(rows[:1] if root_row is None else root_row)
+        roles, global_, inventory = self.projector.roots(rows[:1])
         tokens, projection, offset = self._encode_root(roles, global_)
         projected = self.projector.actions(rows, roles, inventory)
         semantic, after, derived, selected, select, reward, terminal = projected

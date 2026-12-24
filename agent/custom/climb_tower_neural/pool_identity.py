@@ -17,12 +17,10 @@ def pool_contract(party, language):
         for quality in ("rare", "common"):
             items = [item for item in member["targets"] if item["rarity_class"] == quality]
             by_identity = {identity_key(item): item for item in items}
-            supplied = member.get("catalogue_order", {}).get(quality)
-            order = (dict(ids=supplied, basis="provided_catalogue_order") if supplied is not None else
-                next((row for row in ORDERS["orders"] if row["character_id"] == member.get("character_id")
-                      and not member.get("local_potential_catalogue")
-                      and row["role_type"] == role_type and row["quality"] == quality
-                      and language in row["regions"]), None))
+            order = next((row for row in ORDERS["orders"] if row["character_id"] == member.get("character_id")
+                          and not member.get("local_potential_catalogue")
+                          and row["role_type"] == role_type and row["quality"] == quality
+                          and language in row["regions"]), None)
             if order is not None:
                 if len(order["ids"]) != len(items) or set(order["ids"]) != set(by_identity):
                     raise ValueError("已确认池序与当前角色、品质的完整潜能目录不一致")
@@ -51,8 +49,6 @@ class IdentityPools:
                     targets[2 * (member["role"] - 1) + (item["rarity_class"] == "common")].append(item)
         rows = data["pool_identity_order"]
         self.targets = [{identity_key(item): item["target_level"] for item in row} for row in targets]
-        self.available = tuple(map(len, rows)) == tuple(map(len, data.get("pools", ()))) and all(
-            None not in row and len(set(row)) == len(row) for row in rows)
         self.reference = [list(row) for row in rows]
         evidence = data["pool_order_evidence"]
         confirmed = [row["status"] == "confirmed" for row in evidence]
@@ -62,8 +58,8 @@ class IdentityPools:
 
     @property
     def ready(self):
-        return self.available and all(len({target[key] for key in unknown}) <= 1
-                                     for target, unknown in zip(self.targets, self.unknown))
+        return all(len({target[key] for key in unknown}) <= 1
+                   for target, unknown in zip(self.targets, self.unknown))
 
     def projection(self):
         """Keep observed positions; fill unknowns in preset catalogue order only for inference."""

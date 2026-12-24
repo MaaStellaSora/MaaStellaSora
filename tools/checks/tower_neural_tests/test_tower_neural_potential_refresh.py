@@ -6,16 +6,14 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from test_tower_neural_wallet_state import tracker_at_quiz
+from tower_model_fixtures import tracker_at_quiz
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower.climb_tower_potential.context import Potential, PotentialLayouts
-from custom.climb_tower_neural import potential, potential_take
+from custom.climb_tower_neural import potential, potential_take, ui_flow
 from custom.climb_tower_neural.agent_callbacks import PotentialRefresh
-from custom.climb_tower_neural.interactor import Interactor
 from custom.climb_tower_neural.potential_reading import NeuralPotentialInteractor
-from custom.climb_tower_neural.sampling_evidence import ReadEvidence
 from custom.climb_tower_neural.tower_sampling_collector import record_potential_selection
 
 
@@ -40,7 +38,7 @@ class TowerNeuralPotentialRefreshTests(unittest.TestCase):
     def test_successful_callback_syncs_wallet_once_and_reentry_does_not_refresh_again(self):
         tracker = tracker_at_quiz()
         pending = potential.PotentialRefreshRequest(self.handler, tracker)
-        runtime = SimpleNamespace(pending_potential_refresh=pending,
+        runtime = SimpleNamespace(session=SimpleNamespace(pending_potential_refresh=pending),
             collector=SimpleNamespace(context=lambda context: context), stop_model=Mock())
         self.states["first"] = dict(coin=1190)
         callback = PotentialRefresh(runtime)
@@ -49,7 +47,7 @@ class TowerNeuralPotentialRefreshTests(unittest.TestCase):
             self.assertIsNotNone(observers[potential.POTENTIAL_NODE + "确认刷新"](context, "first"))
             return SUCCEEDED
 
-        with patch.object(Interactor, "run_observed_task", side_effect=pipeline) as run:
+        with patch.object(ui_flow, "run_observed_task", side_effect=pipeline) as run:
             self.assertTrue(callback.run(self.context, None))
             self.assertTrue(callback.run(self.context, None))
             run.assert_called_once()
@@ -82,7 +80,7 @@ class TowerNeuralPotentialRefreshTests(unittest.TestCase):
                     self.assertIsNone(observe("刷新补点", "first"))
                     return SUCCEEDED
 
-                with patch.object(Interactor, "run_observed_task", side_effect=replay):
+                with patch.object(ui_flow, "run_observed_task", side_effect=replay):
                     self.assertEqual(self.handler.refresh(), layout_complete)
                 self.assertEqual(self.data.current_coin, 1190)
                 self.assertEqual(self.data.refresh_count, 3 if layout_complete else 2)
@@ -106,8 +104,10 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
         screen.get_potential_name.side_effect = lambda roi: screen.image[0][slot[roi[0]]]
         screen.get_potential_level.side_effect = lambda roi: screen.image[1][slot[roi[0]]]
         signature = tuple((row["identity"], 1, "common", *level) for row, level in zip(cards, levels))
-        pending = potential_take.PendingPotentialTake(SimpleNamespace(index=0, name=titles[0]), 35, layouts,
-                                                      tracker, signature, evidence={})
+        data = SimpleNamespace(bindings=(), params=SimpleNamespace(
+            potential_source="enhance", potential_layouts=layouts, selected_potential_offset=35))
+        pending = potential_take.PendingPotentialTake(SimpleNamespace(index=0, name=titles[0]), data,
+                                                      tracker, signature)
 
         with patch.object(potential_take, "outside_potential_page", return_value=None):
             for changed, transient in (
@@ -136,9 +136,9 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
                         self.assertIsNotNone(observe("确认拿走", new_page))
                         return SUCCEEDED
 
-                    with patch.object(Interactor, "run_observed_task", side_effect=replay):
-                        self.assertTrue(potential_take.finish_potential_take(screen, pending, confirm_selection=confirm))
-                    self.assertEqual(pending.evidence["take_confirmation"], "potential_cards_changed")
+                    with patch.object(ui_flow, "run_observed_task", side_effect=replay):
+                        self.assertEqual(potential_take.finish_potential_take(
+                            screen, pending, confirm_selection=confirm), "potential_cards_changed")
 
             def same_cards_after_departure(context, entry, observers, **kwargs):
                 def observe(node, frame):
@@ -153,10 +153,9 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
                 self.assertIsNotNone(observe("确认拿走", original))
                 return SUCCEEDED
 
-            with patch.object(Interactor, "run_observed_task", side_effect=same_cards_after_departure):
-                self.assertTrue(potential_take.finish_potential_take(screen, pending,
-                    confirm_selection=lambda observe: observe()))
-            self.assertEqual(pending.evidence["take_confirmation"], "potential_page_reappeared")
+            with patch.object(ui_flow, "run_observed_task", side_effect=same_cards_after_departure):
+                self.assertEqual(potential_take.finish_potential_take(screen, pending,
+                    confirm_selection=lambda observe: observe()), "potential_page_reappeared")
 
     def test_take_uses_accepted_slots_when_a_rarity_marker_is_missing(self):
         tracker = tracker_at_quiz()
@@ -167,7 +166,9 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
         layouts = PotentialLayouts()
         target = Potential(layouts[3][1], index=1, rarity="rare")
         signature = tuple((row["identity"], 1, row["rarity_class"], 0, 1) for row in cards)
-        pending = potential_take.PendingPotentialTake(target, 35, layouts, tracker, signature)
+        data = SimpleNamespace(bindings=(), params=SimpleNamespace(
+            potential_source="enhance", potential_layouts=layouts, selected_potential_offset=35))
+        pending = potential_take.PendingPotentialTake(target, data, tracker, signature)
         screen = Mock(context=SimpleNamespace(tasker=SimpleNamespace(stopping=False)))
         screen.check_core_potential.return_value = False
         screen.get_rarity_anchors.side_effect = lambda: NeuralPotentialInteractor.get_rarity_anchors(screen)
@@ -214,36 +215,25 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
                     self.assertIsNotNone(observe("确认拿走", "next"))
                     return SUCCEEDED
 
-                with patch.object(Interactor, "run_observed_task", side_effect=replay):
-                    self.assertTrue(potential_take.finish_potential_take(screen, pending,
-                        confirm_selection=lambda observe: observe()))
-                self.assertEqual(pending.evidence["take_confirmation"], "potential_cards_changed")
+                with patch.object(ui_flow, "run_observed_task", side_effect=replay):
+                    self.assertEqual(potential_take.finish_potential_take(screen, pending,
+                        confirm_selection=lambda observe: observe()), "potential_cards_changed")
 
     def test_selection_records_the_single_accepted_read(self):
-        earlier = {"record_id": "previous"}
-        accepted = {"record_id": "selected-frame"}
-        outer = ReadEvidence("potential_take", recognitions=[earlier])
-        selection = ReadEvidence("selection_result")
         collector = Mock(rewards=SimpleNamespace(operation_links=lambda _: (None, None)),
-                         stock_scan_id=None, enabled=True, run_confirmed=True)
+                         stock_scan_id=None, recording=True)
         collector.session.action_scope.side_effect = lambda **_: nullcontext()
-        collector.reads = SimpleNamespace(current=outer, capture=lambda *args, **kwargs: nullcontext(selection))
+        collector.reads.capture.side_effect = lambda *args, **kwargs: nullcontext()
         pending = SimpleNamespace(offer_id="offer", potential=SimpleNamespace(index=1),
-            data=SimpleNamespace(params=SimpleNamespace(potential_source="default"), current_coin=40))
+            data=SimpleNamespace(params=SimpleNamespace(potential_source="default"), current_coin=40, refresh_cost=0))
         missed = Mock(return_value=False)
         self.assertFalse(record_potential_selection(collector, pending, missed))
         missed.assert_called_once()
         collector.emit.assert_not_called()
 
-        def recognize():
-            outer.recognitions.append(accepted)
-            return True
-
-        observe = Mock(side_effect=recognize)
+        observe = Mock(return_value=True)
         self.assertTrue(record_potential_selection(collector, pending, observe))
         observe.assert_called_once()
-        self.assertEqual(outer.recognitions, [earlier, accepted])
-        self.assertEqual(selection.recognitions, [accepted])
         before, after = collector.emit.call_args_list
         self.assertEqual((before.args, after.args), (("selection_result_attempt",), ("selection_result",)))
         self.assertEqual(after.kwargs["selected_candidate_index"], pending.potential.index)

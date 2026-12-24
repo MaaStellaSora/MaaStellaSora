@@ -2,13 +2,15 @@
 import json
 from pathlib import Path
 import re
+import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
-from test_tower_neural_wallet_state import tracker_at_quiz  # imports Agent fixtures
-from custom.climb_tower_neural import interactor, sampling_events, settlement_reader
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agent"))
+from custom.climb_tower_neural import sampling_events, settlement_reader, ui_flow
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
+from custom.climb_tower_neural.sampling_data import SamplingCollector
 
 
 class TowerNeuralTerminalFlowTests(unittest.TestCase):
@@ -41,8 +43,7 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         filename = "pipeline/climb_tower/climb_tower_neural_settlement.json"
         base = json.loads((root / "assets/resource/base" / filename).read_text(encoding="utf-8"))
-        jp_bag = json.loads((root / "assets/resource/jp/pipeline/climb_tower/climb_tower_agent_sub_bag.json")
-                            .read_text(encoding="utf-8"))
+        jp = json.loads((root / "assets/resource/jp" / filename).read_text(encoding="utf-8"))
         switch = "星塔_神经网络_结算切秘纹页"
         waiting = "星塔_神经网络_结算等待秘纹验收"
         verify = "星塔_神经网络_结算秘纹验收"
@@ -61,22 +62,32 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
                          ["星塔_保存记录_agent", "星塔_神经网络_结算保存图形"])
         self.assertEqual(scan["recognition"], base[verify]["recognition"])
         self.assertEqual(scan["recognition"], base[save]["recognition"])
-        jp_context = Mock()
-        jp_context.get_node_data.side_effect = jp_bag.__getitem__
-        settlement_reader.configure_settlement_tab(jp_context)
-        jp_context.override_pipeline.assert_called_once_with({
-            switch: {"recognition": {"param": {"expected": ["ロスレコスキル"]}}},
-        })
-        runtime = SimpleNamespace(session=SimpleNamespace(run_confirmed=True), note_decisions=Mock())
+        for region, label in ((base, "秘纹技能"), (jp, "ロスレコスキル")):
+            pattern, = region[switch]["recognition"]["param"]["expected"]
+            self.assertRegex(label, pattern)
+        runtime = SimpleNamespace(notes=SimpleNamespace(observes_inventory=True), note_decisions=Mock())
         context = Mock(tasker=SimpleNamespace(stopping=False))
-        with patch.object(settlement_reader.Interactor, "capture", return_value="frame"):
+        with patch.object(ui_flow, "capture", return_value="frame"):
             self.assertTrue(settlement_reader.SettlementNotes(runtime).run(context, None))
         runtime.note_decisions.settlement.assert_called_once_with(context, "frame")
         context.run_task.assert_not_called()
         context.override_pipeline.assert_not_called()
 
+    def test_missing_settlement_frames_leave_counts_unknown_and_allow_saving(self):
+        runtime = ValueModelRuntime(Path(__file__).resolve().parents[3])
+        runtime.notes.ledger.begin_run(dict(counts={}, complete=True), "光土")
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        with patch.object(ui_flow, "observe_frame", return_value=None), patch.object(runtime.notes.records, "emit") as emit:
+            self.assertTrue(settlement_reader.SettlementReader(runtime).run(context, None))
+            self.assertEqual(runtime.collector.settlement_result["potential_counts"], [None] * 3)
+            self.assertFalse(runtime.collector.settlement_result["record_level_complete"])
+            self.assertTrue(settlement_reader.SettlementNotes(runtime).run(context, None))
+        self.assertEqual(emit.call_args.args, ("note_settlement_observed",))
+        self.assertFalse(emit.call_args.kwargs["complete"])
+        self.assertIsNone(emit.call_args.kwargs["counts"])
+
     def test_listeners_do_not_commit_event_and_stop_keeps_framework_status(self):
-        collector = Mock(enabled=True, session=SimpleNamespace(run_confirmed=True), upload=None)
+        collector = Mock(recording=True)
         sampling_events.TowerContextSink(collector).on_raw_notification(None,
             "Node.Action.Succeeded", {"name": "星塔_节点_进行对话选择_agent"})
         collector.event_clicked.assert_not_called()
@@ -89,22 +100,22 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
         sink.task_id = 7
         sink.on_raw_notification(SimpleNamespace(stopping=False), "Tasker.Task.Succeeded",
                                  {"task_id": 7, "reason": "cancelled"})
-        collector.emit.assert_called_once_with("task_end", status="stopped", framework_status="succeeded")
-        collector.finish_at_boundary.assert_called_once_with("task_ended_without_settlement",
-            task_status={"status": "stopped", "framework_status": "succeeded"})
+        status = {"status": "stopped", "framework_status": "succeeded"}
+        collector.end_task.assert_called_once_with("task_end", task_status=status)
         runtime.notes.finish.assert_called_once_with("task_end", final=True)
-        collector.finish_at_boundary.reset_mock()
-        runtime.notes.finish.reset_mock()
-        runtime.task_open = True
-        sink.task_id = 8
-        sink.on_raw_notification(SimpleNamespace(stopping=False), "Tasker.Task.Succeeded", {"task_id": 8})
-        runtime.notes.finish.assert_called_once_with("task_restart", final=True)
-        collector.finish_at_boundary.assert_not_called()
+
+        recorder, calls = SamplingCollector.__new__(SamplingCollector), Mock()
+        recorder.enabled, recorder.finish_at_boundary, recorder.emit = True, calls.boundary, calls.emit
+        calls.emit.return_value = None
+        recorder.end_task("task_end", task_status=status)
+        recorder.end_task("task_end", task_status=status)  # Recording ended with the first call.
+        self.assertEqual(calls.mock_calls, [
+            call.boundary("task_ended_without_settlement", task_status=status), call.emit("task_end", **status)])
 
     def test_pipeline_bridge_shares_one_slot_and_releases_it_on_error(self):
         context = Mock(tasker=SimpleNamespace(stopping=False))
-        handler = interactor.FrameObservation()
-        action_handler = interactor.PipelineAction()
+        handler = ui_flow.FrameObservation()
+        action_handler = ui_flow.PipelineAction()
         observe = Mock(return_value=[10, 20, 30, 40])
         action = Mock(return_value=True)
         slots = []
@@ -113,11 +124,11 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
             self.assertEqual(entry, "entry")
             self.assertEqual(overrides["frame"]["post_delay"], 500)
             params = overrides["frame"]["recognition"]["param"]
-            self.assertEqual(params["custom_recognition"], interactor.FRAME_RECOGNITION)
+            self.assertEqual(params["custom_recognition"], ui_flow.FRAME_RECOGNITION)
             slot = params["custom_recognition_param"]
             slots.append(slot)
             action_params = overrides["action"]["action"]["param"]
-            self.assertEqual(action_params["custom_action"], interactor.PIPELINE_ACTION)
+            self.assertEqual(action_params["custom_action"], ui_flow.PIPELINE_ACTION)
             self.assertEqual(action_params["custom_action_param"], slot)
             box = handler.analyze(context, SimpleNamespace(
                 node_name="frame", custom_recognition_param=str(slot), image="native-frame"))
@@ -127,19 +138,19 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
 
         context.run_task.side_effect = run_task
         overrides = {"frame": {"post_delay": 500}}
-        self.assertEqual(interactor.Interactor.run_observed_task(
+        self.assertEqual(ui_flow.run_observed_task(
             context, "entry", {"frame": observe}, actions={"action": action}, overrides=overrides), [10, 20, 30, 40])
         observe.assert_called_once_with(context, "native-frame")
         action.assert_called_once_with(context)
         action.side_effect = RuntimeError("action failed")
         with self.assertRaisesRegex(RuntimeError, "action failed"):
-            interactor.Interactor.run_observed_task(
+            ui_flow.run_observed_task(
                 context, "entry", {"frame": observe}, actions={"action": action}, overrides=overrides)
         observe.side_effect = RuntimeError("read failed")
         with self.assertRaisesRegex(RuntimeError, "read failed"):
-            interactor.Interactor.run_observed_task(
+            ui_flow.run_observed_task(
                 context, "entry", {"frame": observe}, actions={"action": action}, overrides=overrides)
-        self.assertTrue(all(slot not in interactor._operations for slot in slots))
+        self.assertTrue(all(slot not in ui_flow._invocations for slot in slots))
 
 
 if __name__ == "__main__":

@@ -7,8 +7,6 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from custom.climb_tower.climb_tower_potential.context import Trekker
-
 from .name_matching import catalogue_title_matches, clean_name
 from .potential_holdings import PotentialObservationIncomplete
 from .provisional_cards import CardBinding, CardReading, matches_held_level, matches_target
@@ -17,16 +15,16 @@ from .provisional_cards import CardBinding, CardReading, matches_held_level, mat
 @dataclass(frozen=True, slots=True)
 class OfferBindings:
     cards: tuple[CardBinding, ...] = ()
-    trekkers: tuple[tuple[int, Trekker], ...] = ()
+    portraits: tuple[tuple[int, np.ndarray], ...] = ()
     local_names: tuple[tuple[str, CardBinding], ...] = ()
 
-    def commit(self, trekkers, provisional_matcher):
-        trekkers.update(self.trekkers)
+    def commit(self, portraits, provisional_matcher):
+        portraits.update(self.portraits)
         for name, binding in self.local_names:
             provisional_matcher.remember(name, binding.item, estimated=binding.estimated)
 
 
-def _trekker_roi(potential, selected_offset):
+def _portrait_roi(potential, selected_offset):
     roi = list(potential.layout.trekker_roi)
     if potential.selected:
         roi[1] -= selected_offset
@@ -38,15 +36,13 @@ def _common_roles(candidates):
 
 
 def _matching_portraits(screen, card, offset, portraits, roles=None):
-    x, y, width, height = _trekker_roi(card, offset)
+    x, y, width, height = _portrait_roi(card, offset)
     roi = [x - 15, y - 15, width + 30, height + 30]
     return {role for role, image in portraits.items()
             if (roles is None or role in roles) and screen.match_trekker(image, roi)}
 
 
-def _filter_portrait_roles(screen, tracker, potentials, candidates, selected_offset, *, portraits=None):
-    if portraits is None:
-        portraits = {role: trekker.image for role, trekker in tracker.trekkers.items() if trekker.image.size}
+def _filter_portrait_roles(screen, potentials, candidates, selected_offset, portraits):
     for potential, items in zip(potentials, candidates):
         roles = {item["role"] for item in items}
         if len(roles) < 2 or not roles.intersection(portraits):
@@ -69,15 +65,14 @@ def _recover_catalogue_cards(screen, tracker, potentials, candidates, offset, si
                     items[:] = [item for item in items if item["role"] in page_roles]
     if all(candidates):
         return False
-    portraits = {role: trekker.image for role, trekker in tracker.trekkers.items() if trekker.image.size}
     taken = {items[0]["identity"] for items in candidates if len(items) == 1}
     recovered = False
     for card, items in zip(potentials, candidates):
         if items or not clean_name(card.name):
             continue
         roles = page_roles
-        if len(roles) != 1 and portraits:
-            roles = _matching_portraits(screen, card, offset, portraits)
+        if len(roles) != 1 and tracker.portraits:
+            roles = _matching_portraits(screen, card, offset, tracker.portraits)
         owner = next(iter(roles)) if len(roles) == 1 else None
         if local_role is not None and owner in (None, local_role):
             continue
@@ -167,7 +162,7 @@ def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, 
             candidates[:] = [[] for _ in potentials]
     # Resolve shared roles before assigning unnamed local cards: if the
     # shared card is local, its slot must already be occupied in that assignment.
-    _filter_portrait_roles(screen, tracker, potentials, candidates, selected_offset)
+    _filter_portrait_roles(screen, potentials, candidates, selected_offset, tracker.portraits)
     matcher = tracker.provisional_matcher
     transfers = matcher.correct_held_slots(observed, candidates, tracker.provisional_items, levels, tracker.holdings)
     if transfers:
@@ -246,7 +241,7 @@ def _disambiguate_roles(screen, tracker, potentials, candidates, selected_offset
                         if matches_held_level(item, potential.old_level, levels, pending_level)]
     same_role()
     if any(len(items) > 1 for items in candidates):
-        portraits = {role: trekker.image for role, trekker in tracker.trekkers.items() if trekker.image.size}
+        portraits = dict(tracker.portraits)
         # A distinct card on a mixed enhancement page can also bind its
         # portrait for another card in the same frame, without changing state.
         for potential, items in zip(potentials, candidates):
@@ -254,8 +249,8 @@ def _disambiguate_roles(screen, tracker, potentials, candidates, selected_offset
                     items[0], potential.old_level, levels, pending_level)):
                 role = items[0]["role"]
                 if role not in portraits:
-                    portraits[role] = screen.crop_screenshot(_trekker_roi(potential, selected_offset)).copy()
-        _filter_portrait_roles(screen, tracker, potentials, candidates, selected_offset, portraits=portraits)
+                    portraits[role] = screen.crop_screenshot(_portrait_roi(potential, selected_offset)).copy()
+        _filter_portrait_roles(screen, potentials, candidates, selected_offset, portraits)
         same_role()
     if any(len(items) != 1 for items in candidates):
         raise PotentialObservationIncomplete("本帧同名潜能的角色尚未确认")
@@ -272,17 +267,13 @@ def bind_offer_cards(screen, tracker, potentials, selected_offset, *, single_rol
         previous = item.get("identity_reassigned_from", item["identity"])
         if not card.core and tracker.holdings.level((item["role"], previous)) != card.old_level:
             raise PotentialObservationIncomplete("本帧潜能等级与已确认持有尚未一致，等待下一帧识别")
-    cards, local_names = [], []
-    trekkers = dict(tracker.trekkers)
+    cards, portraits, local_names = [], {}, []
     for card, binding in zip(potentials, bindings):
         item = binding.item
         role = item["role"]
-        if role not in trekkers:
-            trekkers[role] = Trekker(index=role - 1, image=np.array([]), is_main=role == 1)
-        trekker = trekkers[role]
-        if not trekker.image.size and (item.get("provisional") or not binding.estimated):
-            image = screen.crop_screenshot(_trekker_roi(card, selected_offset)).copy()
-            trekkers[role] = replace(trekker, image=image)
+        if (role not in tracker.portraits and role not in portraits
+                and (item.get("provisional") or not binding.estimated)):
+            portraits[role] = screen.crop_screenshot(_portrait_roi(card, selected_offset)).copy()
         if item.get("provisional"):
             local_names.append((card.name, binding))
         elif binding.method == "known_catalogue":
@@ -290,8 +281,4 @@ def bind_offer_cards(screen, tracker, potentials, selected_offset, *, single_rol
             title_match = tracker.name_index.match_known(card.name, role=role, rarity=card.rarity)
             binding = replace(binding, catalogue_match=title_match)
         cards.append(binding)
-    for card, binding in zip(potentials, cards):
-        card.trekker = trekkers[binding.item["role"]]
-    changed = tuple((role, trekker) for role, trekker in trekkers.items()
-                    if tracker.trekkers.get(role) is not trekker)
-    return OfferBindings(tuple(cards), changed, tuple(local_names))
+    return OfferBindings(tuple(cards), tuple(portraits.items()), tuple(local_names))

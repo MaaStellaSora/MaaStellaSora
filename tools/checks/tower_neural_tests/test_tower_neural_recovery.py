@@ -31,7 +31,7 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
 
     def start_run(self):
         self.first = sampling_data.SamplingCollector(self.app_dir, Mock())
-        self.first.begin_task("cn", "test", concerto_weight=1.5, model_id="compact")
+        self.first.begin_task("cn", concerto_weight=1.5, model_id="compact")
         self.run_id = self.first.start_intent("start", self.first.session.prepare_run())
         self.first.session.begin_run()
         self.first.confirm_start("entered")
@@ -42,8 +42,8 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
         self.database = self.first.research_store.database_path
         runtime = ValueModelRuntime.__new__(ValueModelRuntime)
         runtime.collector, runtime.session = self.first, self.first.session
-        runtime.notes, runtime.logger = Mock(), Mock()
-        runtime.joint = runtime.tracker = runtime.confirmed_preset = None
+        runtime.notes, runtime.joint, runtime.logger = Mock(), Mock(), Mock()
+        runtime.tracker = runtime.confirmed_preset = None
         runtime.task_open = True
         self.runtime = runtime
 
@@ -65,8 +65,10 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
             path.rename(self.app_dir / "recycled" / path.name)
 
     def test_recovery_keeps_observations_when_the_process_ends_after_saving(self):
-        inventory = self.first.emit("note_inventory_observed", counts={"alpha": 5},
+        bar = dict(bar_evidence={"observed_order": ["alpha"]}, bar_reason="clear_ordered_inventory_row")
+        inventory = self.first.emit("note_inventory_observed", counts={"alpha": 5}, observation=bar,
                                     complete=True, scope_melodies=["alpha"])
+        setup = self.first.emit("note_bag_setup_observed", inventory=dict(bar_observation=bar))
         menu = self.first.emit("event_menu_observed", question=None, choices=[], ocr_missing=["question"])
         self.assertFalse(self.database.exists())
         self.assertIsNone(self.first.research_store.run_status(self.run_id))
@@ -93,6 +95,9 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
                          ("compact", "v1.10.0", 1.5))
         self.assertEqual(records[self.wallet_id]["coin"], 410)
         self.assertEqual(records[inventory]["counts"], {"alpha": 5})
+        self.assertEqual(records[inventory]["observation"], {"bar_reason": bar["bar_reason"]})
+        self.assertEqual(records[setup]["inventory"]["bar_observation"], records[inventory]["observation"])
+        self.assertIn("bar_evidence", bar)
         self.assertEqual(records[menu]["ocr_missing"], ["question"])
         self.assertTrue(any(row["record_id"] == menu and row["code"] == "missing_observation"
                             for row in tables["quality_issues"]))
@@ -111,7 +116,7 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
         self.assertIsNone(self.first.research_store.run_status(self.run_id))
         self.second.recover_interrupted()
         self.assertTrue(self.marker.exists())
-        self.first.begin_task("cn", "next")
+        self.first.begin_task("cn")
         tables, end = self.archived_end()
         self.assertEqual(tables["runs"][0]["lifecycle_status"], "completed")
         self.assertEqual(end["task_status"], {"status": "succeeded", "framework_status": "succeeded"})
@@ -164,7 +169,7 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
                         self.first.research_store.retry_closed_runs()
                     self.assertTrue(self.marker.exists())
                     self.assertIsNone(self.first.research_store.run_status(self.run_id))
-                    self.first.begin_task("cn", "next")
+                    self.first.begin_task("cn")
                 else:
                     with patch.object(research_store, "process_alive", return_value=False):
                         self.second.recover_interrupted()
@@ -194,7 +199,7 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
                                      "framework_reason": "recognition_timeout"}, "task_ended_without_settlement"),
             ("save", {"status": "succeeded", "framework_status": "succeeded"}, "settlement_saved"),
             ("domain_stop", None, "potential_observation_incomplete"),
-            ("restart", None, "task_restarted"),
+            ("restart", None, "next_task_started"),
         ):
             with self.subTest(case=case):
                 if case != "manual":
@@ -207,7 +212,8 @@ class TowerNeuralRecoveryTests(unittest.TestCase):
                     self.runtime.stop_model(context, reason, phase="potential", missing=("candidate",))
                     context.tasker.post_stop.assert_called_once()
                 if case == "restart":
-                    self.first.begin_task("cn", "next")
+                    sampling_events.TowerTaskSink(self.runtime).on_raw_notification(
+                        None, "Tasker.Task.Starting", {"task_id": 8})
                 elif case in {"action_failed", "recognition_timeout"}:
                     self.task_end("Tasker.Task.Failed", case)
                 elif case == "domain_stop":

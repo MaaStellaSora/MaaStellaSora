@@ -47,7 +47,7 @@ class DecisionOutput:
         if forecast is None:
             self.expected_total = decision.expected_total
         self.decision_index += 1
-        if self.collector and self.collector.ensure_run():
+        if self.collector and self.collector.recording:
             record = dict(model_id=decision.model_id, concerto_weight=decision.concerto_weight,
                 effective_concerto_weight=decision.effective_concerto_weight, fallback_reason=decision.fallback_reason,
                 action_record=sim.to_jsonable(action))
@@ -57,9 +57,8 @@ class DecisionOutput:
 
 
 def action_name(action):
+    """Name an action without a visible label; cards and event options bring their own."""
     kind = action.kind
-    if kind == "SELECT":
-        return translate("$agent.custom.action.climb_tower_neural.action_select", index=action.index)
     if kind == "REROLL":
         return translate("$agent.custom.action.climb_tower_neural.action_reroll", price=action.price)
     if kind == "BUY":
@@ -69,18 +68,12 @@ def action_name(action):
     if kind == "BUY_NOTE":
         return translate("$agent.custom.action.climb_tower_neural.action_buy_note",
                          index=action.index, price=action.price)
-    if kind in ("ENHANCE", "FREE_ENHANCE"):
+    if kind == "ENHANCE":
         return translate("$agent.custom.action.climb_tower_neural.action_enhance", price=action.price)
     if kind == "RESTOCK":
         return translate("$agent.custom.action.climb_tower_neural.action_restock", price=action.price)
     if kind == "LEAVE":
         return translate("$agent.custom.action.climb_tower_neural.action_leave")
-    if kind == "EVENT_OPTION":
-        return translate("$agent.custom.action.climb_tower_neural.action_event_option", index=action.index % 100)
-    if kind == "SKIP_EVENT":
-        return translate("$agent.custom.action.climb_tower_neural.action_skip_event")
-    if kind == "ADVANCE":
-        return translate("$agent.custom.action.climb_tower_neural.action_advance")
     return kind
 
 

@@ -11,7 +11,7 @@ class TowerContextSink(ContextEventSink):
 
     def on_raw_notification(self, context, msg, details):
         collector = self.collector
-        if not collector.enabled or not collector.session.run_confirmed:
+        if not collector.recording:
             return
         if msg == "Node.Action.Succeeded" and details.get("name") == "星塔_神经网络_结算保存":
             collector.settlement_seen = True
@@ -32,16 +32,17 @@ class TowerContextSink(ContextEventSink):
 
 
 class TowerTaskSink(TaskerEventSink):
-    def __init__(self, runtime):
+    """Registered with the names: the first task starts before its preparation loads the runtime."""
+
+    def __init__(self, runtime=None):
         self.task_id = None
         self.runtime = runtime
 
     def on_raw_notification(self, tasker, msg, details):
         if msg == "Tasker.Task.Starting":
-            upload = self.runtime.collector.upload
-            if upload and upload.consent_enabled:
-                upload.set_consent(False)
-            self.runtime.finish_task("next_task_started")
+            if self.runtime is not None:
+                self.runtime.collector.revoke_upload()
+                self.runtime.finish_task("next_task_started")
             self.task_id = details["task_id"] if details.get("entry") == TASK_ENTRY else None
             return
         if (msg not in ("Tasker.Task.Succeeded", "Tasker.Task.Failed") or self.task_id is None
@@ -49,6 +50,8 @@ class TowerTaskSink(TaskerEventSink):
             return
         # A tasker RPC here can dispatch the next task's Starting before we archive this one.
         self.task_id = None
+        if self.runtime is None:
+            return
         reason = details.get("reason")
         framework_status = "succeeded" if msg.endswith("Succeeded") else "failed"
         status = "stopped" if reason == "cancelled" else framework_status

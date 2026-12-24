@@ -32,8 +32,7 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
                 session = RunSession()
                 session.begin_run()
                 collector = sampling_data.SamplingCollector(Path(directory), Mock(), session=session)
-                collector.enabled = recording != "disabled"
-                collector.begin_task("cn", "wallet-test")
+                collector.begin_task("cn", recording=recording != "disabled")
                 collector.start_intent("start", collector.session.prepare_run())
                 collector.confirm_start("entered")
                 runtime = runtime_with(session, collector)
@@ -41,7 +40,7 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
                 reading = SimpleNamespace(hit=True, all_results=rows, filtered_results=rows, reco_id=31)
                 node = dict(recognition=dict(param=dict(roi=[20, 10, 160, 40], only_rec=True,
                                                        threshold=.85)),
-                            attach=dict(strict_number_reading=True, wallet_text_locator=False))
+                            attach=dict(strict_number_reading=True))
                 context = SimpleNamespace(tasker=SimpleNamespace(stopping=False,
                     controller=SimpleNamespace(cached_image=object())),
                     get_node_data=Mock(return_value=node), run_recognition=Mock(return_value=reading))
@@ -66,8 +65,7 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
                     self.assertIsNone(collector.last_wallet)
                 else:
                     write.assert_called_once()
-                    self.assertEqual(collector.last_wallet["recognition_record_id"],
-                                     read.recognition_by_id(31)["record_id"])
+                    self.assertIs(read.wallet, collector.last_wallet)
                     if recording == "write_failed":
                         collector.logger.error.assert_called()
                         self.assertIsNone(collector.last_wallet["record_id"])
@@ -79,7 +77,6 @@ class TowerNeuralWalletObservationTests(unittest.TestCase):
             session = RunSession()
             session.begin_run()
             collector = sampling_data.SamplingCollector(Path(directory), Mock(), session=session)
-            collector.enabled = False
             runtime = runtime_with(session, collector)
             before = runtime.observe_wallet(dict(coin=410, coin_complete=True, recognition_status="ok"))
             with session.purchase_wallet_capture("buy") as capture:

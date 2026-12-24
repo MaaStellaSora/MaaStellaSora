@@ -30,10 +30,7 @@
                     },
                     "next": [
                         "星塔_出发_agent"
-                    ],
-                    "attach": {
-                        "reset_state": false
-                    }
+                    ]
                 },
                 "星塔_编队角色_选择队伍_agent": {
                     "action": {
@@ -180,18 +177,12 @@
                     "post_wait_freezes": 0,
                     "next": ["星塔_神经网络_潜能决策"],
                     "attach": {
-                        "handler": "value_model",
-                        "environment": "tower_8"
+                        "handler": "value_model"
                     }
-                },
-                "星塔_跳过进入星塔流程_agent": {
-                    "enabled": false
                 },
                 "星塔_神经网络_运行环境": {
                     "attach": {
-                        "concerto_weight": "0",
-                        "research_recording": true,
-                        "research_upload": false
+                        "concerto_weight": "0"
                     }
                 },
                 "星塔_节点_选择潜能_拿走_agent": {

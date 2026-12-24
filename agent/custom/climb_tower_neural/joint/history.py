@@ -9,12 +9,10 @@ from copy import deepcopy
 from dataclasses import replace
 import math
 
-from .vendor.actor.NeuralNetwork.trainer.stella.joint_current.note_belief import (
-    NoteObservation, PosteriorBranch, PublicNoteBelief, battle_amounts, is_battle_amount,
-)
-from .vendor.actor.NeuralNetwork.trainer.stella.joint_current.note_kernel import (
-    BATTLE_FLOORS, NOTE_COORDINATES, ZERO_NOTES, note_coordinate, pools_for,
-)
+from ..critic.rules import BATTLE_ROUTE
+from .note_belief import PosteriorBranch, PublicNoteBelief, battle_amounts, is_battle_amount
+from .note_kernel import NOTE_COORDINATES, ZERO_NOTES, pools_for
+from .note_rules import NOTE_INDEX
 
 
 class JointObservationIncomplete(ValueError):
@@ -50,7 +48,6 @@ class JointHistory:
     def __init__(self, melody_ids):
         self.melody_ids = dict(melody_ids)
         self.intervals = []
-        self._operations = set()
         self._cache = {}
 
     @property
@@ -59,23 +56,19 @@ class JointHistory:
         return len(self.intervals)
 
     def append(self, interval):
-        operation = (interval.source_type, interval.operation_id)
-        if operation in self._operations:
-            return
         self.intervals.append(deepcopy(interval))
-        self._operations.add(operation)
         self._cache.clear()
 
     def _counts(self, mapping, fallback=ZERO_NOTES):
-        return tuple(mapping.get(melody) if mapping.get(melody) is not None else fallback[note_coordinate(note)]
-            for note, melody in sorted((note, melody) for melody, note in self.melody_ids.items()))
+        return tuple(fallback[index] if mapping.get(melody) is None else mapping[melody]
+            for index, melody in enumerate(sorted(self.melody_ids, key=self.melody_ids.get)))
 
     def _transactions(self, source, effect, before, remaining, drop, *, followed_by_battle, last):
         """Enumerate E/payment interpretations consistent with the visible net delta."""
         if source.purchase is not None:
             note, count = source.purchase.note_id, source.purchase.quantity
             delta = list(ZERO_NOTES)
-            delta[note_coordinate(int(note))] = int(count)
+            delta[NOTE_INDEX[int(note)]] = int(count)
             yield "buy", tuple(delta), 1.0
             return
         if effect is None:
@@ -88,7 +81,7 @@ class JointHistory:
             yield "specified", ZERO_NOTES, 1 - probability
         if effect.selection == "specified":
             delta = list(ZERO_NOTES)
-            delta[note_coordinate(self.melody_ids[effect.melody])] = count
+            delta[NOTE_INDEX[self.melody_ids[effect.melody]]] = count
             yield "specified", tuple(delta), probability
             return
         spending = effect.operation == "spend"
@@ -131,7 +124,7 @@ class JointHistory:
             if later_source.purchase is not None:
                 note, count = later_source.purchase.note_id, later_source.purchase.quantity
                 count = int(count)
-                indices = (note_coordinate(int(note)),)
+                indices = (NOTE_INDEX[int(note)],)
                 certain = True
             elif descriptor:
                 numerator, denominator = descriptor.probability
@@ -140,7 +133,7 @@ class JointHistory:
                 count = int(descriptor.count)
                 spending = descriptor.operation == "spend"
                 count = -count if spending else count
-                indices = ((note_coordinate(self.melody_ids[descriptor.melody]),)
+                indices = ((NOTE_INDEX[self.melody_ids[descriptor.melody]],)
                     if descriptor.selection == "specified" else NOTE_COORDINATES if spending else drop)
                 certain = numerator == denominator
             else:
@@ -165,18 +158,18 @@ class JointHistory:
         battles = [source for source in sources if source.kind == "battle"]
         if len(battles) > 1:
             raise JointObservationIncomplete("一条音符区间跨过多场战斗，缺少中间库存")
-        drop = {note_coordinate(note) for note in belief.drop_ids}
+        drop = set(belief.drop)
         possible = set(drop) if battles else set()
         effects = tuple(source.note_effect for source in sources)
         for source, descriptor in zip(sources, effects):
             if descriptor and descriptor.operation == "spend":
                 possible.update(index for index, value in enumerate(inventory) if value is None or value > 0)
             elif descriptor and descriptor.selection == "specified":
-                possible.add(note_coordinate(self.melody_ids[descriptor.melody]))
+                possible.add(NOTE_INDEX[self.melody_ids[descriptor.melody]])
             elif descriptor:
                 possible.update(drop)
             elif source.purchase is not None:
-                possible.add(note_coordinate(int(source.purchase.note_id)))
+                possible.add(NOTE_INDEX[int(source.purchase.note_id)])
         before = self._counts(interval.before_counts, inventory)
         after = self._counts(interval.after_counts, tuple(None if index in possible else value
             for index, value in enumerate(before)))
@@ -188,7 +181,7 @@ class JointHistory:
         delta = tuple(after[index] - before[index] if index in possible else 0 for index in NOTE_COORDINATES)
         # No hidden-route position is sampled. A single observed natural reward
         # advances the fixed battle sequence; a conflicting clear HUD rejects it.
-        next_floor = next((floor for floor in BATTLE_FLOORS
+        next_floor = next((floor for floor in BATTLE_ROUTE
             if floor not in belief.completed_battles), None)
         battle_floor = None
         if battles:
@@ -219,9 +212,7 @@ class JointHistory:
                 remainder = tuple(a - b for a, b in zip(residual, change))
                 if last and any(remainder):
                     continue
-                following, likelihood = current.observe_with_likelihood(
-                    NoteObservation(source=outcome_kind, floor=battle_floor if source.kind == "battle"
-                        else source.floor or interval.floor or 0, delta=change))
+                following, likelihood = current.condition(outcome_kind, change, battle_floor)
                 if following is not None:
                     changed = tuple(None if value is None else value + change[i] for i, value in enumerate(counts))
                     visit(index + 1, following, changed, remainder, mass * chance * likelihood)
@@ -236,19 +227,15 @@ class JointHistory:
                 masses[branch.latent] += weight * branch.weight
         branches = tuple(PosteriorBranch(state, mass / total)
             for state, mass in masses.items() if mass > 0)
-        # Candidate states carry all sufficient B/E and surprise history. An
-        # ambiguous decomposition is not exposed as one invented history token.
-        common = outcomes[0][0]
-        observations = common.observations if len(outcomes) == 1 else belief.observations
-        return replace(common, branches=branches, observations=observations), total, after
+        # Candidate states carry all sufficient B/E and surprise history, so an
+        # ambiguous decomposition needs no invented order.
+        return replace(outcomes[0][0], branches=branches), total, after
 
     def belief(self, setup, initial, core_floor):
         key = (setup, int(core_floor))
         if key in self._cache:
             return self._cache[key]
-        pools = pools_for(setup)
-        belief = PublicNoteBelief.initial(pools.D, pools.C)
-        belief = belief.observe(source="supply", delta=initial)
+        belief = PublicNoteBelief.initial(pools_for(setup))
         weight, inventory = 1.0, tuple(initial)
         for interval in self.intervals:
             belief, evidence, inventory = self._apply_interval(

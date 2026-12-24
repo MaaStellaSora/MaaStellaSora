@@ -5,15 +5,12 @@ from ..critic.network import silu
 from ._encoder import cross_attention, linear, layer_norm
 
 
-def _pure_menu(weights, core, features):
-    raw, mask = features["raw_public"], features["mask"].astype(bool)
+def _pure_menu(weights, core, menus_rows):
     menus = []
-    for rows, legal in zip(raw, mask):
-        first = int(legal.argmax())
-        encoded = core.encode_menu(rows, root_row=rows[first:first + 1])
-        q = np.where(legal, encoded["q"], np.float32(0))
+    for rows in menus_rows:
+        encoded = core.encode_menu(rows)
         tokens, roles = encoded["tokens"], encoded["roles"]
-        menus.append(dict(q=q, reward=(encoded["reward"] * legal).astype(np.float32, copy=False),
+        menus.append(dict(q=encoded["q"], reward=encoded["reward"].astype(np.float32, copy=False),
             role=tokens[0, :, roles.shape[-1]:],
             global_=linear(encoded["projection"], weights, "readout.medium_global")[0],
             action=encoded["hidden"]))
@@ -30,7 +27,7 @@ def _cross(actions, memory, w):
 def base_readout(weights, inputs, state, action, *, core):
     """Read joint U/L using the loaded pure core and public state/action encodings."""
     w = weights
-    menu = _pure_menu(w, core, inputs["pure_features"])
+    menu = _pure_menu(w, core, inputs["pure_rows"])
     index = inputs["joint_to_pure"]
     prior = index >= 0
     batch = np.arange(len(index))[:, None]
@@ -47,7 +44,7 @@ def base_readout(weights, inputs, state, action, *, core):
         np.broadcast_to(state[:, None], shape), action, prior[..., None].astype(np.float32),
         u_base[..., None], observed, known.astype(np.float32)), -1)
     hidden = silu(linear(packet, w, "readout.joint_input"))
-    weight = np.asarray(inputs["concerto_weight"], np.float32).reshape(-1, 1)
+    weight = np.full((len(index), 1), inputs["concerto_weight"])
     film = linear(silu(linear(weight / np.float32(10), w, "readout.weight_encoder.0")),
                   w, "readout.weight_encoder.2")
     gain, shift = np.split(film, 2, -1)

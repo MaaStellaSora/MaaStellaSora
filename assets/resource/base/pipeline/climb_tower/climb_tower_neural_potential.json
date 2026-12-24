@@ -235,24 +235,6 @@
                 "replace": [],
                 "threshold": 0.6
             }
-        },
-        "attach": {
-            "strict_number_reading": true
-        }
-    },
-    "星塔_神经网络_潜能_识别潜能等级后值": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    "\\d+"
-                ],
-                "replace": [],
-                "threshold": 0.6
-            }
-        },
-        "attach": {
-            "strict_number_reading": true
         }
     },
     "星塔_神经网络_潜能_识别推荐等级": {
@@ -274,9 +256,6 @@
                 "only_rec": true,
                 "threshold": 0.6
             }
-        },
-        "attach": {
-            "strict_number_reading": true
         }
     },
     "星塔_神经网络_潜能_识别潜能名称": {

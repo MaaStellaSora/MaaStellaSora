@@ -244,7 +244,7 @@ logger.debug("未处理的 Debug 文案")
     def test_reports_hardcoded_exception_log(self):
         self._write_agent_fixture(
             """
-logger.exception("硬编码异常日志")
+logger.exception(msg="硬编码异常日志")
 """,
             {},
         )
@@ -254,6 +254,18 @@ logger.exception("硬编码异常日志")
         self.assertIn(
             "hardcoded Chinese in an Agent info/warning/error/exception log", messages
         )
+
+    def test_reports_static_exception_log_without_key(self):
+        self._write_agent_fixture(
+            """
+logger.exception("Movement failed")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static Agent log message without an i18n key", messages)
 
     def test_reports_hardcoded_agent_log_and_translation_coverage(self):
         self._write_agent_fixture(

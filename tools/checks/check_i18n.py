@@ -406,9 +406,11 @@ class AgentScope:
         )
 
     def _scan_log_call(self, node: ast.Call, location: str, result: ScanResult) -> None:
-        if not node.args:
+        message = node.args[0] if node.args else next(
+            (kw.value for kw in node.keywords if kw.arg == "msg"), None
+        )
+        if message is None:
             return
-        message = node.args[0]
         if isinstance(message, ast.Constant) and isinstance(message.value, str):
             if message.value.startswith("$agent."):
                 return
@@ -421,11 +423,20 @@ class AgentScope:
             text = "".join(parts)
         else:
             return
+        if not text:
+            return
 
         if CHINESE_TEXT.search(text):
             result.findings.append(
                 Finding(
                     f"hardcoded Chinese in an Agent {'/'.join(AGENT_LOG_LEVELS)} log",
+                    self._node_location(location, message),
+                )
+            )
+        elif isinstance(message, ast.Constant):
+            result.findings.append(
+                Finding(
+                    "static Agent log message without an i18n key",
                     self._node_location(location, message),
                 )
             )

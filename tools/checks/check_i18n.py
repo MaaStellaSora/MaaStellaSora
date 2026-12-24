@@ -406,11 +406,16 @@ class AgentScope:
         )
 
     def _scan_log_call(self, node: ast.Call, location: str, result: ScanResult) -> None:
-        message = node.args[0] if node.args else next(
-            (kw.value for kw in node.keywords if kw.arg == "msg"), None
+        message = next(
+            (arg for arg in node.args if not isinstance(arg, ast.Starred)), None
         )
         if message is None:
+            message = next(
+                (kw.value for kw in node.keywords if kw.arg == "msg"), None
+            )
+        if message is None:
             return
+        static_fstring = False
         if isinstance(message, ast.Constant) and isinstance(message.value, str):
             if message.value.startswith("$agent."):
                 return
@@ -421,7 +426,13 @@ class AgentScope:
                 if isinstance(item, ast.Constant) and isinstance(item.value, str):
                     parts.append(item.value)
             text = "".join(parts)
+            static_fstring = not any(
+                isinstance(item, ast.FormattedValue) for item in message.values
+            )
         else:
+            return
+
+        if static_fstring and text.startswith("$agent."):
             return
 
         if CHINESE_TEXT.search(text):
@@ -431,7 +442,9 @@ class AgentScope:
                     self._node_location(location, message),
                 )
             )
-        elif isinstance(message, ast.Constant) and node.func.attr == "exception":
+        elif (
+            isinstance(message, ast.Constant) or static_fstring
+        ) and node.func.attr == "exception":
             result.findings.append(
                 Finding(
                     "static exception log without an i18n key",

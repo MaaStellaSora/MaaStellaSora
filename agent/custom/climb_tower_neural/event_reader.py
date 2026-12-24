@@ -55,13 +55,21 @@ class _ReadingContext:
         self.observations = {}
         params = (context.get_node_data(CHOICE_NODE) or {}).get("recognition", {}).get("param", {})
         self.title_replacements = params.get("replace", [])
+        self.question = context.get_node_data(QUESTION_NODE)["recognition"]["param"]
+        self.question_offset = self.question["roi_offset"]
         self.layout = (context.get_node_data(LOCATION_NODE) or {}).get("attach", {})
 
     def __getattr__(self, name):
         return getattr(self.context, name)
 
     def run_recognition(self, node, image, *args, **kwargs):
+        if node == QUESTION_NODE:
+            kwargs["pipeline_override"] = {node: {"recognition": {"param": {"roi_offset": self.question_offset}}}}
         result = self.context.run_recognition(node, image, *args, **kwargs)
+        if node == self.question["roi"] and result and result.hit:
+            x, _, width, _ = result.best_result.box
+            dx, dy, dw, dh = self.question["roi_offset"]
+            self.question_offset = [dx, dy, min(dw, image.shape[1] - x - width - dx), dh]
         if node == LOCATION_NODE and result and result.hit:
             anchors = [item for item in result.filtered_results if isinstance(item, BoxAndScoreResult)]
             complete = not self.layout or _centered_rows(anchors, self.layout["row_center_y"], self.layout["row_stride"])

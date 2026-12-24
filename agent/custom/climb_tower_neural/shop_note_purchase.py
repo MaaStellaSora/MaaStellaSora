@@ -6,6 +6,7 @@ from .purchase_evidence import capture_purchase
 from .research_compaction import snapshot
 from .shop_ui.purchase import NOTE_PURCHASE_NODE, purchase_override
 
+
 def _read_balance(context, runtime, melody, interactor):
     inventory = runtime.note_decisions.read_bag_inventory(context, (melody,), page="bag_detail")
     restored = inventory["page_restored"]
@@ -47,7 +48,8 @@ def purchase_note(context, runtime, handler, item, action):
     target_confirmed = False
     with capture_purchase(runtime, item, transaction, handler.data.current_coin) as capture:
         try:
-            pipeline_succeeded = capture.run(context, override, entry=NOTE_PURCHASE_NODE)
+            pipeline_succeeded = capture.run(handler.interactor, override, entry=NOTE_PURCHASE_NODE,
+                reward_observed="星塔_神经网络_商店_读取音符奖励")
             restored = pipeline_succeeded and not context.tasker.stopping
             if restored:
                 handler.interactor.update_image()

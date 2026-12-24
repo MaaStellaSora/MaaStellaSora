@@ -72,12 +72,10 @@ class PotentialPrepare(RuntimeCallback, CustomAction):
         source = (context.get_node_data(POTENTIAL_OFFER_NODE) or {}).get("attach", {}).get("potential_source", "default")
         try:
             if source != "default":
-                restored, navigated = self.runtime.note_decisions.prepare_decision_inventory(
+                restored, frame[0] = self.runtime.note_decisions.prepare_decision_inventory(
                     context, frame[0], "potential")
                 if not restored:
                     raise PotentialObservationIncomplete("音符背包返回潜能页面尚未确认")
-                if navigated:
-                    frame[0] = Interactor.capture(context)
             with self.runtime.ui_logs.scope(), self.runtime.collector.reads.capture("potential_callback"):
                 handler = read_potential_offer(self.runtime, context, frame[0])
                 tracker = self.runtime.require_tracker()
@@ -88,9 +86,9 @@ class PotentialPrepare(RuntimeCallback, CustomAction):
                 else:
                     tracker.open_page(handler.data, drink=session.pending_drink_purchase)
                 if source == "default":
-                    restored, _ = observe_potential_reward(self.runtime, handler.screen, core=handler.data.core_potential)
+                    restored = observe_potential_reward(self.runtime, handler.screen, core=handler.data.core_potential)
                     if not restored:
-                        raise PotentialObservationIncomplete("本次战斗的音符库存或返回潜能页面尚未确认")
+                        raise PotentialObservationIncomplete("音符背包返回潜能页面尚未确认")
                 return not context.tasker.stopping and publish_potential_choice(self.runtime, handler)
         except (PotentialObservationIncomplete, ValueError) as error:
             self.runtime.logger.debug("Potential page incomplete: %(error)s", {"error": error})

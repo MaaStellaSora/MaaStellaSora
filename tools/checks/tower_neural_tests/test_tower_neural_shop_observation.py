@@ -50,7 +50,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         ui.update_image = Mock()
         debits = iter((0, 60, 260))
 
-        def enhance(checkout):
+        def enhance(checkout, quote):
             collector.rewards.last_enhancement_take = collector.session.current_action_links["operation_id"], "take"
             ui.coins["before"] -= next(debits)
             return SimpleNamespace(status=SimpleNamespace(succeeded=True))
@@ -123,6 +123,12 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         overrides = json.loads(task_path.read_text(encoding="utf-8"))["task"][0]["pipeline_override"]
         self.assertEqual(nodes[prefix + "主页操作"]["next"], [prefix + "主页已就绪", "[JumpBack]" + return_home])
         self.assertEqual(overrides[return_home], {"on_error": [prefix + "页面切换失败"]})
+        self.assertNotIn("星塔_节点_商店_点击强化_agent", overrides)
+        entrance = "星塔_节点_商店_强化_进入潜能选择_agent"
+        for stage in ("强化首点", "强化补点等待"):
+            self.assertEqual(nodes[prefix + stage]["next"][:2], [entrance, prefix + "强化等待拿走"])
+        for stage in ("强化等待拿走", "强化补点"):
+            self.assertEqual(nodes[prefix + stage]["next"], [entrance])
         self.assertEqual(nodes[prefix + "货架操作"]["on_error"], [prefix + "页面切换失败"])
 
     def test_enhancement_can_only_reuse_the_confirmed_exact_debit_on_the_shop_menu(self):
@@ -136,6 +142,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
             handler.session.observe_wallet(dict(coin=None, coin_complete=False))
             return -1
 
+        ui.failure_evidence = Mock(return_value=dict(last_page="shop_main", visible_coin=None))
         ui.get_current_coin = unread_menu
         ui.get_enhancement_cost = Mock(return_value=340)
         handler.data.shop_type = "regular"
@@ -147,6 +154,8 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                 checkout = EnhancementCheckout(None, None, model_wallet=balance,
                     reward_observed=True, reward_taken=taken)
                 self.assertEqual(handler._enhance(checkout), accepted)
+                if not accepted:
+                    self.assertEqual(checkout.pipeline_failure["last_page"], "shop_main")
                 self.assertEqual(handler.data.current_coin, 10 if accepted else -1)
                 self.assertFalse(handler.session.current_wallet_observation["coin_complete"])
                 with handler.session.purchase_wallet_capture("next") as capture:

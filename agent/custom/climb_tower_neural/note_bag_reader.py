@@ -126,7 +126,7 @@ def merge_bag_note_pages(pages, expected_melodies, *, repeated=()):
     """Cross-check overlapping pages with a caller-owned required scope.
 
     The caller supplies the fixed tower identities, held extras and actual
-    displayed types. Repeated clear regions keep unread values and conflicts.
+    displayed types. Keep blank readings as evidence without vetoing other values.
     """
     readings, visible = [], []
     for page_index, page in enumerate(pages):

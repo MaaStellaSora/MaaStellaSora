@@ -38,20 +38,26 @@ def purchase_wallet_evidence(operation_id, price, wallets, *, before_wallet, pip
 
 class PurchaseCapture:
     """Own one purchase's sampling and wallet result through exceptional exits."""
-    def __init__(self, item, transaction, wallets):
+    def __init__(self, item, transaction, wallets, before_coin):
         self.wallets = wallets
+        self.before_coin = before_coin
         self.item = item
         self.transaction = transaction
         self.pipeline_succeeded = None
         self.result = dict(success=False, reward_committed=False)
 
-    def run(self, context, override, *, entry="星塔_节点_商店_购物_购买道具_agent"):
+    def run(self, interactor, override, *, entry, **checkpoints):
+        context = interactor.context
         result = context.run_task(entry, override)
         self.pipeline_succeeded = bool(result and result.status.succeeded)
         if not self.pipeline_succeeded and not context.tasker.stopping:
             # Offline wallet export also imports this module without MaaFramework.
             from .interactor import failed_pipeline_step
-            self.result["pipeline_failure"] = failed_pipeline_step(context, result)
+            failure = failed_pipeline_step(context, result, **checkpoints)
+            failure.update(interactor.failure_evidence(context))
+            if failure.get("visible_coin") is not None and self.before_coin >= 0:
+                failure["visible_debit_matches"] = self.before_coin - failure["visible_coin"] == self.item.price
+            self.result["pipeline_failure"] = failure
         return self.pipeline_succeeded
 
     @cached_property
@@ -65,7 +71,7 @@ class PurchaseCapture:
 @contextmanager
 def capture_purchase(runtime, item, transaction, before_coin):
     with runtime.session.purchase_wallet_capture(transaction["operation_id"]) as wallets:
-        capture = PurchaseCapture(item, transaction, wallets)
+        capture = PurchaseCapture(item, transaction, wallets, before_coin)
         with runtime.session.action_scope(**transaction), runtime.collector.reads.capture("purchase", **transaction):
             runtime.collector.emit("purchase_attempt", phase="before", coins=before_coin,
                 wallet_before_observation_id=(wallets["before_wallet"] or {}).get("observation_id"),

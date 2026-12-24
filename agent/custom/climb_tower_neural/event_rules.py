@@ -19,11 +19,11 @@ def quiz_correct_option(event_id):
     return QUIZZES[event_id]["correct_option_id"]
 
 
-def awards_potential(event_id, option_id, *, coins_before, coins_after, level_upped):
-    """Only guaranteed rewards take precedence over a level-up banner."""
+def awards_potential(event_id, option_id, *, coins_before, coins_after):
+    """A direct card payout and the next battle have disjoint wallet deltas."""
     outcomes = sim.EVENT_DATA[event_id][2][option_id][1]
     possible = [(delta, kind) for n, _d, delta, kind, _scope in outcomes if n]
     if possible and all(kind != "none" for _, kind in possible):
         return True
-    return not level_upped and any(kind != "none" and coins_before + delta == coins_after
-                                    for delta, kind in possible)
+    return coins_before is not None and any(kind != "none" and coins_before + delta == coins_after
+                                             for delta, kind in possible)

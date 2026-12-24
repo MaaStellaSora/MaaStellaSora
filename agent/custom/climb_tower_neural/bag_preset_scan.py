@@ -46,7 +46,11 @@ class _DisplayEvidence:
     def switched(self, context, raw):
         image = self.reader.record_frame(raw)
         if self.switching == "collection_tab":
-            return HIT if collection_visible(context, image) else None
+            if collection_visible(context, image):
+                return HIT
+            skills = context.run_recognition(SKILLS_READY, image)
+            self.reader.pending_collection(skills_visible=bool(skills and skills.hit))
+            return None
         knob = self.reader.read_control(image, self.switching)
         return HIT if knob and knob["right"] == CONTROLS[self.switching]["right"] else None
 

@@ -44,10 +44,7 @@ def pools_for(setup: NoteSetup) -> NotePools:
     if lead_note in drop[len(COMMON_DROP):]:
         drop = (*COMMON_DROP, lead_note)
     rules = load_rules()
-    needed = {note_coordinate(int(note))
-        for disc in setup.main_disc_ids
-        for group_id in rules.discs[int(disc)]["secondary_group_ids"]
-        for row in rules.secondary_by_group[int(group_id)] for note in row["need"]}
+    needed = {note_coordinate(note) for _, _, need in rules.requirements(setup) for note, _ in need}
     preferred = tuple(note for note in drop if note in needed)
     return NotePools(tuple(drop), preferred)
 

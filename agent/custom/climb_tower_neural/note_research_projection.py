@@ -274,9 +274,12 @@ class NoteResearchRecords:
         if self.collector.enabled:
             return self.collector.emit(event, **fields)
 
-    def bag_read(self, phase, operation, complete, restored, page, inventory_page):
-        self.emit("note_bag_inventory_read", phase=phase, operation_id=operation,
-            complete=complete, bag_closed=restored, page=page, inventory_page=inventory_page)
+    def bag_read(self, request, read, complete):
+        fields = dict(phase=request.phase, operation_id=request.operation_id, page=request.page,
+                      complete=complete, bag_closed=read.restored, inventory_page=read.page)
+        if read.navigation_failure:
+            fields["pipeline_failure"] = read.navigation_failure
+        self.emit("note_bag_inventory_read", **fields)
 
     def publish(self, facts, closed_battle_count, **observed_fields):
         event, fields = note_record_payload(facts, **observed_fields)

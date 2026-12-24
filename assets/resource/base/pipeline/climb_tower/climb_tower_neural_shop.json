@@ -300,6 +300,91 @@
             "星塔_神经网络_商店_决策准备"
         ]
     },
+    "星塔_神经网络_商店_强化首点": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_节点_商店_点击强化_agent"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "星塔_节点_商店_强化_进入潜能选择_agent",
+            "星塔_神经网络_商店_强化等待拿走",
+            "星塔_神经网络_商店_强化补点等待"
+        ]
+    },
+    "星塔_神经网络_商店_强化补点等待": {
+        "description": "原商店主页、实读强化费与钱包一致才等待复核。优先验收先出现的奖励卡面。",
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 3000,
+        "timeout": 5000,
+        "next": [
+            "星塔_节点_商店_强化_进入潜能选择_agent",
+            "星塔_神经网络_商店_强化等待拿走",
+            "星塔_神经网络_商店_强化补点"
+        ]
+    },
+    "星塔_神经网络_商店_强化补点": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "stella_value_frame_observation"
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "星塔_节点_商店_强化_进入潜能选择_agent"
+        ]
+    },
+    "星塔_神经网络_商店_强化等待拿走": {
+        "description": "卡面可能先于拿走按钮出现。见到卡后只等领取入口，不再点击强化。",
+        "recognition": {
+            "type": "Or",
+            "param": {
+                "any_of": [
+                    "星塔_节点_选择潜能_识别核心潜能_agent",
+                    "星塔_神经网络_商店_强化品质"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "星塔_节点_商店_强化_进入潜能选择_agent"
+        ]
+    },
+    "星塔_神经网络_商店_强化品质": {
+        "recognition": {
+            "type": "Or",
+            "param": {
+                "any_of": [
+                    "星塔_节点_选择潜能_识别普通潜能数量_agent",
+                    "星塔_节点_选择潜能_识别稀有潜能数量_agent"
+                ]
+            }
+        }
+    },
     "星塔_神经网络_商店_强化卡面": {
         "description": "拿走按钮在核心奖励页也会出现，等普通或稀有卡的品质标记出现再交给强化处理。",
         "recognition": {
@@ -307,17 +392,7 @@
             "param": {
                 "all_of": [
                     "星塔_节点_进入潜能选择_agent",
-                    {
-                        "recognition": {
-                            "type": "Or",
-                            "param": {
-                                "any_of": [
-                                    "星塔_节点_选择潜能_识别普通潜能数量_agent",
-                                    "星塔_节点_选择潜能_识别稀有潜能数量_agent"
-                                ]
-                            }
-                        }
-                    }
+                    "星塔_神经网络_商店_强化品质"
                 ]
             }
         },
@@ -415,7 +490,7 @@
         ]
     },
     "星塔_神经网络_商店_特饮确认购买": {
-        "description": "购买按钮所在区域可能持续变化，点击后以潜能页的「拿走」按钮出现为准。",
+        "description": "确认购买后沿用 Pipeline 默认转场时限，等潜能页的「拿走」按钮出现。",
         "recognition": {
             "type": "And",
             "param": {
@@ -427,7 +502,6 @@
         "action": {
             "type": "Click"
         },
-        "timeout": 4000,
         "next": [
             "星塔_节点_进入潜能选择_agent"
         ]

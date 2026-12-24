@@ -58,7 +58,7 @@ def purchase_drink(context, runtime, handler, item):
     try:
         with capture_purchase(runtime, item, transaction, before_coin) as capture:
             try:
-                capture.run(context, override, entry=DRINK_PURCHASE_NODE)
+                capture.run(interactor, override, entry=DRINK_PURCHASE_NODE)
             finally:
                 session.pending_drink_purchase = None
                 succeeded = capture.pipeline_succeeded and purchase.committed

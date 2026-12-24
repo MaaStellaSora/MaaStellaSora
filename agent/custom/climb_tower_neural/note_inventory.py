@@ -24,7 +24,7 @@ def complete_in_scope(snapshot, scope):
         return False
     if snapshot["complete"]:
         return True
-    observation = snapshot.get("observation") or {}
+    observation = snapshot.get("observation") or snapshot
     return bool(unresolved.difference(scope)) and not (
         observation.get("stopped") or observation.get("unresolved_regions"))
 

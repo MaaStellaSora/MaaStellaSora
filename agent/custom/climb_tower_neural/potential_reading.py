@@ -71,11 +71,19 @@ def preload_potential_offer(interactor, data):
     data.initial_coin = interactor.get_current_coin()
     data.current_coin = data.initial_coin
     data.core_potential = interactor.check_core_potential()
-    data.refresh_cost = (-1 if data.core_potential or data.params.potential_source == "enhance"
-                         else interactor.get_refresh_cost())
+    needs_price = not data.core_potential and data.params.potential_source != "enhance"
+    data.refresh_cost = interactor.get_refresh_cost() if needs_price else -1
     data.potential_rarities = interactor.get_potentials_rarity(data.core_potential)
     if data.params.potential_source != "enhance":
         data.team_level = interactor.get_team_level()
+    missing = []
+    if not 1 <= data.potential_count <= 3:
+        missing.append("品质定位")
+    if data.current_coin < 0:
+        missing.append("钱包")
+    if needs_price and data.refresh_cost < 0:
+        missing.append("刷新费用")
+    return missing
 
 
 def card_signature(item, rarity, old_level, new_level):
@@ -114,7 +122,7 @@ class NeuralPotentialInteractor(Interactor, PotentialInteractor):
         return self._read_number("星塔_神经网络_识别刷新花费")
 
     def get_team_level(self):
-        node = "星塔_节点_选择潜能_检测是否升级_agent"
+        node = POTENTIAL_NODE + "识别队伍升级"
         rows = self._recognize(node)
         if self._valid_ocr(node, rows) and rows:
             level = re.search(r"\d+", rows[0].text)
@@ -176,7 +184,7 @@ class NeuralPotentialInteractor(Interactor, PotentialInteractor):
         if core_potential:
             return ["core"] * 3 if self.check_core_potential() else []
         anchors = self.get_rarity_anchors()
-        return [kind for kind, _ in anchors] if 1 <= len(anchors) <= 3 else []
+        return [kind for kind, _ in anchors]
 
     def get_selected_potential_index(self, bounds):
         boxes = self.get_select_button()

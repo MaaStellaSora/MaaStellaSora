@@ -41,10 +41,9 @@ class NoteRuntime:
         return dict(counts=read.usable_counts, complete=read.complete, page_restored=read.restored)
 
     def accept_decision_bag(self, kind, read, *, deferred):
-        result = self.accept_bag_inventory(read, defer_boundary=deferred)
+        self._accept_inventory_read(read, defer_boundary=deferred)
         if not deferred and read.restored and read.complete:
             self.finish("before_" + kind + "_decision")
-        return result["page_restored"]
 
     def inventory_read_scope(self, scope=None):
         # A menu may need extra stock for scoring without changing a pending interval.
@@ -299,8 +298,7 @@ class NoteRuntime:
                 closed = self.ledger.close_event_inventory(True)
                 self._publish(closed)
                 complete = closed is not None
-        self.records.bag_read(request.phase, request.operation_id, complete, read.restored, request.page,
-                              read.page if battle or read.observation else None)
+        self.records.bag_read(request, read, complete)
 
     def event_inventory_boundary(self, page, *, close_interval):
         return self._boundary_read(self.ledger.event_inventory_boundary(page, close_interval=close_interval))

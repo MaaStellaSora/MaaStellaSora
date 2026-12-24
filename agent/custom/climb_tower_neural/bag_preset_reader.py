@@ -47,7 +47,7 @@ class BagPresetReader:
         self._offset = 0
         self._members = []
         self._display_conditions = {}
-        self._missing = ["collection_tab"]
+        self._missing = ["collection_tab:not_found"]
         self._catalog = catalog
 
     def _known_member(self, member):
@@ -90,6 +90,9 @@ class BagPresetReader:
         if knob["right"] != control["right"]:
             self._missing = [f"{name}:wrong_position"]
         return knob
+
+    def pending_collection(self, *, skills_visible):
+        self._missing = ["collection_tab:switch_unconfirmed" if skills_visible else "collection_list:unconfirmed"]
 
     def confirm_display(self, image):
         controls = {}

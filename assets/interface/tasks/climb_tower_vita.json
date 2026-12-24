@@ -11,7 +11,9 @@
             "label": "$interface.task.自动爬塔（维塔）.label",
             "entry": "星塔_入口_agent",
             "description": "$interface.task.自动爬塔（维塔）.description",
-            "group": ["ascension"],
+            "group": [
+                "ascension"
+            ],
             "option": [
                 "新版爬塔_开始位置",
                 "新版爬塔_爬塔次数",
@@ -20,7 +22,7 @@
             "pipeline_override": {
                 "星塔_入口_agent": {
                     "action": {
-                        "type": "DoNothing",
+                        "type": "DoNothing"
                     }
                 },
                 "星塔_编队角色_选择队伍_agent": {

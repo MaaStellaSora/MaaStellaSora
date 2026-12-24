@@ -277,6 +277,32 @@ logger.exception("$agent.example.exception")
 
         self.assertEqual(check(self.root), [])
 
+    def test_does_not_report_english_non_exception_logs(self):
+        self._write_agent_fixture(
+            """
+logger.info("Ready")
+logger.error("Movement failed")
+logger.info(f"ready: {value}")
+""",
+            {},
+        )
+
+        self.assertEqual(check(self.root), [])
+
+    def test_reports_chinese_in_fstring(self):
+        self._write_agent_fixture(
+            """
+logger.info(f"失败: {value}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn(
+            "hardcoded Chinese in an Agent info/warning/error/exception log", messages
+        )
+
     def test_reports_hardcoded_agent_log_and_translation_coverage(self):
         self._write_agent_fixture(
             """

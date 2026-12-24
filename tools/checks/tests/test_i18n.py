@@ -241,6 +241,97 @@ logger.debug("未处理的 Debug 文案")
 
         self.assertEqual(check(self.root), [])
 
+    def test_reports_hardcoded_exception_log(self):
+        self._write_agent_fixture(
+            """
+logger.exception("硬编码异常日志")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn(
+            "hardcoded Chinese in an Agent info/warning/error/exception log", messages
+        )
+
+    def test_reports_hardcoded_exception_message_keyword(self):
+        self._write_agent_fixture(
+            """
+logger.exception(msg="硬编码异常日志")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn(
+            "hardcoded Chinese in an Agent info/warning/error/exception log", messages
+        )
+
+    def test_reports_static_exception_log_without_key(self):
+        self._write_agent_fixture(
+            """
+logger.exception("Movement failed")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_reports_literal_only_fstring_exception_without_key(self):
+        self._write_agent_fixture(
+            """
+logger.exception(f"Movement failed")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn("static exception log without an i18n key", messages)
+
+    def test_scans_keyed_exception_log(self):
+        self._write_agent_fixture(
+            """
+logger.exception("$agent.example.exception")
+logger.exception("Movement failed")
+""",
+            {"agent.example.exception": "异常"},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertEqual(messages, ["static exception log without an i18n key"])
+
+    def test_does_not_report_english_non_exception_logs(self):
+        self._write_agent_fixture(
+            """
+logger.info("Ready")
+logger.error("Movement failed")
+logger.info(f"ready: {value}")
+""",
+            {},
+        )
+
+        self.assertEqual(check(self.root), [])
+
+    def test_reports_chinese_in_fstring(self):
+        self._write_agent_fixture(
+            """
+logger.info(f"失败: {value}")
+""",
+            {},
+        )
+
+        messages = [item.message for item in check(self.root)]
+
+        self.assertIn(
+            "hardcoded Chinese in an Agent info/warning/error/exception log", messages
+        )
+
     def test_reports_hardcoded_agent_log_and_translation_coverage(self):
         self._write_agent_fixture(
             """
@@ -254,7 +345,9 @@ logger.error("$agent.example.missing")
 
         messages = [item.message for item in check(self.root)]
 
-        self.assertIn("hardcoded Chinese in an Agent info/warning/error log", messages)
+        self.assertIn(
+            "hardcoded Chinese in an Agent info/warning/error/exception log", messages
+        )
         self.assertIn(
             "missing translation for locale zh_cn: agent.example.missing",
             messages,

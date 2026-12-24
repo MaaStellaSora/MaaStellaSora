@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 
+AGENT_LOG_LEVELS = ("info", "warning", "error", "exception")
 CHINESE_TEXT = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 I18N_FIELDS = {"contact", "description", "label", "license", "pattern_msg", "title"}
 I18N_REFERENCE_FIELDS = I18N_FIELDS | {"icon", "welcome"}
@@ -395,7 +396,7 @@ class AgentScope:
 
     @staticmethod
     def _is_logger_call(
-        node: ast.Call, levels: tuple[str, ...] = ("info", "warning", "error")
+        node: ast.Call, levels: tuple[str, ...] = AGENT_LOG_LEVELS
     ) -> bool:
         if not isinstance(node.func, ast.Attribute) or node.func.attr not in levels:
             return False
@@ -405,9 +406,14 @@ class AgentScope:
         )
 
     def _scan_log_call(self, node: ast.Call, location: str, result: ScanResult) -> None:
-        if not node.args:
+        message = node.args[0] if node.args else next(
+            (kw.value for kw in node.keywords if kw.arg == "msg"), None
+        )
+        if message is None:
             return
-        message = node.args[0]
+        static_fstring = isinstance(message, ast.JoinedStr) and not any(
+            isinstance(item, ast.FormattedValue) for item in message.values
+        )
         if isinstance(message, ast.Constant) and isinstance(message.value, str):
             if message.value.startswith("$agent."):
                 return
@@ -421,10 +427,22 @@ class AgentScope:
         else:
             return
 
+        if static_fstring and text.startswith("$agent."):
+            return
+
         if CHINESE_TEXT.search(text):
             result.findings.append(
                 Finding(
-                    "hardcoded Chinese in an Agent info/warning/error log",
+                    f"hardcoded Chinese in an Agent {'/'.join(AGENT_LOG_LEVELS)} log",
+                    self._node_location(location, message),
+                )
+            )
+        elif (
+            isinstance(message, ast.Constant) or static_fstring
+        ) and node.func.attr == "exception":
+            result.findings.append(
+                Finding(
+                    "static exception log without an i18n key",
                     self._node_location(location, message),
                 )
             )

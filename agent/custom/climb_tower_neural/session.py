@@ -220,7 +220,7 @@ class RunSession:
             self._shelf_items = tuple(ShelfEntry.from_item(item, self.shelf_generation_id) for item in items)
             self._shelf_completeness = ShelfCompleteness.inspect(self._shelf_items)
             # A physical slot contributes once per generation, even when its
-            # quantity/price is unread or scoring falls back to the pure actor.
+            # quantity/price is unread and the item cannot be bought.
             for item in self._shelf_items:
                 name = item.internal_name
                 if not name or "name" in item.missing:
@@ -237,12 +237,6 @@ class RunSession:
                 self._shelf_slot_types[slot] = name
             return self.shelf_generation_id
 
-    def close_shelf(self):
-        """Discard current goods on departure, retaining observed type evidence."""
-        with self.lock:
-            self._shelf_items = ()
-            self._shelf_completeness = ShelfCompleteness.inspect(())
-
     def mark_shelf_purchased(self, item: ShelfEntry):
         """Commit the purchase against its physical slot in the observed generation."""
         with self.lock:
@@ -258,6 +252,7 @@ class RunSession:
             return self.shelf_generation_id if self.shop_visit_id == shop_visit_id else None
 
     def shelf_snapshot(self) -> ShelfView:
+        """Last observed shelf, also part of the trained input between stores."""
         with self.lock:
             items = tuple(replace(item, bought=True) if item.grid_num in self._purchased_slots else item
                           for item in self._shelf_items)

@@ -119,16 +119,16 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT quality_status,usable_for_draw_statistics FROM potential_draw_validity"),
                          [("suspect", 0)])
 
-    def test_only_fallback_evidence_survives_decision_compaction(self):
-        fallback = dict(model_id="joint", concerto_weight=2, effective_concerto_weight=0,
-                        fallback_reason="unknown_notes", decision_index=2,
+    def test_only_input_gap_evidence_survives_decision_compaction(self):
+        input_gap = dict(model_id="joint", concerto_weight=2,
+                        input_issues=["note_inventory_incomplete"], decision_index=2,
                         action_record={"kind": "SELECT", "index": 1})
         records = self.payloads(self.project(
             ("joint", "model_decision", dict(joint_replay={}, values=[])),
-            ("fallback", "model_decision", dict(fallback, joint_replay={}, values=[])),
+            ("input_gap", "model_decision", dict(input_gap, joint_replay={}, values=[])),
         ))
         self.assertNotIn("joint", records)
-        self.assertEqual(records["fallback"], fallback)
+        self.assertEqual(records["input_gap"], input_gap)
 
     def test_purchase_receipt_stays_authoritative_when_archived_wallets_disagree(self):
         before = dict(observation_id="before", coin=1216, coin_complete=True)

@@ -11,7 +11,8 @@ THUMB_NODE = "星塔_背包_识别推荐潜能_agent"
 DETAIL_THUMB_NODE = "星塔_节点_选择潜能_识别推荐图标_agent"
 LIST_BOX = (352, 95, 592, 591)
 ALL_CARDS_BOX = (78, 642, 112, 43)
-DETAIL_RECOMMENDATION_BOX = (1212, 84, 46, 46)
+# The badge can straddle the detail card's upper-right corner.
+DETAIL_RECOMMENDATION_BOX = (1212, 64, 60, 66)
 CARD_SIZE = (118, 148)
 COLUMNS = (358, 475, 593, 710, 828)
 ROW_OFFSETS = (47, 211, 377, 526)

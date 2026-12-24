@@ -2,8 +2,7 @@
     "schema_version": 1,
     "description": "Visible option groups and event effects keyed by game IDs. Text matching reads event_text.json.",
     "policy": {
-        "id": "visible_menu_afterstate_v1",
-        "value_samples": 16
+        "id": "visible_menu_direct_v1"
     },
     "menus": {
         "101": [

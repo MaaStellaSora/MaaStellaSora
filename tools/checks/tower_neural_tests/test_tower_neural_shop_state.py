@@ -9,13 +9,12 @@ from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural.critic.environment import legal_actions, sim
-from tower_model_fixtures import page, tracker_at_quiz, tracker_from
+from custom.climb_tower_neural.critic.environment import sim
+from tower_model_fixtures import live_model, page, tracker_at_quiz, tracker_from
 from custom.climb_tower_neural.joint.shelf import prepare_shop
 from custom.climb_tower_neural.session import RunSession
 from custom.climb_tower_neural.shop import ShopDecision, ShopFlow
 from custom.climb_tower_neural.shop_ui.context import Item
-from custom.climb_tower_neural.value_model import ValueModel
 
 
 class TowerNeuralShopStateTests(unittest.TestCase):
@@ -41,27 +40,23 @@ class TowerNeuralShopStateTests(unittest.TestCase):
                         internal_name="potential_drink", quantity=1, price=price,
                         trekker_specified=drink_type == 2))
                     candidates.append(sim.Action("BUY", index=slot, price=price))
-        candidates.extend(action for action in legal_actions(expected) if action.kind != "BUY")
+        candidates.extend(action for action in sim.legal_actions(expected) if action.kind != "BUY")
         session = RunSession()
         session.observe_shelf(items, shop_visit_id="last")
         menu = prepare_shop(tracker.state, candidates, session.shelf_snapshot(), {},
             enhancement_cost=0 if expected.freeEnhance else sim.PRICES[expected.paidIndex])
         self.assertEqual(menu.state, expected)
         self.assertEqual(tuple(action for action in menu.actions if action.kind != "BUY"),
-                         tuple(action for action in legal_actions(expected) if action.kind != "BUY"))
+                         tuple(action for action in sim.legal_actions(expected) if action.kind != "BUY"))
         buys = [action for action in menu.actions if action.kind == "BUY"]
         self.assertEqual(len(buys), len(items))
         self.assertEqual(len({action.key for action in buys}), len(items))
         self.assertEqual([menu.purchase_item(action).grid_num for action in buys],
                          [item.grid_num for item in items])
 
-        # Frozen potential-model reference for this shelf at 100 coins.
-        state = replace(menu.state, coins=100)
-        decision = ValueModel().decide(state, legal_actions(state), None)
-        self.assertEqual(decision.selected.action.kind, "ENHANCE")
-        self.assertEqual(max(decision.values, key=lambda row: row.predicted_value).action.kind, "BUY")
-        self.assertAlmostEqual(decision.selected.predicted_value, 0.779244, places=4)
-        self.assertAlmostEqual(decision.selected.policy_score, 0.746583, places=4)
+        decision = live_model().decide(menu.state, menu.actions, None, shop_menu=menu)
+        self.assertEqual(decision.selected, max(decision.values, key=lambda row: row.ordinary_return))
+        self.assertTrue(all(row.predicted_value == row.ordinary_return for row in decision.values))
 
     def test_enhancement_restores_only_the_unconsumed_checkout_state(self):
         cases = (

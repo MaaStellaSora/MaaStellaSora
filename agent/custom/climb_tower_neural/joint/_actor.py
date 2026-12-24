@@ -1,7 +1,7 @@
 """NumPy inference for the compact joint policy."""
 import numpy as np
 
-from ..critic.network import QNetwork, silu
+from ..critic.network import PotentialEncoder, silu
 from ._encoder import encode_public, linear
 from ._readout import base_readout
 
@@ -11,21 +11,18 @@ class JointActor:
 
     def __init__(self, weights):
         self.weights = weights
-        # Both scoring paths share these tensors from the same checkpoint.
-        self.pure_core = QNetwork({
-            name.removeprefix("readout."): value for name, value in weights.items()
-            if name.startswith(("readout.pure.", "tail_action."))
-        })
+        self.potential = PotentialEncoder(weights)
 
     @classmethod
     def load(cls, checkpoint):
         with np.load(checkpoint, allow_pickle=False) as data:
-            return cls(dict(data))
+            return cls({key: data[key] for key in data
+                        if key.startswith(("public_encoder.", "readout.", "native_state_value."))})
 
     def predict(self, inputs):
         w = self.weights
         state, action = encode_public(w, inputs)
-        out = base_readout(w, inputs, state, action, core=self.pure_core)
+        out = base_readout(w, inputs, state, action, core=self.potential)
         weight = np.full((len(state), 1), inputs["concerto_weight"])
         root = np.concatenate((state, out["pure_global"], weight / np.float32(10)), -1)
         hidden = silu(linear(root, w, "native_state_value.hidden"))

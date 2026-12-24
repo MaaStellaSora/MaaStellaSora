@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from ..critic.vendor import stella_sim as sim
 from ..note_catalog import has_purchase_capacity, melodies_by_id, note_ids
 from ..shop_ui.price import standard_price
-from .history import JointObservationIncomplete
 
 if TYPE_CHECKING:
     from ..session import ShelfEntry, ShelfView
@@ -38,38 +37,22 @@ class ShopGood:
     purchased: bool = False
 
 
-@dataclass(frozen=True, slots=True)
-class ShelfProjection:
-    goods: tuple[ShopGood, ...]
-    incomplete: str | None
-
-    def joint_goods(self):
-        if self.incomplete is not None:
-            raise JointObservationIncomplete(self.incomplete)
-        return self.goods
-
-
 def project_shelf(items: tuple[ShelfEntry, ...]):
     goods = []
-    incomplete = None
     ids = note_ids()
     for item in sorted(items, key=lambda row: row.grid_num):
         name = item.internal_name
         drink = name == "potential_drink"
         quantity = 1 if drink else item.quantity
         note_id = 0 if drink else ids.get(name)
-        if item.missing:
-            incomplete = incomplete or "货架缺少已确认的名称、数量或价格"
-        elif not drink and quantity not in (5, 15):
-            incomplete = incomplete or f"音符商品数量未映射：{quantity}"
-        if not drink and (note_id is None or quantity not in (5, 15)):
+        if item.missing or (not drink and (note_id is None or quantity not in (5, 15))):
             continue
         goods.append(ShopGood(
             sid=item.grid_num - 1, type="drink" if drink else "note", note_id=note_id,
             quantity=quantity, base_price=standard_price(name, quantity),
             price=item.price, role=(2 if item.trekker_specified else 1) if drink else 0,
             purchased=item.bought))
-    return ShelfProjection(tuple(goods), incomplete)
+    return tuple(goods)
 
 
 @dataclass(frozen=True)
@@ -78,15 +61,15 @@ class PreparedShop:
     state: sim.PublicState
     actions: tuple[sim.Action, ...]
     shelf: ShelfView
-    projection: ShelfProjection
+    goods: tuple[ShopGood, ...]
 
     def purchase_item(self, action: sim.Action):
         return self.shelf.item(purchase_slot(action) + 1)
 
 
 def prepare_shop(state, candidates, shelf: ShelfView, purchase_inventory, *, enhancement_cost) -> PreparedShop:
-    projection = project_shelf(shelf.items)
-    items = {good.sid + 1: good for good in projection.goods}
+    goods = project_shelf(shelf.items)
+    items = {good.sid + 1: good for good in goods}
     stock = [list(row) for row in sim.EMPTY_STOCK]
     for good in items.values():
         if good.type == "drink" and not good.purchased:
@@ -110,4 +93,5 @@ def prepare_shop(state, candidates, shelf: ShelfView, purchase_inventory, *, enh
         actions.append(action)
     core = replace(state, phase="SHOP", stock=tuple(map(tuple, stock)), firstInitial=False,
         freeEnhance=enhancement_cost == 0, paidIndex=sim.PRICES.index(enhancement_cost) if enhancement_cost else 0)
-    return PreparedShop(core, tuple(actions), shelf, projection)
+    actions.sort(key=lambda a: a.key or sim.action_key(a))
+    return PreparedShop(core, tuple(actions), shelf, goods)

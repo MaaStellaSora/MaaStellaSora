@@ -208,37 +208,78 @@ class JointActorTests(unittest.TestCase):
         self.assertEqual(model.concerto_weight, 0)
         public = replace(self.public, setup=setup)
         scores = []
-        for weight in (-1.5, .1, 2., 10., 20., 100.):
+        for weight in (0., .1, 2., 10.):
             with self.subTest(weight=weight):
                 self.assertTrue(runtime.select_model({"concerto_weight": str(weight)}))
                 self.assertIs(runtime.model, model)
-                actions = EVENT_ACTIONS
-                self.assertIsNone(model.initial_expected_total(public.core, self.preset))
+                actions = EVENT_ACTIONS[:-1]
                 with patch.object(runtime.joint, "prepare_scoring", return_value=((public, belief, 1),)) as prepare:
                     decision = model.decide(public.core, actions, self.preset)
                 prepare.assert_called_once_with(public.core, None, shop_menu=None)
                 values = decision.values
                 self.assertEqual(tuple(row.action for row in values), actions)
-                policy = [row.policy_score for row in values]
+                policy = [row.predicted_value for row in values]
                 self.assertTrue(np.isfinite(policy).all())
                 self.assertEqual(decision.selected, values[np.argmax(policy)])
                 scores.append(policy)
+                if weight == 0.:
+                    np.testing.assert_allclose(policy, [70.473549, 71.355400, 70.385231], rtol=0, atol=1e-4)
                 if weight == 2.:
                     # Independent CPU FP32 forward pass on the same ordered input and menu.
                     reference = [
-                        [63.61559, 64.41281, 63.52790, 31.42625],
-                        [9.78963, 9.81139, 9.78789, 4.97101],
-                        [83.19484, 84.03559, 83.10368, 41.36826],
+                        [66.586250, 67.384918, 66.429184],
+                        [9.308657, 9.344786, 9.339175],
+                        [85.203564, 86.074490, 85.107534],
                     ]
                     actual = [[row.ordinary_return for row in values],
                               [row.concerto_return for row in values], policy]
                     np.testing.assert_allclose(actual, reference, rtol=0, atol=1e-4)
         self.assertNotEqual(scores[0], scores[-1])
 
+    def test_final_shop_scores_whole_orders_and_logs_only_the_chosen_basket(self):
+        from unittest.mock import Mock
+        from utils.logger import translate
+        from custom.climb_tower_neural.decision_log import log_forecast
+        from custom.climb_tower_neural.joint.shelf import ShopGood, purchase_action
+        from custom.climb_tower_neural.value_model import ValueModel
+        setup = note_rules.NoteSetup("水风", (None,) * 3, observed_concertos=(
+            note_rules.ObservedConcerto(0, (90011,), (5, 10)),))
+        state = sim.PublicState(pools=POOLS, cap=84, phase="SHOP", floor=20, node=len(sim.ROUTE) + 1,
+                                shopOrdinal=4, shopReturnPhase="END", restocks=0, coins=180)
+        goods = tuple(ShopGood(i, "note", 90011, 5, 90, 90) for i in range(2))
+        root = inputs.JointRoot(state, (0,) * 13, setup, goods)
+        notes = tuple(purchase_action(g.sid, g.price, note_id=g.note_id) for g in goods)
+        actions = (*notes, sim.Action("LEAVE"))
+        joint = Mock()
+        joint.prepare_scoring.return_value = ((root, None, 1.),)
+        model = ValueModel(joint=joint)
+        zero = model.decide(state, actions, self.preset)
+        self.assertEqual([row.purchases for row in zero.values], [()])
+        model.concerto_weight = 1.5
+        order = model.decide(state, actions, self.preset)
+        self.assertEqual([row.predicted_value for row in order.values], [0, 1.5, 3])
+        self.assertEqual(order.selected.purchases, notes)
+        self.assertEqual(order.expected_final_levels, (6, 2))
+        logger = Mock()
+        restock = sim.Action("RESTOCK", price=90)
+        variants = tuple(replace(row, action=restock) for row in order.values[:2])
+        labels = dict(zip((*actions, restock), ("A", "B", "Leave", "Restock")))
+        summary = translate("$agent.custom.action.climb_tower_neural.action_buy_notes_then", action="Restock")
+        log_forecast(logger, replace(order, values=(*order.values, *variants)), 6, labels)
+        text = logger.info.call_args.args[1]["options"]
+        self.assertEqual(text.count(r"\u000a"), 2)
+        self.assertIn("→ +3.00 A + B + Leave", text)
+        self.assertIn(f"+1.50 {summary}", text)
+        direct = replace(variants[0], predicted_value=4, expected_total=10)
+        log_forecast(logger, replace(order, selected=direct, values=(*order.values, direct, variants[1])), 6, labels)
+        text = logger.info.call_args.args[1]["options"]
+        self.assertIn("→ +4.00 Restock", text)
+        self.assertIn(translate("$agent.custom.action.climb_tower_neural.action_buy_notes_then", action="Leave"), text)
+        self.assertNotIn("A +", text)
+
     def test_last_read_inventory_is_carried_only_for_scoring_and_new_reads_replace_it(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
-        from custom.climb_tower_neural.joint.history import JointObservationIncomplete
         from custom.climb_tower_neural.joint.runtime import JointRuntime
         from custom.climb_tower_neural.joint.shelf import prepare_shop
         from custom.climb_tower_neural.note_ledger import NoteLedger
@@ -278,9 +319,9 @@ class JointActorTests(unittest.TestCase):
         self.assertIsNone(notes.inventory_counts()[by_id[90011]])
         model = ValueModel(joint=joint)
         model.concerto_weight = 2
-        actions = EVENT_ACTIONS
+        actions = EVENT_ACTIONS[:-1]
         carried = model.decide(sample.core, actions, self.preset)
-        self.assertEqual(carried.effective_concerto_weight, 2)
+        self.assertEqual(carried.concerto_weight, 2)
 
         # A carried forecast must not make the unread physical note good buyable.
         runtime.session.observe_shelf([Item(grid_num=1, internal_name=by_id[90011], quantity=5, price=90)],
@@ -292,31 +333,26 @@ class JointActorTests(unittest.TestCase):
         self.assertEqual([action.kind for action in menu.actions], ["LEAVE"])
         reward = replace(sample.core, phase="PAGE", source=sim.Source("regular", "any", 0, "SHOP"))
         roots = joint.prepare_scoring(reward, None)
-        self.assertEqual(roots[0][0].full_stock, menu.projection.joint_goods())
+        self.assertEqual(roots[0][0].full_stock, menu.goods)
 
         updated = (sample.notes[0] + 1, *sample.notes[1:])
         observe(updated)
         roots = joint.prepare_scoring(sample.core, None)
         self.assertEqual(roots[0][0].notes, updated)
         recovered = model.decide(sample.core, actions, self.preset)
-        self.assertEqual(recovered.effective_concerto_weight, 2)
+        self.assertEqual(recovered.concerto_weight, 2)
         # No historical reading for this count means there is nothing to carry.
         notes.ledger.inventory.last_displayed_counts[by_id[90011]] = None
         observe((None, *sample.notes[1:]))
-        with self.assertRaisesRegex(JointObservationIncomplete, "note_inventory_incomplete"):
-            joint.prepare_scoring(sample.core, None)
-        fallback = model.decide(sample.core, actions, self.preset)
-        pure = ValueModel().decide(sample.core, actions, self.preset)
-        self.assertEqual(fallback.effective_concerto_weight, 0)
-        self.assertEqual(fallback.fallback_reason, "note_inventory_incomplete")
-        self.assertEqual(fallback.values, pure.values)
-        self.assertEqual(fallback.selected, pure.selected)
-        self.assertEqual(model.concerto_weight, 2)
-
-        model.concerto_weight = 0
-        zero = model.decide(sample.core, actions, self.preset)
-        self.assertEqual((zero.values, zero.selected), (pure.values, pure.selected))
-        self.assertEqual(zero.fallback_reason, "note_inventory_incomplete")
+        roots = joint.prepare_scoring(sample.core, None)
+        packet = inputs.prepare_inputs(roots, actions, self.preset, 2)
+        self.assertEqual((~packet["joint_state"].note_known).sum(), 1)
+        for weight in (2, 0):
+            model.concerto_weight = weight
+            decision = model.decide(sample.core, actions, self.preset)
+            self.assertIn("note_inventory_incomplete", decision.input_issues)
+            self.assertEqual(decision.concerto_weight, weight)
+            self.assertTrue(np.isfinite(decision.expected_final_levels).all())
 
 
 if __name__ == "__main__":

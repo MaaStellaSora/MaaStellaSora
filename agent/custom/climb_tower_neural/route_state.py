@@ -54,7 +54,7 @@ class RouteState:
     def displayed_event(self, eid, option_ids):
         """Project the menu on screen; option 0 is the simulator's implicit skip."""
         return replace(self, state=replace(self.state, phase="EVENT", eventId=eid,
-            eventOptions=tuple(sorted({0, *option_ids})), seen=self._seen_after(eid)))
+            eventOptions=(*sorted(set(option_ids) - {0}), 0), seen=self._seen_after(eid)))
 
     def selected_event(self, eid, oid):
         outcomes = sim.EVENT_DATA[eid][2][oid][1]

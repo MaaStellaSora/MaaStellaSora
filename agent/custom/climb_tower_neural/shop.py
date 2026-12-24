@@ -64,6 +64,7 @@ class ShopFlow:
         self.interactor = ShopInteractor(context, on_wallet=runtime.observe_wallet)
         self.handler = handler_factory(self.interactor, self.data)
         self.unread_note_slots = set()
+        self.remaining_actions = ()
         self.decision: ShopDecision | None = None
         self.page_restored = True
         self.departed = False
@@ -136,7 +137,7 @@ class ShopFlow:
         return not context.tasker.stopping
 
     def decision_ready(self, context, image):
-        # A missing inventory can downgrade scoring. Only the Pipeline may resume navigation.
+        # Only the Pipeline may resume navigation after an inventory check.
         if self.page_restored or classify(context, image, candidates=SHOP_PAGES | {"bag", "potential"}) in SHOP_PAGES:
             return ui_flow.HIT
         return None
@@ -171,7 +172,17 @@ class ShopFlow:
         tracker.observe_shop_shelf(data.current_coin, data.refresh_remaining)
         menu = prepare_shop(tracker.state, candidates, shelf, runtime.notes.purchase_inventory(), enhancement_cost=cost)
         tracker.accept_shop_menu(menu)
-        action = tracker.choose(shop_menu=menu)
+        # The Pipeline returns here after each confirmed purchase. Replan if the
+        # observed shelf or wallet no longer permits the remaining order.
+        if not self.remaining_actions or self.remaining_actions[0] not in menu.actions:
+            labels = {}
+            for candidate in menu.actions:
+                if candidate.kind == "BUY_NOTE":
+                    item = menu.purchase_item(candidate)
+                    labels[candidate] = f"{item.display_name}×{item.quantity}（{item.price}）"
+            selected = tracker.choose(shop_menu=menu, labels=labels)
+            self.remaining_actions = (*selected.purchases, selected.action)
+        action, self.remaining_actions = self.remaining_actions[0], self.remaining_actions[1:]
         self.decision = ShopDecision(action, menu.purchase_item(action) if action.kind in ("BUY", "BUY_NOTE") else None)
         return True
 
@@ -211,6 +222,7 @@ class ShopFlow:
         if action.kind == "BUY_NOTE":
             purchased = purchase_note(self.context, self.runtime, self.handler, decision.item, action)
             if purchased is None:
+                self.remaining_actions = ()
                 self.unread_note_slots.add(decision.item.grid_num)
                 return True
         else:
@@ -219,7 +231,6 @@ class ShopFlow:
 
     def confirm_leave(self):
         self.tracker.leave_shop()
-        self.runtime.session.close_shelf()
         self.departed = True
         return True
 

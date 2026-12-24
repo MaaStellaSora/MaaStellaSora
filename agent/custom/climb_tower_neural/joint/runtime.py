@@ -51,11 +51,9 @@ class JointRuntime:
         self.history.append(interval)
 
     def _setup(self):
-        """Return the run's note setup and its complete opening supply."""
+        """Return the run's note setup and the opening supply available for history replay."""
         notes = self.runtime.notes
         opening = notes.inventory.initial_inventory()
-        if not opening.complete:
-            raise JointObservationIncomplete("本局开局供应尚未完整确认")
         observed = notes.setup or {}
         by_slot = {row["slot"]: row.get("id") for row in observed.get("main_discs", ())}
         discs = tuple(by_slot.get(slot) for slot in range(1, 4))
@@ -64,7 +62,8 @@ class JointRuntime:
         setup = NoteSetup(tower=opening.tower, main_disc_ids=discs, lead_element=self.elements.get(str(lead)),
                           observed_concertos=tuple(_observed_concertos(observed.get("concertos", ()))))
         # A complete list is exhaustive, including absent off-tower types.
-        return setup, tuple(count or 0 for count in _by_note_id(opening.counts))
+        initial = tuple(count or 0 for count in _by_note_id(opening.counts)) if opening.complete else None
+        return setup, initial
 
     def _setup_hypotheses(self, setup, shelf):
         """Marginalise an uncatalogued lead without changing its local card identity."""
@@ -82,42 +81,34 @@ class JointRuntime:
                 classes[pools] = (candidate, [])
             classes[pools][1].append(element)
         count = sum(note_counts.values())
-        return tuple((candidate, len(elements) / 6 * len(pools.D) ** -count)
+        compatible = tuple((candidate, len(elements) / 6 * len(pools.D) ** -count)
             for pools, (candidate, elements) in classes.items()
             if set(note_counts).issubset({NOTE_IDS[index] for index in pools.D}))
+        return compatible or tuple((candidate, len(elements) / 6) for candidate, elements in classes.values())
 
     def prepare_scoring(self, core, routes, *, shop_menu: PreparedShop | None = None):
-        """Return every compatible root with its posterior and mass, or raise the diagnosis for pure scoring."""
+        """Condition on observed drops when possible. A history gap masks only the posterior."""
         setup, initial = self._setup()
-        # Only scoring can carry a count across a missed read. Purchases and
-        # reward history still consume the ledger's actual observations.
         notes = _by_note_id(self.runtime.notes.inventory_counts(carry_last_displayed=True))
         shelf = shop_menu.shelf if shop_menu is not None else self.runtime.session.shelf_snapshot()
         setups = self._setup_hypotheses(setup, shelf)
-        roots = []
-        goods = None
+        goods = shop_menu.goods if shop_menu is not None else project_shelf(shelf.items)
+        roots, unconditioned = [], []
         for state, route_probability in routes or ((core, 1.0),):
-            shopping = state.phase == "SHOP" or (state.source is not None
-                and state.source.returnPhase == "SHOP")
-            if shopping and goods is None:
-                # A reward can return to the shop after the completed purchase has updated the shelf.
-                shelf_projection = shop_menu.projection if state.phase == "SHOP" else project_shelf(shelf.items)
-                goods = shelf_projection.joint_goods()
-            completed = tuple(floor for kind, floor, _ in sim.ROUTE[:state.node - 1]
-                              if kind == "BATTLE")
+            # The training root exits the last store directly. Live navigation still advances the route.
+            if state.shopOrdinal == 4:
+                state = replace(state, shopReturnPhase="END")
+            completed = tuple(floor for kind, floor, _ in sim.ROUTE[:state.node - 1] if kind == "BATTLE")
             for candidate, setup_probability in setups:
-                belief, likelihood = self.history.belief(candidate, initial, state.floor)
-                if belief is None or likelihood <= 0:
+                root = JointRoot(state, notes, candidate, goods, shelf.generation, shelf.cause)
+                mass = float(route_probability) * setup_probability
+                unconditioned.append((root, None, mass))
+                if initial is None:
                     continue
-                if belief.completed_battles != completed:
-                    # The Actor consumes these as explicit history inputs. Missing
-                    # reward evidence cannot masquerade as an unplayed battle.
+                try:
+                    belief, likelihood = self.history.belief(candidate, initial, state.floor)
+                except JointObservationIncomplete:
                     continue
-                root = JointRoot(core=state, notes=notes, setup=candidate, full_stock=goods if shopping else (),
-                                 shelf_generation=shelf.generation, shelf_cause=shelf.cause)
-                roots.append((root, belief, float(route_probability) * setup_probability * likelihood))
-        if not roots:
-            raise JointObservationIncomplete("当前音符变化缺少已过战斗的完整记录，或与已确认自然战斗路线不相容")
-        if None in notes:
-            raise JointObservationIncomplete("note_inventory_incomplete")
-        return tuple(roots)
+                if belief is not None and likelihood > 0 and belief.completed_battles == completed:
+                    roots.append((root, belief, mass * likelihood))
+        return tuple(roots or unconditioned)

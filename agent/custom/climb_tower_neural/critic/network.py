@@ -1,13 +1,10 @@
-"""FP32 NumPy inference for the v2 value model and its final-shop policy."""
-from __future__ import annotations
-
+"""Shared potential features for the compact actor."""
 import numpy as np
 
-from .features import FEATURE_DIM, TARGET_SCALE
+from .features import TARGET_SCALE
 from ._projection import PublicProjector
-from ._tail_projection import tail_domain, tail_features
 
-CORE_PREFIX = "pure.structured_core.weights."
+CORE_PREFIX = "readout.pure.structured_core.weights."
 
 
 def silu(x):
@@ -15,13 +12,10 @@ def silu(x):
         return x / (np.float32(1) + np.exp(-x))
 
 
-class QNetwork:
-    """Shared potential encoder and the pure policy's final-shop head."""
-
+class PotentialEncoder:
     def __init__(self, params):
         self.params = params
         self.projector = PublicProjector()
-        self.max_coins = int(params["tail_action.max_coins_value"])
         for value in params.values():
             value.flags.writeable = False
 
@@ -46,11 +40,10 @@ class QNetwork:
         return tokens, projection, offset
 
     def encode_menu(self, rows):
-        """Return the frozen pure score and intermediate root/action activations."""
+        """Encode the potential prior and shared root/action activations."""
         roles, global_, inventory = self.projector.roots(rows[:1])
         tokens, projection, offset = self._encode_root(roles, global_)
-        projected = self.projector.actions(rows, roles, inventory)
-        semantic, after, derived, selected, select, reward, terminal = projected
+        semantic, after, derived, selected, select, reward, terminal = self.projector.actions(rows, roles, inventory)
         own = tokens[0, selected] * select[:, None]
         packet = np.concatenate((semantic, own, after, derived), -1)
         hidden = silu(projection + self._linear("action_projection", packet))
@@ -59,29 +52,4 @@ class QNetwork:
         residual = self._linear("action_2", hidden).reshape(-1)
         base_q = (reward / TARGET_SCALE + (~terminal) * (offset + residual)) * TARGET_SCALE
         base_q = np.where(terminal, reward, base_q)
-        return dict(q=base_q, reward=reward, terminal=terminal, hidden=hidden,
-                    roles=roles, inventory=inventory, tokens=tokens, projection=projection,
-                    projected=projected)
-
-    def predict_menu(self, rows) -> tuple[np.ndarray, np.ndarray]:
-        """Score raw_public R4 rows from a single menu, preserving their order."""
-        rows = np.asarray(rows, dtype=np.float32)
-        if rows.ndim != 2 or rows.shape[1] != FEATURE_DIM:
-            raise ValueError(f"Expected one legal menu [actions, {FEATURE_DIM}]")
-        if not len(rows):
-            return np.empty(0, np.float32), np.empty(0, np.float32)
-        encoded = self.encode_menu(rows)
-        base_q = encoded["q"]
-        roles, inventory, projected = (encoded[key] for key in ("roles", "inventory", "projected"))
-        terminal = encoded["terminal"]
-        if not tail_domain(rows[0], self.max_coins):
-            return base_q, base_q.copy()
-        global_tail, actions = tail_features(rows, roles, inventory, projected, self.projector)
-        packet = np.concatenate((np.broadcast_to(global_tail, (len(rows), global_tail.shape[-1])),
-                                 actions, base_q[:, None] / TARGET_SCALE), -1)
-        hidden = silu(packet @ self.params["tail_action.hidden.weight"].T
-                       + self.params["tail_action.hidden.bias"])
-        correction = (hidden @ self.params["tail_action.out.weight"].T
-                      + self.params["tail_action.out.bias"]).reshape(-1)
-        actor_q = np.where(terminal, base_q, base_q + correction)
-        return base_q, actor_q
+        return dict(q=base_q, reward=reward, hidden=hidden, roles=roles, tokens=tokens, projection=projection)

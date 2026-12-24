@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from dataclasses import replace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agent"))
@@ -142,7 +143,7 @@ class ProvisionalIdentityTests(unittest.TestCase):
 
     def test_clear_upgrade_transfers_an_inferred_holding_and_restores_its_value(self):
         from custom.climb_tower_neural.observation import ObservationTracker
-        from custom.climb_tower_neural.value_model import replace, sim
+        from custom.climb_tower_neural.critic.environment import sim
 
         base = tracker_at_quiz()
         member = base.preset_data["party"][0]
@@ -183,7 +184,6 @@ class ProvisionalIdentityTests(unittest.TestCase):
 
         from custom.climb_tower_neural.observation import ObservationTracker
         from custom.climb_tower_neural.shop_drink_purchase import DrinkPurchase
-        from custom.climb_tower_neural.value_model import replace
 
         base = tracker_at_quiz()
         member = base.preset_data["party"][0]
@@ -238,7 +238,6 @@ class ProvisionalIdentityTests(unittest.TestCase):
 
     def test_anonymous_bag_count_keeps_other_copies_through_successive_takes(self):
         from custom.climb_tower_neural.observation import ObservationTracker
-        from custom.climb_tower_neural.value_model import replace
 
         base = tracker_at_quiz()
         local = base.preset_data["party"][0]["targets"][6]

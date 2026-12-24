@@ -13,7 +13,7 @@ from tower_temp_directory import TowerTempDirectory
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from tower_model_fixtures import initial_843, tracker_from
+from tower_model_fixtures import live_model, initial_843, tracker_from
 from custom.climb_tower_neural import ui_flow
 from custom.climb_tower_neural.agent_callbacks import ShopTerminalDeparture
 from custom.climb_tower_neural.critic.environment import sim
@@ -24,7 +24,6 @@ from custom.climb_tower_neural.session import RunSession
 from custom.climb_tower_neural.shop import EnhancementCheckout, ShopFlow
 from custom.climb_tower_neural.shop_ui.context import ShopContext
 from custom.climb_tower_neural.tower_sampling_collector import ObservedShopHandler
-from custom.climb_tower_neural.value_model import ValueModel
 
 
 class TowerNeuralShopObservationTests(unittest.TestCase):
@@ -63,10 +62,10 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         tracker.observe_route = Mock()
         prices = []
 
-        def choose(*, shop_menu):
+        def choose(*, shop_menu, labels):
             enhance = next(action for action in shop_menu.actions if action.kind == "ENHANCE")
             prices.append(enhance.price)
-            return enhance if len(prices) <= 3 else sim.Action("LEAVE")
+            return SimpleNamespace(action=enhance if len(prices) <= 3 else sim.Action("LEAVE"), purchases=())
 
         tracker.choose = choose
         with patch.object(runtime.note_decisions, "prepare_decision_inventory", return_value=(True, False)), \
@@ -287,15 +286,16 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
 
                 runtime = ValueModelRuntime.__new__(ValueModelRuntime)
                 runtime.collector, runtime.session = collector, handler.session
-                runtime.model = ValueModel()
+                runtime.model = live_model()
                 runtime.model.concerto_weight = 2
                 runtime.notes = SimpleNamespace(unread_reason=None, purchase_inventory=lambda: {})
                 tracker = tracker_from(initial_843())
                 tracker.holdings = SimpleNamespace(pools=SimpleNamespace(available=True))
-                tracker.choose = Mock(return_value=sim.Action("LEAVE"))
+                tracker.choose = Mock(return_value=SimpleNamespace(action=sim.Action("LEAVE"), purchases=()))
                 flow = object.__new__(ShopFlow)
                 flow.runtime, flow.tracker, flow.handler, flow.data = runtime, tracker, handler, handler.data
                 flow.unread_note_slots = set()
+                flow.remaining_actions = ()
                 self.assertTrue(flow.choose())
                 menu = tracker.choose.call_args.kwargs["shop_menu"]
                 self.assertEqual(menu.shelf, shelf)
@@ -303,7 +303,8 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                 self.assertNotIn(8, [menu.purchase_item(action).grid_num for action in menu.actions
                                      if action.kind in ("BUY", "BUY_NOTE")])
                 decision = runtime.model.decide(menu.state, menu.actions, None, shop_menu=menu)
-                self.assertEqual(decision.fallback_reason, "shop_note_fields_incomplete")
+                self.assertIn("shop_note_fields_incomplete", decision.input_issues)
+                self.assertEqual(decision.concerto_weight, 2)
 
     def test_refresh_keeps_separate_chosen_and_checkout_quotes(self):
         for wallet, accepts_shelf, debit_coin in ((330, False, 330), (340, True, None)):

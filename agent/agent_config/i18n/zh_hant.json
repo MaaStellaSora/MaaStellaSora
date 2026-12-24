@@ -24,6 +24,7 @@
     "agent.custom.action.cataclysm_survivor_move._update_stillness.screen_motion_resumed": "災變防線：畫面恢復變化（變化率 {ratio:.4f}），靜止計時清零",
     "agent.custom.action.cataclysm_survivor_move._hold.key_press_failed": "災變防線：方向鍵按下失敗（鍵碼 {value_1}）",
     "agent.custom.action.cataclysm_survivor_move._hold.screenshot_failed": "災變防線：走位期間截圖失敗，停止按鍵",
+    "agent.custom.action.cataclysm_survivor_move._hold.movement_exception": "災變防線：走位按鍵執行異常",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_reset_rejected": "災變防線：走位動作執行中，拒絕併發重置",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_invocation_rejected": "災變防線：走位動作執行中，拒絕併發呼叫",
     "agent.custom.action.cataclysm_survivor_move._run.combat_loop_started": "災變防線：進入戰鬥迴圈，{min_wait:.0f} 秒後開始檢測畫面靜止（靜止 {still_seconds:.0f} 秒即嘗試進入傳送門，最長等 {max_wait:.0f} 秒）",

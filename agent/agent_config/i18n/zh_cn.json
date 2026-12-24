@@ -24,6 +24,7 @@
     "agent.custom.action.cataclysm_survivor_move._update_stillness.screen_motion_resumed": "灾变防线：画面恢复变化（变化率 {ratio:.4f}），静止计时清零",
     "agent.custom.action.cataclysm_survivor_move._hold.key_press_failed": "灾变防线：方向键按下失败（键码 {value_1}）",
     "agent.custom.action.cataclysm_survivor_move._hold.screenshot_failed": "灾变防线：走位期间截图失败，停止按键",
+    "agent.custom.action.cataclysm_survivor_move._hold.movement_exception": "灾变防线：走位按键执行异常",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_reset_rejected": "灾变防线：走位动作执行中，拒绝并发重置",
     "agent.custom.action.cataclysm_survivor_move.run.concurrent_invocation_rejected": "灾变防线：走位动作执行中，拒绝并发调用",
     "agent.custom.action.cataclysm_survivor_move._run.combat_loop_started": "灾变防线：进入战斗循环，{min_wait:.0f} 秒后开始检测画面静止（静止 {still_seconds:.0f} 秒即尝试进入传送门，最长等 {max_wait:.0f} 秒）",

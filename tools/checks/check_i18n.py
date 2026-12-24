@@ -395,7 +395,7 @@ class AgentScope:
 
     @staticmethod
     def _is_logger_call(
-        node: ast.Call, levels: tuple[str, ...] = ("info", "warning", "error")
+        node: ast.Call, levels: tuple[str, ...] = ("info", "warning", "error", "exception")
     ) -> bool:
         if not isinstance(node.func, ast.Attribute) or node.func.attr not in levels:
             return False
@@ -424,7 +424,7 @@ class AgentScope:
         if CHINESE_TEXT.search(text):
             result.findings.append(
                 Finding(
-                    "hardcoded Chinese in an Agent info/warning/error log",
+                    "hardcoded Chinese in an Agent info/warning/error/exception log",
                     self._node_location(location, message),
                 )
             )

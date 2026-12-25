@@ -260,14 +260,23 @@ jobs:
         working-directory: install
         run: |
           ./python/python.exe -B - <<'PY'
+          import json
           import sys
+          from pathlib import Path
 
           sys.path.insert(0, "agent")
           from custom.climb_tower_neural import agent_callbacks, bag_preset_reader, maa_hook
-          from custom.climb_tower_neural.value_model import ValueModel
+          from custom.climb_tower_neural.paths import MODULE_ROOT
 
-          model = ValueModel()
-          assert model.checkpoint.resolve().is_relative_to(model.root.resolve()), "Expected a bundled neural model"
+          root = MODULE_ROOT.resolve()
+          selection = json.loads((root / "model.json").read_text(encoding="utf-8-sig"))
+          checkpoint = (root / selection["checkpoint"]).resolve(strict=True)
+          assert checkpoint.is_relative_to(root), "Expected a bundled neural model"
+
+          runtime = maa_hook.ValueModelRuntime(Path.cwd())
+          if not runtime.select_model({}):
+              raise RuntimeError("Failed to load the bundled neural model")
+          print(f"Loaded {runtime.model.model_id} from {checkpoint}")
           PY
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

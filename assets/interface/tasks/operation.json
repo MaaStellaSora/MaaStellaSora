@@ -27,7 +27,8 @@
                         }
                     },
                     "option": [
-                        "猎影合围_协助讨伐_开启无偿协助"
+                        "猎影合围_协助讨伐_开启无偿协助",
+                        "猎影合围_协助讨伐_优先进行快速战斗"
                     ]
                 },
                 {
@@ -90,6 +91,38 @@
                         "猎影合围_协助讨伐_无偿协助次数"
                     ]
                 },
+            ]
+        },
+        "猎影合围_协助讨伐_优先进行快速战斗": {
+            "type": "switch",
+            "label": "$interface.task.option.猎影合围_协助讨伐_优先进行快速战斗.label",
+            "description": "$interface.task.option.猎影合围_协助讨伐_优先进行快速战斗.description",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "label": "Yes",
+                    "pipeline_override": {
+                        "猎影合围_协助_未解锁快速战斗": {
+                            "enabled": true
+                        },
+                        "猎影合围_协助_点击快速战斗": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "label": "No",
+                    "pipeline_override": {
+                        "猎影合围_协助_未解锁快速战斗": {
+                            "enabled": false
+                        },
+                        "猎影合围_协助_点击快速战斗": {
+                            "enabled": false
+                        }
+                    }
+                }
             ]
         },
         "猎影合围_协助讨伐_无偿协助次数": {

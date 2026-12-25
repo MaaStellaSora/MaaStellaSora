@@ -400,8 +400,8 @@ class CataclysmSurvivorMove(CustomAction):
                 )
 
             if ready:
-                _state["phase"] = PHASE_LEFT
                 _state["attempt"] += 1
+                _state["phase"] = PHASE_LEFT
                 logger.info(
                     "$agent.custom.action.cataclysm_survivor_move._run.portal_attempt",
                     {

@@ -301,6 +301,8 @@ class CataclysmSurvivorMovementTests(unittest.TestCase):
         ), patch.object(move, "_update_stillness", return_value=True):
             with self.assertRaises(KeyError):
                 move.CataclysmSurvivorMove().run(self.context, self.argv)
+        self.assertEqual(move._state["phase"], move.PHASE_WAIT)
+        self.assertNotIn("attempt", move._state)
 
     def test_reentrant_callbacks_fail_without_deadlocking_or_releasing_keys(self):
         with move._action_lock:

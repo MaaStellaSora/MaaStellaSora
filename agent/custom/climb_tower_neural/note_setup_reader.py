@@ -198,8 +198,12 @@ def _classify_requirements(rows, group_id, *, level=None):
 
 
 def read_bag_requirements(context, image, concertos):
-    # The slots remain fixed, but the displayed level may have changed since setup.
-    rows = read_requirements(context, image)
+    # Only the icon positions are reusable. Levels, held counts and needs can all change.
+    layout = []
+    if all(card["requirements_complete"] for card in concertos):
+        layout = [(row["melody"], row["box"]) for card in concertos
+                  for row in card["requirements"] if row["kind"] != "skipped"]
+    rows = read_requirements(context, image, layout=layout)
     for card in concertos:
         _classify_requirements(_card_requirements(rows, card["slot"]), card["group_id"])
     return rows

@@ -72,7 +72,8 @@ def _returned_page(context, frame, source_page):
     if source_page == "bag":
         ready = context.run_recognition(BAG_SKILLS_NODE, frame)
         return bool(ready and ready.hit)
-    return source_page in BAG_RETURN_PAGES and classify(context, frame, candidates=BAG_RETURN_PAGES) == source_page
+    return source_page in BAG_RETURN_PAGES and classify(
+        context, frame, candidates=BAG_RETURN_PAGES, required=source_page) == source_page
 
 
 def _read_inventory_navigation(context, expected_melodies, *, observe_skills=None, tower=None, concertos=(),

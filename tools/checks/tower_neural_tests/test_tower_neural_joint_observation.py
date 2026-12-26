@@ -10,12 +10,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural import note_page_reader, ui_flow
+from custom.climb_tower_neural import note_page_reader, note_requirements, pages, ui_flow
 from custom.climb_tower_neural.note_catalog import note_ids
 from custom.climb_tower_neural.note_ledger import NoteLedger
 from custom.climb_tower_neural.note_interval import NoteEffect, NoteEventChoice
-from custom.climb_tower_neural.note_setup_reader import _classify_requirements
-from custom.climb_tower_neural.note_bag import BagInventoryRead, _inventory_observation
+from custom.climb_tower_neural.note_setup_reader import _classify_requirements, read_bag_requirements
+from custom.climb_tower_neural.note_bag import BagInventoryRead, _inventory_observation, _returned_page
 from custom.climb_tower_neural.note_decision import NoteDecisionInventory
 from custom.climb_tower_neural.note_runtime import NoteRuntime
 
@@ -25,6 +25,34 @@ SPEND = NoteEffect("spend", "random", None, 1, (1, 1))
 
 
 class JointObservationTests(unittest.TestCase):
+    def test_bag_return_probes_target_first_but_preserves_priority(self):
+        target = pages.BY_NAME["event"].node
+        for names, expected in [((), False), (("event",), True), (("event", "potential"), False),
+                                (("event", "note_detail"), False)]:
+            visible = {pages.BY_NAME[name].node for name in names}
+            recognize = Mock(side_effect=lambda node, _: SimpleNamespace(hit=node in visible))
+            context = SimpleNamespace(tasker=SimpleNamespace(stopping=False), run_recognition=recognize)
+            self.assertEqual(_returned_page(context, None, "event"), expected)
+            if not names:
+                recognize.assert_called_once_with(target, None)
+
+    def test_bag_reuses_only_positions_and_searches_again_for_new_fractions(self):
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        image = np.full((720, 1280, 3), (0, 0, 255), np.uint8)
+        first = dict(melody="melody_of_ignis", box=[405, 392, 17, 17])
+        second = dict(melody="melody_of_pummel", box=[476, 392, 17, 17])
+        opening = dict(first, kind="requirement", box=[405, 388, 69, 25], current=1, required=5)
+        card = dict(slot=1, group_id=None, requirements_complete=True, requirements=[opening])
+        for hits in ([first], [first, second]):
+            readings = [dict(text=text, score=1., box=[421 + i * 71, 388, 50, 25])
+                        for i, text in enumerate(["7/10", "2/15"][:len(hits)])]
+            with patch.object(note_requirements, "read_text", return_value=readings), \
+                    patch.object(note_requirements, "find_icons", side_effect=[[first], hits]) as find, \
+                    patch.object(note_requirements, "read_number_crop", side_effect=[[r] for r in readings]):
+                rows = read_bag_requirements(context, image, [card])
+            self.assertEqual(find.call_args_list[0].kwargs["melodies"], (first["melody"],))
+            self.assertEqual([(r["current"], r["required"]) for r in rows], [(7, 10), (2, 15)][:len(hits)])
+
     def test_empty_duplicate_does_not_veto_a_known_inventory_or_hide_a_conflict(self):
         melody = "melody_of_aqua"
         requirement = dict(melody=melody, current=None, required=10)

@@ -28,7 +28,7 @@ class FirstOfferBag:
         return self.preset, self.returned_frame
 
     def _returned(self, context, image):
-        if classify(context, image, candidates={"potential"}) != "potential":
+        if classify(context, image, candidates={"potential"}, required="potential") != "potential":
             return None
         self.returned_frame = image
         return ui_flow.HIT

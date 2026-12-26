@@ -6,7 +6,7 @@ import unicodedata
 import numpy as np
 
 from .image_ops import bgr_to_hsv
-from .note_ocr import OCR_RULES, find_icons, read_text, valid_text
+from .note_ocr import OCR_RULES, find_icons, read_number_crop, read_text, valid_text
 
 
 RULES = OCR_RULES["requirements"]
@@ -60,7 +60,7 @@ def _read_counts(context, image, icon, icons):
     padding, offset = RULES["count_y_padding"], RULES["count_x_offset"]
     top, height = max(0, y - padding), height + padding * 2
     roi = (x + width + offset, top, max(RULES["count_minimum_width"], right - x - width - offset), height)
-    raw = read_text(context, image, roi, only_rec=True)
+    raw = read_number_crop(context, image, roi)
     current, required = _fraction_values(raw)
     if not required:
         raw += read_text(context, image, roi)
@@ -88,7 +88,33 @@ def _fraction_rows(anchors):
     return [(x, top, width, bottom - top) for top, bottom in rows]
 
 
-def read_requirements(context, image):
+def _missing_fractions(item, icons):
+    x, y, width, height = item["box"]
+    tolerance = RULES["fraction_y_tolerance"]
+    matched = sum(x - RULES["fraction_left_margin"] <= icon["box"][0] <= x + width
+                  and y - tolerance <= icon["box"][1] + icon["box"][3] / 2 <= y + height + tolerance
+                  for icon in icons)
+    return max(0, _fraction_count(item) - matched)
+
+
+def _locate_known_icons(context, image, anchors, layout):
+    """Confirm the opening layout against this frame, including newly visible fractions."""
+    margin = RULES["fraction_y_tolerance"]
+    icons = []
+    for melody, (x, y, width, height) in layout:
+        # Keep the whole fraction box so a shifted icon still fits at every scale.
+        region = (x - margin, y - margin, width + 2 * margin, height + 2 * margin)
+        hits = find_icons(context, image, region, melodies=(melody,),
+                          scales=RULES["icon_scales"], threshold=RULES["icon_threshold"])
+        if len(hits) != 1 or not _is_note(image, hits[0], anchors):
+            return []
+        icons.append(hits[0])
+    if any(_missing_fractions(item, icons) for item in anchors):
+        return []
+    return sorted(icons, key=lambda icon: (icon["box"][1], icon["box"][0]))
+
+
+def read_requirements(context, image, *, layout=()):
     """Keep every visible position, including a fraction whose icon or counts are unreadable.
 
     A concerto at its maximum level shows no fraction. The 0 in each source
@@ -96,19 +122,21 @@ def read_requirements(context, image):
     """
     region = RULES["region"]
     anchors = [item for item in read_text(context, image, region) if valid_text(item) and _fraction_count(item)]
-    icons = []
-    for row in _fraction_rows(anchors):
-        candidates = find_icons(context, image, row, scales=RULES["icon_scales"], threshold=RULES["icon_threshold"])
-        icons.extend(icon for icon in candidates if _is_note(image, icon, anchors))
-    readings = [dict(melody=icon["melody"], source=f"requirement:0:{index}", kind="requirement",
-                     **_read_counts(context, image, icon, icons)) for index, icon in enumerate(icons)]
+    if not anchors:
+        return []
+    icons = _locate_known_icons(context, image, anchors, layout) if layout else []
+    if not icons:
+        for row in _fraction_rows(anchors):
+            candidates = find_icons(context, image, row, scales=RULES["icon_scales"], threshold=RULES["icon_threshold"])
+            icons.extend(icon for icon in candidates if _is_note(image, icon, anchors))
+    readings = []
+    for index, icon in enumerate(icons):
+        if context.tasker.stopping:
+            return []
+        readings.append(dict(melody=icon["melody"], source=f"requirement:0:{index}", kind="requirement",
+                             **_read_counts(context, image, icon, icons)))
     for index, item in enumerate(anchors):
-        x, y, width, height = item["box"]
-        tolerance = RULES["fraction_y_tolerance"]
-        matched = sum(x - RULES["fraction_left_margin"] <= icon["box"][0] <= x + width
-                      and y - tolerance <= icon["box"][1] + icon["box"][3] / 2 <= y + height + tolerance
-                      for icon in icons)
         readings.extend(dict(melody=None, source=f"requirement_unresolved:0:{index}:{missing}", kind="requirement",
                              current=None, required=None, raw=[item], box=item["box"])
-                        for missing in range(max(0, _fraction_count(item) - matched)))
+                        for missing in range(_missing_fractions(item, icons)))
     return readings

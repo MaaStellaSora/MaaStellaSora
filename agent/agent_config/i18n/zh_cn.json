@@ -190,7 +190,7 @@
     "agent.custom.action.climb_tower_neural.action_leave": "离开",
     "agent.custom.action.climb_tower_neural.action_reroll": "刷新潜能（{price}金币）",
     "agent.custom.action.climb_tower_neural.action_restock": "刷新（{price}）",
-    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[神经网络] 预期 {ordinary:.0f} + {concerto:.0f}{options}",
+    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[神经网络] 预期 {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.event_choice_unconfirmed": "[神经网络] 无法确认要点击的事件选项，已停止。",
     "agent.custom.action.climb_tower_neural.event_transition_failed": "[神经网络] 事件选择后等待转场超时，已停止。",
     "agent.custom.action.climb_tower_neural.model_observation_failed": "[神经网络] 本局状态未确认，已停止。",

@@ -28,10 +28,10 @@ def event_fixture():
     session.begin_run()
     tracker.model.concerto_weight = 1.0
 
-    def decide(state, actions, preset, **inputs):
+    def decide(state, actions, **inputs):
         values = tuple(ActionScore(action, score, 6 + score, score, 0)
                        for action, score in zip(actions, map(float, range(len(actions), 0, -1))))
-        return Decision(values[0], 0, values, (values[0].expected_total, 0))
+        return Decision(values[0], 0, values, (values[0].expected_total, ()))
 
     # Keep the real tracker, route transaction, policy and public decision path;
     # only the neural estimates and Maa frame/click boundary are supplied.

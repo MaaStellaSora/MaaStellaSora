@@ -10,7 +10,7 @@ from typing import Any
 F = Fraction
 ONE = F(1)
 ZERO = F(0)
-MODEL_VERSION = "state_space_v6_20261115_r4"
+MODEL_VERSION = "state_space_v7_20261226_r7"
 INITIAL_POOL_LENGTHS = (3, 9, 3, 9, 3, 9)
 PRICES = (60, 120, 180, 260, 340, 540, 740)
 DRINK_PRICES = (100, 160, 200)
@@ -97,7 +97,7 @@ ROUTE = (
     ("BATTLE",20,700),("DRAW",20,0),("DRAW",20,0),("SHOP",20,4),
 )
 
-# Section 10.2 of state_space_v6_20261115_r4; integer exact outcome kernels.
+# Potential state space, section 10.2; integer exact outcome kernels.
 # id -> (ordinary weight, predictive IDs, {option:(cost,outcomes)})
 # outcome = (numerator,denominator,net_coin_delta,rarity,role_scope)
 EVENT_DATA: dict = {101: (10,
@@ -286,6 +286,14 @@ DOMINANCE = {
 }
 
 
+# Only class membership affects route inference. The UI supplies the actual event.
+EVENT_CLASSES = (
+    (2, (103, 117)),
+    (3, (107, 127, 108, 114, 120)),
+    (3, (101, 109, 111, 112, 115, 118, 121, 123, 124, 126, 102, 104, 106, 110, 113, 116, 119, 122, 125, 128)),
+)
+
+
 def score(s: PublicState) -> int:
     return _inventory_score(s.H)
 
@@ -403,8 +411,23 @@ def _select(s: PublicState, index: int) -> PublicState:
     return replace(s, H=H, pools=pools, h=h, Q=Q, phase=s.source.returnPhase, source=None, offer=())
 
 
-def _enhance_prob(g: int, f: int) -> Fraction:
-    return ZERO if g >= 5 else F(min(3*(f+1), 10), 10)
+def _rising(tries: int) -> Fraction:
+    """The same 31%, 61%, 91%, 100% progression for coins, enhancements and extra NPCs."""
+    return F(min(30 * tries + 1, 100), 100)
+
+
+def _extra_event_chance(floor, seen):
+    """An extra NPC disappears when its chosen event class is exhausted."""
+    total = empty = 0
+    for base, events in EVENT_CLASSES:
+        used = sum(event in seen for event in events)
+        weight = base * max(100 - 35 * used, 15)
+        total += weight
+        if used == len(events):
+            empty += weight
+    # The early 105 roll is made before choosing a class.
+    ordinary = F(1, 3) if floor < 5 and 105 not in seen else ONE
+    return ONE - ordinary * F(empty, total)
 
 
 def _enhance_latent(g: int, f: int, bonus: bool) -> tuple[int, int]:
@@ -416,7 +439,7 @@ def _enhance_latent(g: int, f: int, bonus: bool) -> tuple[int, int]:
 def _enhance_posterior(belief: tuple, observed_bonus: bool | None) -> tuple:
     mass = defaultdict(F)
     for g, f, prior in belief:
-        p = _enhance_prob(g, f)
+        p = ZERO if g >= 5 else _rising(f + 1)
         for b, q in ((False, ONE-p), (True, p)):
             if q and (observed_bonus is None or b == observed_bonus):
                 mass[_enhance_latent(g, f, b)] += prior*q
@@ -429,7 +452,7 @@ def _enhance_posterior(belief: tuple, observed_bonus: bool | None) -> tuple:
 # Exact observation grouping at each automatic route boundary.
 # Descriptor: next node, last floor, battles since extra NPC, phase, coin delta, shop.
 @lru_cache(maxsize=30000)
-def _coin_paths(node: int, k: int, g: int, f: int) -> tuple:
+def _coin_paths(node: int, k: int, g: int, f: int, seen: tuple) -> tuple:
     paths = [(ONE, node, k, g, f, 0)]
     result = defaultdict(F)
     while paths:
@@ -440,14 +463,14 @@ def _coin_paths(node: int, k: int, g: int, f: int) -> tuple:
         kind,floor,arg = ROUTE[pos-1]; pos += 1
         if kind == "BATTLE":
             kk = min(4,kk+1)
-            pb = ZERO if gg >= 5 else F(min(30*(ff+1),100),101)
+            pb = ZERO if gg >= 5 else _rising(ff + 1)
             if pb:
                 paths.append((p*pb,pos,kk,gg+1,0,money+arg+50))
             if pb < ONE:
                 nf=0 if gg>=5 else min(3,ff+1)
                 paths.append((p*(ONE-pb),pos,kk,gg,nf,money+arg))
         elif kind == "EXTRA":
-            pe = F(min(30*kk,100),101)
+            pe = _rising(kk) * _extra_event_chance(floor, seen)
             if pe:
                 result[((pos,floor,0,"EVENT_DRAW",money,0),gg,ff)] += p*pe
             if pe < ONE:

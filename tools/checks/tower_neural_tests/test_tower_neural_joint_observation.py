@@ -1,5 +1,4 @@
 """Public note rules and observations consumed by the joint model."""
-from fractions import Fraction
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -355,20 +354,24 @@ class JointObservationTests(unittest.TestCase):
         self.assertEqual((confirmation["operation_id"], confirmation["floor"], confirmation["floor_source"]),
                          (delta["operation_id"], 14, "confirmed_battle_route"))
 
-    def test_event_forecast_uses_the_live_note_rule(self):
-        from custom.climb_tower_neural import event_rules
-        from custom.climb_tower_neural.joint import inputs
-        marginal = inputs.event_branches(105, 10502)
-        self.assertEqual({branch["coin_delta"]: branch["p"] for branch in marginal},
-                         {650: Fraction(200, 389), -200: Fraction(189, 389)})
-        effect = dict(event_rules.note_descriptor(12002), selection="specified",
-                      melody="melody_of_aqua", count=4, probability=[1, 3])
-        inputs._note_outcomes.cache_clear()
-        self.addCleanup(inputs._note_outcomes.cache_clear)
-        with patch.dict(event_rules.RULES["note_effects"], {"12002": effect}):
-            branches = inputs.event_branches(120, 12002)
-        self.assertEqual([(b["p"], b["specified_note"], b["specified_count"]) for b in branches],
-                         [(Fraction(2, 3), None, 0), (Fraction(1, 3), IDS["melody_of_aqua"], 4)])
+    def test_event_indices_match_the_shipped_outcomes(self):
+        from custom.climb_tower_neural.critic.environment import sim
+        from custom.climb_tower_neural.joint._actor import EVENT_IDS
+        from custom.climb_tower_neural.joint.inputs import encode_options
+        from custom.climb_tower_neural.event_rules import note_descriptor
+        from custom.climb_tower_neural.paths import MODULE_ROOT
+        import json
+
+        plans = [(sim.Action("EVENT_OPTION", oid), ()) for oid in (10502, 12002)]
+        indices = encode_options(SimpleNamespace(full_stock=()), plans)["event"]
+        self.assertEqual([EVENT_IDS[i] for i in indices], [10502, 12002])
+        model = json.loads((MODULE_ROOT / "model.json").read_text(encoding="utf-8"))
+        with np.load(MODULE_ROOT / model["checkpoint"]) as weights:
+            gamble, notes = weights["outcomes"][indices]
+        self.assertAlmostEqual(gamble[5] * 500, (650 * 200 - 200 * 189) / 389, places=4)
+        effect = note_descriptor(12002)
+        n, d = effect["probability"]
+        self.assertAlmostEqual(notes[3] * 10, effect["count"] * n / d)
 
 
 if __name__ == "__main__":

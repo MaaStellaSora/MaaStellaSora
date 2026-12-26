@@ -1,4 +1,4 @@
-"""Public potential actions for compact model inputs."""
+"""Public potential actions and wallet rules."""
 from __future__ import annotations
 
 from .vendor import stella_sim as sim

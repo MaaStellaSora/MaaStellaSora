@@ -65,7 +65,7 @@ class TowerNeuralEnhancementLevelTests(unittest.TestCase):
                 self.assertEqual(tracker.state.eBel, sim._enhance_posterior(prior, bonus))
                 decided = tracker.decision_output.last_decision
                 actions = tuple(row.action for row in decided.values)
-                repeated = model.decide(tracker.state, actions, tracker.preset)
+                repeated = model.decide(tracker.state, actions)
                 self.assertEqual(decided.values, repeated.values)
                 self.assertEqual(selected.index + 1, repeated.selected.action.index)
 

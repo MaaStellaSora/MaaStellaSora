@@ -1,5 +1,4 @@
-"""Evaluate note baskets on hypothetical shelves. Only exits commit the basket."""
-from dataclasses import replace
+"""Offer each potential action once and pair shop exits with affordable baskets."""
 from itertools import combinations
 
 import numpy as np
@@ -26,39 +25,31 @@ def _baskets(root, goods):
     indices = np.flatnonzero(legal & (cost <= root.core.coins))
     indices = indices[np.argsort(cost[indices], kind="stable")]
     after = stock + masks[indices] @ adds
-    totals = highest_concerto_levels(after, needs, levels).sum(-1)
     final = root.core.shopReturnPhase == "END" and not root.core.restocks
-    worth = totals[:, None] if final else np.minimum(after, demand)
+    worth = (highest_concerto_levels(after, needs, levels).sum(-1, keepdims=True) if final
+             else np.minimum(after, demand))
     prices = cost[indices]
     dominates = (prices[:, None] <= prices) & (worth[:, None] >= worth).all(-1)
-    # Keep the first of equal baskets. The empty basket is scored by the caller.
+    # Keep the first of equal baskets. The empty basket is already in the menu.
     beaten = (dominates & ~(dominates.T & np.tri(len(indices), dtype=bool))).any(0)
     for i in np.flatnonzero(~beaten)[1:]:
-        basket = tuple(g for g, buy in zip(goods, masks[indices[i]]) if buy)
-        counts = tuple(int(new) if old is not None else None for old, new in zip(root.notes, after[i]))
-        yield basket, int(prices[i]), counts, int(totals[i] - totals[0])
+        purchases = tuple(purchase_action(g.sid, g.price, note_id=g.note_id)
+                          for g, buy in zip(goods, masks[indices[i]]) if buy)
+        yield purchases, root.core.coins - prices[i]
 
 
-def order_menus(roots, actions, weight):
-    """Keep BUY_NOTE in each input menu, including the unmodified first menu."""
-    yield roots, actions, (), 0
-    root = roots[0][0]
-    slots = {purchase_slot(a) for a in actions if a.kind == "BUY_NOTE"}
-    source = root.core.source
-    reward = source is not None and source.returnPhase == "SHOP" and any(a.kind == "REROLL" for a in actions)
-    if weight <= 0 or not (slots or reward):
+def action_plans(root, actions, weight):
+    """Only restocking or leaving pays for notes. Other actions keep the shelf for the next decision."""
+    for action in actions:
+        if action.kind != "BUY_NOTE":
+            yield action, ()
+    exits = [action for action in actions if action.kind in ("RESTOCK", "LEAVE")]
+    if weight <= 0 or not exits:
         return
-    goods = tuple(g for g in root.full_stock
-                  if g.type == "note" and not g.purchased and (reward or g.sid in slots)
-                  and g.price <= root.core.coins and root.notes[NOTE_INDEX[g.note_id]] is not None)
-    if not goods:
-        return
-    for basket, cost, counts, gain in _baskets(root, goods):
-        purchases = tuple(purchase_action(g.sid, g.price, note_id=g.note_id) for g in basket)
-        coins = root.core.coins - cost
-        shelf = tuple(replace(g, purchased=True) if g in basket else g for g in root.full_stock)
-        menu = tuple(a for a in actions if a.price <= coins and (a.kind != "BUY_NOTE" or
-                     (a not in purchases and counts[NOTE_INDEX[a.type]] < NOTE_PURCHASE_LIMIT)))
-        after = tuple((replace(r, core=replace(r.core, coins=coins), notes=counts, full_stock=shelf), belief, mass)
-                      for r, belief, mass in roots)
-        yield after, menu, purchases, gain
+    slots = {purchase_slot(action) for action in actions if action.kind == "BUY_NOTE"}
+    goods = tuple(g for g in root.full_stock if g.sid in slots)
+    if goods:
+        for purchases, left in _baskets(root, goods):
+            for action in exits:
+                if action.price <= left:
+                    yield action, purchases

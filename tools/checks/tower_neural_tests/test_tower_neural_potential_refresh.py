@@ -106,8 +106,8 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
         signature = tuple((row["identity"], 1, "common", *level) for row, level in zip(cards, levels))
         data = SimpleNamespace(bindings=(), params=SimpleNamespace(
             potential_source="enhance", potential_layouts=layouts, selected_potential_offset=35))
-        pending = potential_take.PendingPotentialTake(SimpleNamespace(index=0, name=titles[0]), data,
-                                                      tracker, signature)
+        target = Potential(layouts[3][0], index=0, rarity="common", name=titles[0])
+        pending = potential_take.PendingPotentialTake(target, data, tracker, signature)
 
         with patch.object(potential_take, "outside_potential_page", return_value=None):
             for changed, transient in (
@@ -183,7 +183,13 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
 
         screen.get_potential_level.side_effect = level
         buttons = [[224, 594, 163, 39], [579, 594, 163, 39]]
-        screen.get_select_button.side_effect = lambda: [buttons[int(screen.image == "selected")]]
+
+        def select_buttons():
+            if screen.image == "aligned":
+                return []
+            return [buttons[int(screen.image in ("selected", "rising"))]]
+
+        screen.get_select_button.side_effect = select_buttons
 
         def recognize(node):
             if screen.image == "next":
@@ -191,6 +197,10 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
                     return [SimpleNamespace(box=[x, y, 287, 127]) for x, y in ((324, 220), (668, 255))]
                 return []
             tops = (257, 220, 255) if screen.image == "selected" else (222, 255, 255)
+            if screen.image == "aligned":
+                tops = (255, 255, 255)
+            if screen.image == "rising":
+                tops = (245, 230, 255)
             return [SimpleNamespace(box=[x, y, 287, 128])
                     for i, (x, y) in enumerate(zip((166, 517, 858), tops))
                     if i != missing and ("普通" in node) == (i == 0)]
@@ -202,6 +212,13 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
                     def observe(node, frame):
                         return observers[potential.POTENTIAL_NODE + node](context, frame)
 
+                    for frame in ("aligned", "unselected"):
+                        screen.get_potential_name.reset_mock()
+                        self.assertIsNone(observe("确认选中", frame))
+                        self.assertEqual(observe("点击选中", frame), target.general_potential_name_roi)
+                        self.assertEqual(screen.get_potential_name.call_count, len(cards))
+                    self.assertIsNone(observe("确认选中", "rising"))
+                    self.assertIsNone(observe("选中补点等待", "rising"))
                     for node in ("点击选中", "选中补点等待", "选中补点"):
                         self.assertEqual(observe(node, "unselected"), target.general_potential_name_roi)
                         self.assertIsNone(observe(node, "changed_level"))
@@ -210,6 +227,7 @@ class TowerNeuralPotentialTakeTests(unittest.TestCase):
                     for _ in range(2):
                         self.assertIsNone(observe("确认拿走", "selected"))
                     self.assertEqual(observe("拿走补点等待", "selected"), buttons[1])
+                    self.assertIsNone(observe("拿走补点", "unselected"))
                     self.assertEqual(observe("拿走补点", "selected"), buttons[1])
                     self.assertIsNone(observe("确认拿走", "next"))
                     self.assertIsNotNone(observe("确认拿走", "next"))

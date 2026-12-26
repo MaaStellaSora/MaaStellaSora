@@ -54,14 +54,13 @@ class PotentialPrepare(RuntimeCallback, CustomAction):
     def run(self, context, argv):
         context = self.runtime.collector.context(context)
         self.runtime.confirm_start(context, argv.node_name)
-        image = ui_flow.capture(context)
         if self.runtime.fresh_entry:
             image = self.runtime.initialize_from_bag(context)
             if image is None:
                 return False
         elif not self.runtime.ensure_tracker(context, "potential"):
             return False
-        if image is None:
+        else:
             image = ui_flow.capture(context)
         source = (context.get_node_data(POTENTIAL_OFFER_NODE) or {}).get("attach", {}).get("potential_source", "default")
         try:

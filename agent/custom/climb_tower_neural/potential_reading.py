@@ -88,6 +88,14 @@ def card_signature(item, rarity, old_level, new_level):
     return item["identity"], item["role"], rarity, old_level, new_level
 
 
+def selected_potential_index(buttons, bounds):
+    """Map the left edge of the Take button to its slot, or -1 if unlocated."""
+    if not buttons:
+        return -1
+    x = buttons[0][0]
+    return next((i for i, (low, high) in enumerate(bounds) if low <= x <= high), -1)
+
+
 def rarity_anchors_by_slot(layouts, anchors):
     """Locate rarity templates by their centers, even if a slot was missed."""
     slots = {}
@@ -183,6 +191,4 @@ class NeuralPotentialInteractor(Interactor, PotentialInteractor):
         return [kind for kind, _ in anchors]
 
     def get_selected_potential_index(self, bounds):
-        boxes = self.get_select_button()
-        return next((i for i, (low, high) in enumerate(bounds)
-                     if boxes and low <= boxes[0][0] <= high), -1)
+        return selected_potential_index(self.get_select_button(), bounds)

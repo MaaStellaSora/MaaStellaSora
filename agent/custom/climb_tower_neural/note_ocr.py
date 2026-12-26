@@ -101,20 +101,23 @@ def find_icons(context, image, roi, scales=None, threshold=None, melodies=MELODI
             break
         scaled_roi = [round(value * scale) for value in roi]
         scaled = resize_cubic_for_roi(image, scaled_roi, scale=scale)
+        left, top, width, height = scaled_roi
         for melody in melodies:
             if context.tasker.stopping:
                 break
             detail = context.run_recognition(ICON_NODE, scaled, {
                 ICON_NODE: {"recognition": {"param": {
                     "template": [OCR_RULES["icons"]["template"].format(melody=melody)],
-                    "roi": scaled_roi, "threshold": threshold,
+                    "roi": [0, 0, width, height], "threshold": threshold,
                     "green_mask": True, "order_by": "Score",
                 }}},
             })
             for hit in _records(detail):
                 if hit["score"] < threshold:
                     continue
-                hit["box"] = [round(value / scale) for value in hit["box"]]
+                # Restore the scaled frame origin before rounding the box back to client coordinates.
+                x, y, w, h = hit["box"]
+                hit["box"] = [round(value / scale) for value in (left + x, top + y, w, h)]
                 found.append({"melody": melody, **hit})
     unique = []
     for hit in sorted(found, key=lambda item: item["score"], reverse=True):

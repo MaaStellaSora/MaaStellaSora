@@ -11,6 +11,7 @@ from .potential_holdings import PotentialObservationIncomplete
 from .potential_identity import resolve_card_bindings
 from .potential_reading import (
     POTENTIAL_NODE, NeuralPotentialContext, card_signature, rarity_anchors_by_slot, read_recommendations,
+    selected_potential_index,
 )
 from .provisional_cards import matches_target
 from .ui_flow import HIT, with_frame_context
@@ -68,37 +69,46 @@ def commit_potential_take(runtime, pending: PendingPotentialTake, confirmation: 
     return True
 
 
-def read_potential_take_page(screen, pending, *, buttons=None, allow_unselected=False,
-                             check_offer=False, before_take=False):
-    """Read actual selection and the complete card page, without changing state."""
+def read_potential_take_page(screen, pending, *, buttons=None, target_selected: bool | None = None,
+                             before_take=False):
+    """Check the accepted offer's selection, or observe a possible new page without a target."""
     if buttons is None:
         buttons = screen.get_select_button()
-    # A Take button locates the raised card. The selection and confirmation
-    # loops can also observe an aligned layout before a button appears.
-    if len(buttons) != 1 and not (allow_unselected and not buttons):
-        return PotentialTakePage(visible=bool(buttons))
+    if len(buttons) > 1:
+        return PotentialTakePage(visible=True)
+    params = pending.data.params
+
+    def layout_and_selection(count):
+        layouts = params.potential_layouts.get(count, ())
+        return layouts, selected_potential_index(buttons, (layout.x_bound for layout in layouts))
+
+    if target_selected is not None:
+        # For an accepted offer, only the matching branch needs to read the cards.
+        layouts, selected = layout_and_selection(len(pending.page_signature))
+        if (selected == pending.potential.index) != target_selected:
+            return PotentialTakePage(visible=bool(buttons))
     core = screen.check_core_potential()
     anchors = [] if core else screen.get_rarity_anchors()
     page = PotentialTakePage(visible=bool(buttons or anchors or core))
     if not page.visible:
         return page
-    # Selection and retry use the accepted offer's slots. A fresh layout must
-    # account for the positions of all hits, so a missing hit cannot shrink it.
-    rarities = tuple(card[2] for card in pending.page_signature) if before_take or check_offer else (
-        ("core",) * 3 if core else tuple(rarity for rarity, _ in anchors))
-    params = pending.data.params
-    layouts, selected_offset = params.potential_layouts.get(len(rarities)), params.selected_potential_offset
-    if layouts is None or core != (rarities[0] == "core"):
+    if target_selected is None:
+        # A subsequent reward can have a different number of cards.
+        rarities = ("core",) * 3 if core else tuple(rarity for rarity, _ in anchors)
+        layouts, selected = layout_and_selection(len(rarities))
+    else:
+        rarities = tuple(card[2] for card in pending.page_signature)
+    if not layouts or core != (rarities[0] == "core"):
         return page
     slots = rarity_anchors_by_slot(layouts, anchors)
     if slots is None or any(rarities[i] != rarity for i, (rarity, _) in slots.items()):
         return page
     if buttons:
         page.button = buttons[0]
-        page.selected_index = next((i for i, layout in enumerate(layouts)
-            if layout.x_bound[0] <= page.button[0] <= layout.x_bound[1]), -1)
+        page.selected_index = selected
         if page.selected_index < 0:
             return page
+    selected_offset = params.selected_potential_offset
     if len(slots) > 1:
         # Take can appear before the selected card has finished rising. Align
         # the existing rarity anchors by the same offset used for text ROIs.
@@ -227,8 +237,8 @@ def finish_potential_take(screen, pending, *, confirm_selection):
 
     def take_box(_image):
         nonlocal original
-        page = read_potential_take_page(screen, pending, before_take=True)
-        if page.signature == pending.page_signature and page.selected_index == pending.potential.index:
+        page = read_potential_take_page(screen, pending, target_selected=True, before_take=True)
+        if page.signature == pending.page_signature:
             original = page
             return page.button
         return None
@@ -238,7 +248,7 @@ def finish_potential_take(screen, pending, *, confirm_selection):
         buttons = screen.get_select_button()
         outside = None if buttons else outside_potential_page(screen)
         page = (PotentialTakePage() if outside is not None else
-                read_potential_take_page(screen, pending, buttons=buttons, allow_unselected=True))
+                read_potential_take_page(screen, pending, buttons=buttons))
         absent_frames = 0 if page.visible else absent_frames + 1
         page_left = page_left or absent_frames >= 2
         if outside is not None:
@@ -278,13 +288,10 @@ def finish_potential_take(screen, pending, *, confirm_selection):
     def retry_target(_image):
         if original is None or page_left or absent_frames:
             return None
-        buttons = screen.get_select_button()
-        if len(buttons) != 1:
-            return None
-        page = read_potential_take_page(screen, pending, buttons=buttons, check_offer=True)
+        page = read_potential_take_page(screen, pending, target_selected=True)
         same = ((page.identity_observed or (page.same_inferred_offer and page.titles == original.titles))
-                and page.signature == pending.page_signature and page.selected_index == pending.potential.index)
-        return buttons[0] if same else None
+                and page.signature == pending.page_signature)
+        return page.button if same else None
 
     def retry(image):
         nonlocal previous, consecutive
@@ -301,15 +308,12 @@ def finish_potential_take(screen, pending, *, confirm_selection):
     }
     selected_recorded = False
 
-    def selection_page():
-        return read_potential_take_page(screen, pending, allow_unselected=True, before_take=True)
-
     def selected(_image):
         nonlocal selected_recorded
 
         def selection_matches():
-            page = selection_page()
-            return page.signature == pending.page_signature and page.selected_index == pending.potential.index
+            page = read_potential_take_page(screen, pending, target_selected=True, before_take=True)
+            return page.signature == pending.page_signature
 
         if not selected_recorded:
             selected_recorded = confirm_selection(selection_matches)
@@ -317,8 +321,8 @@ def finish_potential_take(screen, pending, *, confirm_selection):
         return HIT if selection_matches() else None
 
     def select_box(_image):
-        page = selection_page()
-        if page.signature == pending.page_signature and page.selected_index != pending.potential.index:
+        page = read_potential_take_page(screen, pending, target_selected=False, before_take=True)
+        if page.signature == pending.page_signature:
             card = pending.potential
             return list(card.core_potential_name_roi if card.core else card.general_potential_name_roi)
         return None

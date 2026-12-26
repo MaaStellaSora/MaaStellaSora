@@ -1,4 +1,5 @@
 """Read each concerto's held and needed note counts on the bag's skill page."""
+from math import ceil
 import re
 import unicodedata
 
@@ -71,6 +72,22 @@ def _read_counts(context, image, icon, icons):
                 raw=raw, box=[x, top, right - x, height])
 
 
+def _fraction_rows(anchors):
+    """Merge overlapping search bands so each icon competes within one row."""
+    x, y, width, height = RULES["region"]
+    # _is_note tests the center. Keep the entire template at the smallest scale.
+    half_height = ceil(OCR_RULES["icons"]["template_height"] / (2 * min(RULES["icon_scales"])))
+    radius = RULES["fraction_y_tolerance"] + half_height
+    rows = []
+    for center in sorted(item["box"][1] + item["box"][3] // 2 for item in anchors):
+        top, bottom = max(y, center - radius), min(y + height, center + radius + 1)
+        if rows and top <= rows[-1][1]:
+            rows[-1][1] = bottom
+        else:
+            rows.append([top, bottom])
+    return [(x, top, width, bottom - top) for top, bottom in rows]
+
+
 def read_requirements(context, image):
     """Keep every visible position, including a fraction whose icon or counts are unreadable.
 
@@ -79,8 +96,10 @@ def read_requirements(context, image):
     """
     region = RULES["region"]
     anchors = [item for item in read_text(context, image, region) if valid_text(item) and _fraction_count(item)]
-    icons = [icon for icon in find_icons(context, image, region, scales=RULES["icon_scales"],
-                                         threshold=RULES["icon_threshold"]) if _is_note(image, icon, anchors)]
+    icons = []
+    for row in _fraction_rows(anchors):
+        candidates = find_icons(context, image, row, scales=RULES["icon_scales"], threshold=RULES["icon_threshold"])
+        icons.extend(icon for icon in candidates if _is_note(image, icon, anchors))
     readings = [dict(melody=icon["melody"], source=f"requirement:0:{index}", kind="requirement",
                      **_read_counts(context, image, icon, icons)) for index, icon in enumerate(icons)]
     for index, item in enumerate(anchors):

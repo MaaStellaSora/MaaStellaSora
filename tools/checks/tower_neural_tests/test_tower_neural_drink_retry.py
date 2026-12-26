@@ -29,10 +29,13 @@ class DrinkRetryTests(unittest.TestCase):
         wait = nodes[wait_node]
         retry = nodes[DRINK_RETRY_NODE]
         self.assertEqual(first["next"], [confirm, wait_node])
+        recheck = DRINK_RETRY_NODE + "复核"
+        self.assertEqual(wait["next"], [confirm, recheck])
+        self.assertEqual(nodes[recheck]["recognition"]["param"]["all_of"], [wait_node])
         self.assertEqual(wait["recognition"]["param"]["all_of"], [DRINK_RETRY_NODE])
         self.assertEqual(wait["action"]["type"], "DoNothing")
-        self.assertEqual(wait["post_delay"], 3000)
-        self.assertEqual(wait["next"], [confirm, DRINK_RETRY_NODE])
+        self.assertEqual(wait["post_delay"] + nodes[recheck]["post_delay"], 3000)
+        self.assertEqual(nodes[recheck]["next"], [confirm, DRINK_RETRY_NODE])
         self.assertEqual(retry["next"], [confirm])
         self.assertNotIn("on_error", retry)
         params = override[DRINK_RETRY_NODE]["recognition"]["param"]["custom_recognition_param"]

@@ -111,29 +111,21 @@ def normalize_image(image):
 
 
 def resize_cubic_for_roi(image, roi, *, scale):
-    """Keep the scaled frame geometry for Maa and compute only the matching ROI."""
-    if scale == 1:
-        return image
-
-    height, width = image.shape[:2]
-    target_width, target_height = round(width * scale), round(height * scale)
+    """Return a contiguous crop sampled at full-frame scaled coordinates."""
     x, y, roi_width, roi_height = roi
-    right, bottom = x + roi_width, y + roi_height
-    if not (0 <= x < right <= target_width and 0 <= y < bottom <= target_height):
-        return resize_cubic(image, scale=scale)
+    if scale == 1:
+        return np.ascontiguousarray(image[y:y + roi_height, x:x + roi_width])
 
     # Sample at the same positions as a full resize, including the neighboring
     # source rows the bicubic kernel uses at either end of the ROI.
     rows = np.floor(_sample_positions(y, roi_height, scale)).astype(np.intp)
     source_top = max(0, rows[0] - 1)
-    source_bottom = min(height, rows[-1] + 3)
+    source_bottom = min(image.shape[0], rows[-1] + 3)
     source = image[source_top:source_bottom]
     resized = _resize_rows(source.swapaxes(0, 1), roi_width, scale, cubic=True, start=x).swapaxes(0, 1)
     resized = _resize_rows(resized, roi_height, scale, cubic=True, start=y, source_start=source_top)
 
-    frame = np.zeros((target_height, target_width, *image.shape[2:]), dtype=np.uint8)
-    frame[y:bottom, x:right] = _resize_uint8(resized)
-    return frame
+    return _resize_uint8(resized)
 
 
 def resize_linear(image, *, scale):

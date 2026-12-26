@@ -145,10 +145,12 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
             self.assertEqual(pipeline[entry]["post_delay"] + pipeline[entry]["timeout"], 30000)
             self.assertNotIn("on_error", pipeline[entry])
             self.assertEqual(pipeline[entry]["next"], [
-                prefix + "结束等待", prefix + "检查补点", prefix + "继续等待"])
+                prefix + "结束等待", prefix + "检查补点"])
             wait = pipeline[prefix + "检查补点"]
-            self.assertEqual(wait["post_delay"], 3000)
-            self.assertEqual(wait["next"], [prefix + "结束等待", prefix + "补点", prefix + "继续等待"])
+            recheck = pipeline[prefix + "复核补点"]
+            self.assertEqual(wait["post_delay"] + recheck["post_delay"], 3000)
+            self.assertEqual(wait["next"], [prefix + "结束等待", prefix + "复核补点"])
+            self.assertEqual(recheck["next"], [prefix + "结束等待", prefix + "补点"])
             self.assertNotIn("on_error", wait)
             self.assertIsNone(observers[prefix + "结束等待"](context, "event"))
             self.assertIsNotNone(observers[prefix + "检查补点"](context, "event"))

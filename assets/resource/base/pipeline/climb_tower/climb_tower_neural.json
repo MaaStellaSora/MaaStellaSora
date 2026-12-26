@@ -8,9 +8,11 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
+        "post_delay": 0,
         "timeout": 3500,
         "next": [
             "星塔_入口_agent"
@@ -25,10 +27,32 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
-        "post_delay": 3000,
+        "post_delay": 1000,
+        "rate_limit": 200,
+        "next": [
+            "星塔_属性塔选择_agent",
+            "星塔_神经网络_星塔探索补点复核"
+        ]
+    },
+    "星塔_神经网络_星塔探索补点复核": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_星塔探索补点等待"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 2000,
+        "rate_limit": 200,
         "next": [
             "星塔_属性塔选择_agent",
             "星塔_神经网络_星塔探索补点"
@@ -45,11 +69,75 @@
                 "box_index": 1
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
+        "post_delay": 400,
+        "rate_limit": 200,
         "next": [
             "星塔_属性塔选择_agent"
+        ]
+    },
+    "星塔_神经网络_快速战斗补点等待": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_快速战斗补点"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 1000,
+        "rate_limit": 200,
+        "next": [
+            "星塔_编队角色_agent",
+            "星塔_神经网络_快速战斗补点复核"
+        ]
+    },
+    "星塔_神经网络_快速战斗补点复核": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_快速战斗补点等待"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 2000,
+        "rate_limit": 200,
+        "next": [
+            "星塔_编队角色_agent",
+            "星塔_神经网络_快速战斗补点"
+        ]
+    },
+    "星塔_神经网络_快速战斗补点": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用_返回主页按钮",
+                    "星塔_快速战斗按钮_agent"
+                ],
+                "box_index": 1
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "rate_limit": 200,
+        "next": [
+            "星塔_编队角色_agent"
         ]
     },
     "星塔_神经网络_清晰场景标记": {

@@ -1,34 +1,56 @@
 {
     "星塔_神经网络_事件_点击": {
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
-        "post_delay": 1500,
+        "post_delay": 800,
         "rate_limit": 100,
-        "timeout": 28500,
+        "timeout": 29200,
         "next": [
             "星塔_神经网络_事件_结束等待",
-            "星塔_神经网络_事件_检查补点",
-            "星塔_神经网络_事件_继续等待"
+            "星塔_神经网络_事件_检查补点"
         ]
     },
     "星塔_神经网络_事件_检查补点": {
-        "description": "仍在原事件菜单时等待三秒，再用新截图优先验收转场。",
+        "description": "原菜单与转场都未读清时继续取帧。只有仍能定位同一事件选项才进入下一段等待。",
         "recognition": {
             "type": "Custom",
             "param": {
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
-        "post_delay": 3000,
+        "post_delay": 1000,
         "rate_limit": 100,
+        "timeout": 28200,
         "next": [
             "星塔_神经网络_事件_结束等待",
-            "星塔_神经网络_事件_补点",
-            "星塔_神经网络_事件_继续等待"
+            "星塔_神经网络_事件_复核补点"
+        ]
+    },
+    "星塔_神经网络_事件_复核补点": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_事件_检查补点"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 2000,
+        "rate_limit": 100,
+        "timeout": 26200,
+        "next": [
+            "星塔_神经网络_事件_结束等待",
+            "星塔_神经网络_事件_补点"
         ]
     },
     "星塔_神经网络_事件_补点": {
@@ -39,12 +61,15 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
         "post_delay": 0,
+        "rate_limit": 100,
+        "timeout": 26200,
         "next": [
-            "星塔_神经网络_事件_继续等待"
+            "星塔_神经网络_事件_结束等待"
         ]
     },
     "星塔_神经网络_事件_结束等待": {
@@ -55,18 +80,8 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "post_delay": 0
-    },
-    "星塔_神经网络_事件_继续等待": {
-        "action": {
-            "type": "DoNothing"
-        },
-        "post_delay": 0,
-        "rate_limit": 100,
-        "timeout": 25500,
-        "next": [
-            "星塔_神经网络_事件_结束等待"
-        ]
     },
     "星塔_神经网络_事件决策": {
         "recognition": {
@@ -75,12 +90,13 @@
                 "custom_recognition": "stella_value_event"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Custom",
             "param": {
                 "custom_action": "stella_note_event_click"
             }
         },
-        "post_delay": 500
+        "post_delay": 0
     }
 }

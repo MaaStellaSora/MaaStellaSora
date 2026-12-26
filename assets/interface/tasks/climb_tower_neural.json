@@ -22,42 +22,77 @@
             ],
             "pipeline_override": {
                 "星塔_入口_agent": {
+                    "pre_delay": 0,
                     "action": {
                         "type": "Custom",
                         "param": {
                             "custom_action": "stella_value_preparation"
                         }
                     },
+                    "post_delay": 0,
                     "next": [
                         "星塔_出发_agent"
                     ]
                 },
+                "星塔_出发_agent": {
+                    "pre_delay": 0,
+                    "rate_limit": 200
+                },
+                "星塔_出发_主界面": {
+                    "pre_delay": 0,
+                    "post_delay": 0,
+                    "rate_limit": 200
+                },
+                "星塔_属性塔选择_agent": {
+                    "rate_limit": 200
+                },
+                "星塔_进入星塔按钮_agent": {
+                    "rate_limit": 200
+                },
+                "星塔_快速战斗按钮_agent": {
+                    "rate_limit": 200,
+                    "next": [
+                        "星塔_编队角色_agent",
+                        "星塔_神经网络_快速战斗补点等待"
+                    ]
+                },
                 "星塔_编队角色_选择队伍_agent": {
+                    "pre_delay": 0,
                     "action": {
                         "type": "DoNothing"
-                    }
+                    },
+                    "post_delay": 0
+                },
+                "星塔_编队角色_点击下一步_agent": {
+                    "rate_limit": 200
                 },
                 "星塔_循环用节点_agent": {
+                    "pre_delay": 0,
                     "action": {
                         "type": "Custom",
                         "param": {
                             "custom_action": "stella_value_loop"
                         }
-                    }
+                    },
+                    "post_delay": 0,
+                    "rate_limit": 250
                 },
                 "星塔_节点_商店_商店主流程_agent": {
+                    "pre_delay": 0,
                     "action": {
                         "type": "Custom",
                         "param": {
                             "custom_action": "stella_value_shop"
                         }
                     },
+                    "post_delay": 0,
                     "next": [
                         "星塔_神经网络_商店_离塔后续",
                         "[Anchor]星塔总循环"
                     ]
                 },
                 "星塔_节点_商店_万能返回商店层_agent": {
+                    "rate_limit": 200,
                     "on_error": [
                         "星塔_神经网络_商店_页面切换失败"
                     ]
@@ -77,6 +112,8 @@
                             "custom_action": "stella_value_record_scan"
                         }
                     },
+                    "post_delay": 0,
+                    "rate_limit": 200,
                     "timeout": 10000,
                     "next": [
                         "星塔_神经网络_结算切秘纹页"
@@ -124,23 +161,74 @@
                         }
                     },
                     "post_delay": 0,
+                    "rate_limit": 150,
                     "next": [
                         "星塔_神经网络_结果音符验收",
                         "星塔_神经网络_结果页已切换"
                     ]
                 },
+                "星塔_开始爬塔_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 0,
+                    "rate_limit": 300
+                },
+                "星塔_爬塔流程_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 0,
+                    "rate_limit": 350
+                },
+                "星塔_节点_进入潜能选择_agent": {
+                    "pre_delay": 0
+                },
+                "星塔_节点_进入对话_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 400,
+                    "rate_limit": 200
+                },
+                "星塔_节点_进入对话选择_agent": {
+                    "pre_delay": 0
+                },
+                "星塔_节点_进入商店_agent": {
+                    "pre_delay": 0
+                },
+                "星塔_点击背包按钮_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 600
+                },
+                "星塔_背包_点击退出按钮_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 100
+                },
+                "星塔_节点_商店_点击商店购物_agent": {
+                    "pre_delay": 0
+                },
+                "星塔_节点_商店_购物_返回商店层_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 100
+                },
+                "星塔_节点_商店_确认处于购物界面_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 0
+                },
+                "星塔_节点_商店_回到商店层_agent": {
+                    "pre_delay": 0,
+                    "post_delay": 0
+                },
                 "星塔_开始爬塔_检测背包按钮_agent": {
+                    "pre_delay": 0,
                     "action": {
                         "type": "Custom",
                         "param": {
                             "custom_action": "stella_note_scene"
                         }
-                    }
+                    },
+                    "post_delay": 0
                 },
                 "星塔_节点_进行对话选择_agent": {
                     "recognition": {
                         "type": "DirectHit"
                     },
+                    "pre_delay": 0,
                     "action": {
                         "type": "Custom",
                         "param": {
@@ -157,6 +245,7 @@
                     }
                 },
                 "星塔_节点_商店_强化_进入潜能选择_agent": {
+                    "pre_delay": 0,
                     "next": [
                         "星塔_节点_商店_回到商店层_agent",
                         "星塔_节点_选择潜能_识别核心潜能_agent",
@@ -167,6 +256,7 @@
                     "recognition": {
                         "type": "DirectHit"
                     },
+                    "pre_delay": 0,
                     "action": {
                         "type": "Custom",
                         "param": {
@@ -186,6 +276,7 @@
                     }
                 },
                 "星塔_节点_选择潜能_拿走_agent": {
+                    "description": "神经网络领取已在子流程确认离页，直接返回原调用方，避免再走原版拿走后的固定等待。",
                     "recognition": {
                         "type": "DirectHit"
                     },
@@ -195,12 +286,13 @@
                             "custom_action": "stella_value_potential_take"
                         }
                     },
-                    "next": [
-                        "星塔_节点_选择潜能_已确认拿走_agent"
-                    ]
+                    "post_delay": 0,
+                    "next": []
                 },
                 "星塔_星塔探索按钮_agent": {
-                    "post_delay": 1500,
+                    "pre_delay": 0,
+                    "post_delay": 800,
+                    "rate_limit": 200,
                     "next": [
                         "星塔_属性塔选择_agent",
                         "星塔_神经网络_星塔探索补点等待"

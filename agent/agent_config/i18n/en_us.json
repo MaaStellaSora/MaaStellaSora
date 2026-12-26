@@ -190,7 +190,7 @@
     "agent.custom.action.climb_tower_neural.action_leave": "Leave",
     "agent.custom.action.climb_tower_neural.action_reroll": "Refresh potentials ({price} coins)",
     "agent.custom.action.climb_tower_neural.action_restock": "Restock ({price})",
-    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[Neural Network] Forecast: {ordinary:.0f} + {concerto:.0f}{options}",
+    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[Neural Network] Forecast: {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.event_choice_unconfirmed": "[Neural Network] Could not confirm which event option to click. Stopped.",
     "agent.custom.action.climb_tower_neural.event_transition_failed": "[Neural Network] Timed out waiting for the event choice transition. Stopped.",
     "agent.custom.action.climb_tower_neural.model_observation_failed": "[Neural Network] Run state could not be confirmed. Stopped.",

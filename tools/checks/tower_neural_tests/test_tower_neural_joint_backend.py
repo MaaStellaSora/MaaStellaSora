@@ -1,4 +1,4 @@
-"""Contract regressions for the shipped compact Actor and Maa's input seam."""
+"""Contract regressions for the shipped one-network model and Maa's input seam."""
 from dataclasses import replace
 from pathlib import Path
 from fractions import Fraction
@@ -11,7 +11,6 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural.critic.vendor import stella_sim as sim
-from custom.climb_tower_neural.critic.presets import DeploymentPreset
 from custom.climb_tower_neural.joint import inputs, note_belief, note_kernel, note_rules
 from custom.climb_tower_neural.note_catalog import note_ids
 from custom.climb_tower_neural.note_inventory import InitialNoteInventory
@@ -88,6 +87,24 @@ class JointHistoryOrderTests(unittest.TestCase):
         np.testing.assert_allclose([actual[key] for key in expected], list(expected.values()),
                                    rtol=1e-12, atol=0)
 
+    def test_surprise_state_needs_a_closed_route_even_when_stock_is_missing(self):
+        from types import SimpleNamespace
+        from custom.climb_tower_neural.critic.rules import BATTLE_ROUTE
+        from custom.climb_tower_neural.joint.history import JointHistory
+        from custom.climb_tower_neural.note_interval import NoteBattle, NoteSource
+
+        history = JointHistory(self.ids)
+        for floor in BATTLE_ROUTE:
+            if floor == 18:
+                self.assertFalse(history.surprise_exhausted(BATTLE_ROUTE))
+            source = NoteSource(floor, NoteBattle(opening_included=floor == 1), floor)
+            history.append(SimpleNamespace(history_sources=(source,)))
+            if floor == 18:
+                break
+        self.assertTrue(history.surprise_exhausted(BATTLE_ROUTE))
+        history.intervals.pop(0)
+        self.assertFalse(history.surprise_exhausted(BATTLE_ROUTE))
+
     def test_mixed_battle_and_payment_respect_order_and_likelihood(self):
         before = self.public.notes
         dropped = tuple(value + (9 if i == 2 else 0) for i, value in enumerate(before))
@@ -115,14 +132,13 @@ class JointHistoryOrderTests(unittest.TestCase):
         paid_first, mass = self.replay([dict(source_type="combined_interval",
             before=self.counts(before), after=self.counts(after_payment), mixed_sources=[payment, battle])])
         self.assertGreater(mass, 0)
-        self.assertTrue(any(b.latent.type_counts_B == (1, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0)
-                            for b in paid_first.branches))
+        self.assertEqual(paid_first.completed_battles, (1, 3))
+        self.assertTrue(any(b.latent.surprise_used == 1 for b in paid_first.branches))
 
 
 class JointActorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.preset = DeploymentPreset("Maa full slots", POOLS)
         cls.public = public_sample()
 
     def test_unmapped_disc_uses_visible_needs_without_shifting_other_discs(self):
@@ -160,7 +176,6 @@ class JointActorTests(unittest.TestCase):
             np.testing.assert_array_equal(rules.concerto_requirements(joint._setup()[0])[2], expected)
 
     def test_concerto_scalar_and_batch_use_only_actual_catalogue_levels(self):
-        from types import SimpleNamespace
         rules = note_rules.NoteRules(discs={1: {"secondary_group_ids": (7,)}},
             secondary_by_group={7: (
                 {"id": 701, "level": 1, "score": 3, "need": {90011: 2}},
@@ -169,20 +184,15 @@ class JointActorTests(unittest.TestCase):
         # A real empty requirement passes; missing levels 2, 4 and 5 do not.
         setup = note_rules.NoteSetup(tower="光土", main_disc_ids=(1, 1, 1))
         needs, levels, _present = rules.concerto_requirements(setup)
-        notes = np.zeros((1, 13), dtype=np.int64)
-        state = SimpleNamespace(notes=notes, concertos=needs[None], concerto_levels=levels[None])
-        raw = np.zeros((1, 8), dtype=np.int64)
-        raw[0, 6] = 2
-        self.assertEqual(rules.concerto_levels(notes[0], setup).tolist(), [3, 3, 3])
-        self.assertEqual(inputs._concerto_change(state, raw).tolist(), [[0]])
-        # Removing the real empty row exposes the exact deterministic gain.
+        stocks = np.zeros((2, 13), dtype=np.int64)
+        stocks[1, 0] = 2
+        self.assertEqual(rules.concerto_levels(stocks[0], setup).tolist(), [3, 3, 3])
+        self.assertEqual(note_rules.highest_concerto_levels(stocks, needs, levels).sum(-1).tolist(), [9, 9])
         rules = replace(rules, secondary_by_group={7: rules.secondary_by_group[7][:1]})
         needs, levels, _present = rules.concerto_requirements(setup)
-        state.concertos, state.concerto_levels = needs[None], levels[None]
-        self.assertEqual(inputs._concerto_change(state, raw).tolist(), [[3]])
-        self.assertEqual(notes.sum(), 0)
+        self.assertEqual(note_rules.highest_concerto_levels(stocks, needs, levels).sum(-1).tolist(), [0, 3])
 
-    def test_compact_actor_scores_new_catalogue_disc_at_each_multiplier(self):
+    def test_one_network_scores_new_catalogue_disc_at_each_multiplier(self):
         from unittest.mock import patch
         from tower_temp_directory import TowerTempDirectory
         from custom.climb_tower_neural import note_catalog
@@ -214,7 +224,7 @@ class JointActorTests(unittest.TestCase):
                 self.assertIs(runtime.model, model)
                 actions = EVENT_ACTIONS[:-1]
                 with patch.object(runtime.joint, "prepare_scoring", return_value=((public, belief, 1),)) as prepare:
-                    decision = model.decide(public.core, actions, self.preset)
+                    decision = model.decide(public.core, actions)
                 prepare.assert_called_once_with(public.core, None, shop_menu=None)
                 values = decision.values
                 self.assertEqual(tuple(row.action for row in values), actions)
@@ -223,17 +233,19 @@ class JointActorTests(unittest.TestCase):
                 self.assertEqual(decision.selected, values[np.argmax(policy)])
                 scores.append(policy)
                 if weight == 0.:
-                    np.testing.assert_allclose(policy, [70.473549, 71.355400, 70.385231], rtol=0, atol=1e-4)
+                    np.testing.assert_allclose(policy, [70.624435, 71.49127, 70.522064], rtol=0, atol=1e-4)
                 if weight == 2.:
                     # Independent CPU FP32 forward pass on the same ordered input and menu.
                     reference = [
-                        [66.586250, 67.384918, 66.429184],
-                        [9.308657, 9.344786, 9.339175],
-                        [85.203564, 86.074490, 85.107534],
+                        [66.57118, 67.341835, 66.42193],
+                        [9.696592, 9.727177, 9.707612],
+                        [85.96437, 86.79619, 85.83715],
                     ]
                     actual = [[row.ordinary_return for row in values],
                               [row.concerto_return for row in values], policy]
                     np.testing.assert_allclose(actual, reference, rtol=0, atol=1e-4)
+                    np.testing.assert_allclose(decision.expected_final_levels[1],
+                        [1.821272, 1.361494, 2.272256, 1.218930, 1.566651, 1.486575], rtol=0, atol=1e-4)
         self.assertNotEqual(scores[0], scores[-1])
 
     def test_final_shop_scores_whole_orders_and_logs_only_the_chosen_basket(self):
@@ -243,39 +255,52 @@ class JointActorTests(unittest.TestCase):
         from custom.climb_tower_neural.joint.shelf import ShopGood, purchase_action
         from custom.climb_tower_neural.value_model import ValueModel
         setup = note_rules.NoteSetup("水风", (None,) * 3, observed_concertos=(
-            note_rules.ObservedConcerto(0, (90011,), (5, 10)),))
+            note_rules.ObservedConcerto(3, (90011, 90012), (10, 25, 40, 55, 70)),))
         state = sim.PublicState(pools=POOLS, cap=84, phase="SHOP", floor=20, node=len(sim.ROUTE) + 1,
-                                shopOrdinal=4, shopReturnPhase="END", restocks=0, coins=180)
-        goods = tuple(ShopGood(i, "note", 90011, 5, 90, 90) for i in range(2))
-        root = inputs.JointRoot(state, (0,) * 13, setup, goods)
+                                shopOrdinal=4, shopReturnPhase="END", restocks=0, coins=245)
+        goods = (ShopGood(3, "note", 90011, 5, 45), ShopGood(6, "note", 90011, 15, 200))
+        root = inputs.JointRoot(state, (20, 40) + (0,) * 11, setup, goods)
         notes = tuple(purchase_action(g.sid, g.price, note_id=g.note_id) for g in goods)
         actions = (*notes, sim.Action("LEAVE"))
         joint = Mock()
         joint.prepare_scoring.return_value = ((root, None, 1.),)
         model = ValueModel(joint=joint)
-        zero = model.decide(state, actions, self.preset)
+        zero = model.decide(state, actions)
         self.assertEqual([row.purchases for row in zero.values], [()])
         model.concerto_weight = 1.5
-        order = model.decide(state, actions, self.preset)
+        # One read contains the whole menu. Purchases are already part of its predictions.
+        levels = np.full((3, 6), 7., np.float32)
+        levels[:, 3] = (0, 1, 2)
+        model.actor.read = Mock(return_value=(np.zeros(3, np.float32), levels))
+        order = model.decide(state, actions)
+        model.actor.read.assert_called_once()
+        facts, options = model.actor.read.call_args.args
+        self.assertEqual(facts["concerto"][3].tolist(), [10, 1, 2, 0])
+        self.assertEqual(options["basket"].tolist(), [0, 1, 3])
         self.assertEqual([row.predicted_value for row in order.values], [0, 1.5, 3])
         self.assertEqual(order.selected.purchases, notes)
-        self.assertEqual(order.expected_final_levels, (6, 2))
+        self.assertEqual(order.expected_final_levels, (6, (3,)))
         logger = Mock()
         restock = sim.Action("RESTOCK", price=90)
         variants = tuple(replace(row, action=restock) for row in order.values[:2])
         labels = dict(zip((*actions, restock), ("A", "B", "Leave", "Restock")))
         summary = translate("$agent.custom.action.climb_tower_neural.action_buy_notes_then", action="Restock")
-        log_forecast(logger, replace(order, values=(*order.values, *variants)), 6, labels)
+        log_forecast(logger, replace(order, values=(*order.values, *variants)), 7.5, labels)
         text = logger.info.call_args.args[1]["options"]
         self.assertEqual(text.count(r"\u000a"), 2)
+        self.assertEqual(logger.info.call_args.args[1]["concerto"], "3")
         self.assertIn("→ +3.00 A + B + Leave", text)
         self.assertIn(f"+1.50 {summary}", text)
-        direct = replace(variants[0], predicted_value=4, expected_total=10)
-        log_forecast(logger, replace(order, selected=direct, values=(*order.values, direct, variants[1])), 6, labels)
+        direct = replace(variants[0], predicted_value=4, expected_total=11.5)
+        log_forecast(logger, replace(order, selected=direct, values=(*order.values, direct, variants[1])), 7.5, labels)
         text = logger.info.call_args.args[1]["options"]
         self.assertIn("→ +4.00 Restock", text)
         self.assertIn(translate("$agent.custom.action.climb_tower_neural.action_buy_notes_then", action="Leave"), text)
         self.assertNotIn("A +", text)
+        forecast = replace(order, expected_final_levels=(76., (1.2, 2.1, 3.2, 2., 1., 1.8)))
+        log_forecast(logger, forecast, None, labels)
+        key, args = logger.info.call_args.args
+        self.assertIn("76+322211", translate(key, **args))
 
     def test_last_read_inventory_is_carried_only_for_scoring_and_new_reads_replace_it(self):
         from types import SimpleNamespace
@@ -289,7 +314,7 @@ class JointActorTests(unittest.TestCase):
         sample = public_sample()
         by_id = {note: melody for melody, note in note_ids().items()}
         counts = lambda values: {by_id[90011 + i]: value for i, value in enumerate(values)}
-        tracker = SimpleNamespace(preset=self.preset, preset_data={"party": []})
+        tracker = SimpleNamespace(preset_data={"party": []})
         runtime = SimpleNamespace(collector=SimpleNamespace(enabled=False),
             session=RunSession(), require_tracker=lambda: tracker, logger=Mock())
         runtime.notes = notes = NoteRuntime(runtime)
@@ -315,12 +340,11 @@ class JointActorTests(unittest.TestCase):
 
         roots = joint.prepare_scoring(sample.core, None)
         self.assertEqual(roots[0][0].notes, sample.notes)
-        self.assertEqual(roots[0][0].shelf_generation, 0)
         self.assertIsNone(notes.inventory_counts()[by_id[90011]])
         model = ValueModel(joint=joint)
         model.concerto_weight = 2
         actions = EVENT_ACTIONS[:-1]
-        carried = model.decide(sample.core, actions, self.preset)
+        carried = model.decide(sample.core, actions)
         self.assertEqual(carried.concerto_weight, 2)
 
         # A carried forecast must not make the unread physical note good buyable.
@@ -339,20 +363,20 @@ class JointActorTests(unittest.TestCase):
         observe(updated)
         roots = joint.prepare_scoring(sample.core, None)
         self.assertEqual(roots[0][0].notes, updated)
-        recovered = model.decide(sample.core, actions, self.preset)
+        recovered = model.decide(sample.core, actions)
         self.assertEqual(recovered.concerto_weight, 2)
         # No historical reading for this count means there is nothing to carry.
         notes.ledger.inventory.last_displayed_counts[by_id[90011]] = None
         observe((None, *sample.notes[1:]))
         roots = joint.prepare_scoring(sample.core, None)
-        packet = inputs.prepare_inputs(roots, actions, self.preset, 2)
-        self.assertEqual((~packet["joint_state"].note_known).sum(), 1)
+        self.assertIsNone(roots[0][0].notes[0])
         for weight in (2, 0):
             model.concerto_weight = weight
-            decision = model.decide(sample.core, actions, self.preset)
+            decision = model.decide(sample.core, actions)
             self.assertIn("note_inventory_incomplete", decision.input_issues)
             self.assertEqual(decision.concerto_weight, weight)
-            self.assertTrue(np.isfinite(decision.expected_final_levels).all())
+            ordinary, levels = decision.expected_final_levels
+            self.assertTrue(np.isfinite((ordinary, *levels)).all())
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 {
-    "checkpoint": "models/compact.npz",
-    "model_id": "compact-20261225",
+    "checkpoint": "models/one.npz",
+    "model_id": "one-20261226",
     "license": {
         "applies_to": [
-            "models/compact.npz",
+            "models/one.npz",
             "critic/",
             "joint/"
         ],

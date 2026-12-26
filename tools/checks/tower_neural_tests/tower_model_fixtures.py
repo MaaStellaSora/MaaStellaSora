@@ -30,7 +30,7 @@ def initial_843():
     """The explicit ordered 8+4+3 preset given in potential state space section 1.3."""
     pools = ((6, 0, 6), (6, 6, 0, 0, 6, 6, 6, 0, 6),
              (6, 0, 6), (6, 6, 0, 0, 0, 0, 0, 0, 0),
-             (6, 0, 0), (0, 6, 6, 0, 0, 0, 0, 0, 0))
+             (6, 0, 0), (0, 6, 0, 0, 0, 6, 0, 0, 0))
     return sim.PublicState(pools=pools, cap=sum(map(sum, pools)))
 
 

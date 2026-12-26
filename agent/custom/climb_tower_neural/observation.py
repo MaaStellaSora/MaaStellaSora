@@ -234,7 +234,7 @@ class ObservationTracker:
         if event_related and len(route.candidates) > 1:
             routes = tuple((replace(state, floor=sim.ROUTE[node - 2][1], node=node, k=k, cBel=belief), probability)
                            for node, k, belief, probability in route.candidates)
-        decision = self.model.decide(state, actions, self.preset, routes=routes, shop_menu=shop_menu)
+        decision = self.model.decide(state, actions, routes=routes, shop_menu=shop_menu)
         self.decision_output.publish(state, decision, labels, self.identity_pools.snapshot, forecast=forecast)
         return decision
 

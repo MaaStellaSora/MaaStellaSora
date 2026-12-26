@@ -99,8 +99,9 @@ class JointRuntime:
             if state.shopOrdinal == 4:
                 state = replace(state, shopReturnPhase="END")
             completed = tuple(floor for kind, floor, _ in sim.ROUTE[:state.node - 1] if kind == "BATTLE")
+            exhausted = self.history.surprise_exhausted(completed)
             for candidate, setup_probability in setups:
-                root = JointRoot(state, notes, candidate, goods, shelf.generation, shelf.cause)
+                root = JointRoot(state, notes, candidate, goods, exhausted)
                 mass = float(route_probability) * setup_probability
                 unconditioned.append((root, None, mass))
                 if initial is None:

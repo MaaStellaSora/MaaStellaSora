@@ -302,7 +302,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                 self.assertIs(menu.shelf.completeness.fields_complete, receipt["stock_read_complete"])
                 self.assertNotIn(8, [menu.purchase_item(action).grid_num for action in menu.actions
                                      if action.kind in ("BUY", "BUY_NOTE")])
-                decision = runtime.model.decide(menu.state, menu.actions, None, shop_menu=menu)
+                decision = runtime.model.decide(menu.state, menu.actions, shop_menu=menu)
                 self.assertIn("shop_note_fields_incomplete", decision.input_issues)
                 self.assertEqual(decision.concerto_weight, 2)
 

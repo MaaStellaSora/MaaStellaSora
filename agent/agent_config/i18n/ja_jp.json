@@ -190,7 +190,7 @@
     "agent.custom.action.climb_tower_neural.action_leave": "退出",
     "agent.custom.action.climb_tower_neural.action_reroll": "素質を更新（{price}コイン）",
     "agent.custom.action.climb_tower_neural.action_restock": "更新（{price}）",
-    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[ニューラルネットワーク] 予想 {ordinary:.0f} + {concerto:.0f}{options}",
+    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[ニューラルネットワーク] 予想 {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.event_choice_unconfirmed": "[ニューラルネットワーク] タップするイベントの選択肢を確認できなかったため、停止しました。",
     "agent.custom.action.climb_tower_neural.event_transition_failed": "[ニューラルネットワーク] イベント選択後の画面遷移がタイムアウトしたため、停止しました。",
     "agent.custom.action.climb_tower_neural.model_observation_failed": "[ニューラルネットワーク] 今回の攻略状況を確認できず、停止しました。",

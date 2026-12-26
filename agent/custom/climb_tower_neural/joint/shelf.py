@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 from ..critic.vendor import stella_sim as sim
 from ..note_catalog import has_purchase_capacity, melodies_by_id, note_ids
-from ..shop_ui.price import standard_price
 
 if TYPE_CHECKING:
     from ..session import ShelfEntry, ShelfView
@@ -31,7 +30,6 @@ class ShopGood:
     type: str
     note_id: int
     quantity: int
-    base_price: int
     price: int
     role: int = 0  # drink scope 1=any, 2=main; not a support identity.
     purchased: bool = False
@@ -49,8 +47,7 @@ def project_shelf(items: tuple[ShelfEntry, ...]):
             continue
         goods.append(ShopGood(
             sid=item.grid_num - 1, type="drink" if drink else "note", note_id=note_id,
-            quantity=quantity, base_price=standard_price(name, quantity),
-            price=item.price, role=(2 if item.trekker_specified else 1) if drink else 0,
+            quantity=quantity, price=item.price, role=(2 if item.trekker_specified else 1) if drink else 0,
             purchased=item.bought))
     return tuple(goods)
 

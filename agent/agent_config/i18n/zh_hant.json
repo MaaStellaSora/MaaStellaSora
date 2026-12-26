@@ -190,7 +190,7 @@
     "agent.custom.action.climb_tower_neural.action_leave": "離開",
     "agent.custom.action.climb_tower_neural.action_reroll": "重新整理潛能（{price}金幣）",
     "agent.custom.action.climb_tower_neural.action_restock": "重新整理（{price}）",
-    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[神經網路] 預期 {ordinary:.0f} + {concerto:.0f}{options}",
+    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[神經網路] 預期 {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.event_choice_unconfirmed": "[神經網路] 無法確認要點擊的事件選項，已停止。",
     "agent.custom.action.climb_tower_neural.event_transition_failed": "[神經網路] 事件選擇後等待轉場逾時，已停止。",
     "agent.custom.action.climb_tower_neural.model_observation_failed": "[神經網路] 本局狀態未確認，已停止。",

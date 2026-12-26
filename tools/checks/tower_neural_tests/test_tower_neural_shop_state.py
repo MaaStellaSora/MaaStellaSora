@@ -54,7 +54,7 @@ class TowerNeuralShopStateTests(unittest.TestCase):
         self.assertEqual([menu.purchase_item(action).grid_num for action in buys],
                          [item.grid_num for item in items])
 
-        decision = live_model().decide(menu.state, menu.actions, None, shop_menu=menu)
+        decision = live_model().decide(menu.state, menu.actions, shop_menu=menu)
         self.assertEqual(decision.selected, max(decision.values, key=lambda row: row.ordinary_return))
         self.assertTrue(all(row.predicted_value == row.ordinary_return for row in decision.values))
 

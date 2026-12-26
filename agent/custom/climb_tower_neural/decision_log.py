@@ -83,6 +83,9 @@ def log_forecast(logger, decision: Decision, previous_total, labels):
         if row.action not in best or row.predicted_value > best[row.action].predicted_value:
             best[row.action] = row
 
+    # The model breaks near ties by menu order, even within one action.
+    best[decision.selected.action] = decision.selected
+
     def name(step):
         return " ".join((labels.get(step) or action_name(step)).split())
 
@@ -100,6 +103,8 @@ def log_forecast(logger, decision: Decision, previous_total, labels):
         else:
             label = name(row.action)
         options.append(rf"  \u000a{marker} {change:+.2f} {label}")
-    ordinary, concerto = decision.expected_final_levels
+    ordinary, levels = decision.expected_final_levels
+    rounded = sorted((round(level) for level in levels), reverse=True)
+    concerto = "".join(str(min(level, 5)) for level in rounded if level > 0) or "0"
     logger.info("$agent.custom.action.climb_tower_neural.joint_decision_forecast",
                 dict(ordinary=ordinary, concerto=concerto, options="".join(options)))

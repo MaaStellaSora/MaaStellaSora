@@ -11,8 +11,11 @@ import math
 
 from ..critic.rules import BATTLE_ROUTE
 from .note_belief import PosteriorBranch, PublicNoteBelief, battle_amounts, is_battle_amount
-from .note_kernel import NOTE_COORDINATES, ZERO_NOTES, pools_for
+from .note_kernel import LATE_FLOORS, NOTE_COORDINATES, ZERO_NOTES, pools_for
 from .note_rules import NOTE_INDEX
+
+
+SURPRISE_PREFIX = tuple(floor for floor in BATTLE_ROUTE if floor <= LATE_FLOORS[-1])
 
 
 class JointObservationIncomplete(ValueError):
@@ -58,6 +61,16 @@ class JointHistory:
     def append(self, interval):
         self.intervals.append(deepcopy(interval))
         self._cache.clear()
+
+    def surprise_exhausted(self, completed):
+        """One opening plus the normal route through 18 guarantees all four surprises."""
+        if completed[:len(SURPRISE_PREFIX)] != SURPRISE_PREFIX:
+            return False
+        battles = [source for interval in self.intervals for source in interval.history_sources
+                   if source.kind == "battle"]
+        return len(battles) >= len(SURPRISE_PREFIX) and all(
+            source.floor in (None, floor) and source.opening_included == (index == 0)
+            for index, (source, floor) in enumerate(zip(battles, SURPRISE_PREFIX)))
 
     def _counts(self, mapping, fallback=ZERO_NOTES):
         return tuple(fallback[index] if mapping.get(melody) is None else mapping[melody]
@@ -227,8 +240,7 @@ class JointHistory:
                 masses[branch.latent] += weight * branch.weight
         branches = tuple(PosteriorBranch(state, mass / total)
             for state, mass in masses.items() if mass > 0)
-        # Candidate states carry all sufficient B/E and surprise history, so an
-        # ambiguous decomposition needs no invented order.
+        # Keep every compatible surprise and package history, weighted by the observation.
         return replace(outcomes[0][0], branches=branches), total, after
 
     def belief(self, setup, initial, core_floor):

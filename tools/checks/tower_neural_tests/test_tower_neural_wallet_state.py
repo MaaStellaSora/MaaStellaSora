@@ -61,16 +61,16 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         tracker.selected(reward.potentials[0])
         self.assertFalse(tracker.event_reward_page)
 
-    def test_repeated_event_121_keeps_seen_clean_and_reward_updates_counters(self):
+    def test_repeated_event_121_counts_once_and_reward_updates_counters(self):
         tracker = tracker_at_quiz()
         tracker._route = replace(tracker.route, state=replace(tracker.state, seen=(105,), h=9, Q=True))
         for oid in (0, 12102):
             preview = tracker.preview_event_route(480, observed_event=121)
             shown = preview.route.displayed_event(121, (oid,))
             self.assertEqual((shown.state.eventId, shown.state.eventOptions, shown.state.seen),
-                             (121, (oid, 0) if oid else (0,), (105,)))
+                             (121, (oid, 0) if oid else (0,), (105, 121)))
             tracker.commit_event_route(shown.selected_event(121, oid), preview.forecast)
-            self.assertEqual(tracker.state.seen, (105,))
+            self.assertEqual(tracker.state.seen, (105, 121))
 
         reward = page(tracker, 480, "rare")
         reward.level_upped = True
@@ -84,7 +84,7 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         natural = page(tracker, 560, "common")
         natural.potentials[0].new_level = 2
         tracker.open_page(natural)
-        self.assertEqual((tracker.state.node, tracker.state.k, tracker.state.seen), (7, 1, (105,)))
+        self.assertEqual((tracker.state.node, tracker.state.k, tracker.state.seen), (7, 1, (105, 121)))
         self.assertEqual((tracker.state.P, tracker.state.Q, tracker.state.h), (False, False, 10))
 
     def test_unexplained_wallet_keeps_unique_next_route_usable(self):
@@ -102,7 +102,7 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
                 self.assertFalse(tracker.route.estimated)
                 self.assertTrue(tracker.decision_route_ready)
                 self.assertEqual(tracker.route.source_basis, "route_recovery_estimate")
-                self.assertEqual(tracker.state.cBel, ((0, 2, Fraction(41, 101)), (1, 0, Fraction(60, 101))))
+                self.assertEqual(tracker.state.cBel, ((0, 2, Fraction(39, 100)), (1, 0, Fraction(61, 100))))
                 states.append((tracker.state, tracker.route.candidates))
         self.assertEqual(states[0], states[1])
 

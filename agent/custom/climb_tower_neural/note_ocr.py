@@ -70,8 +70,11 @@ def valid_text(record, minimum=None):
 def read_text(context, image, roi, only_rec=False, expected=(), *, node=TEXT_NODE):
     params = {"roi": list(roi), "only_rec": only_rec,
               "threshold": OCR_RULES["ocr"]["threshold"], "replace": []}
-    if expected or node == TEXT_NODE:
+    if expected or node in (TEXT_NODE, COUNT_NODE):
         params["expected"] = list(expected)
+    if node == COUNT_NODE:
+        # The upstream node normally offsets an icon box. A crop is already the digit region.
+        params["roi_offset"] = [0, 0, 0, 0]
     detail = context.run_recognition(node, image, {
         node: {"recognition": {"type": "OCR", "param": params}},
     })
@@ -81,6 +84,14 @@ def read_text(context, image, roi, only_rec=False, expected=(), *, node=TEXT_NOD
             if tuple(record["box"]) == tuple(roi):
                 record.update(detection_complete=False, reason="ocr_detection_fallback")
     return records
+
+
+def read_number_crop(context, image, roi, *, node=TEXT_NODE):
+    """Send only the digit strip to Maa, preserving the frame coordinates of the reading."""
+    x, y, width, height = roi
+    crop = np.ascontiguousarray(image[y:y + height, x:x + width])
+    rows = read_text(context, crop, (0, 0, crop.shape[1], crop.shape[0]), only_rec=True, node=node)
+    return [dict(row, box=list(roi)) for row in rows]
 
 
 def _overlaps(first, second):
@@ -101,20 +112,23 @@ def find_icons(context, image, roi, scales=None, threshold=None, melodies=MELODI
             break
         scaled_roi = [round(value * scale) for value in roi]
         scaled = resize_cubic_for_roi(image, scaled_roi, scale=scale)
+        left, top, width, height = scaled_roi
         for melody in melodies:
             if context.tasker.stopping:
                 break
             detail = context.run_recognition(ICON_NODE, scaled, {
                 ICON_NODE: {"recognition": {"param": {
                     "template": [OCR_RULES["icons"]["template"].format(melody=melody)],
-                    "roi": scaled_roi, "threshold": threshold,
+                    "roi": [0, 0, width, height], "threshold": threshold,
                     "green_mask": True, "order_by": "Score",
                 }}},
             })
             for hit in _records(detail):
                 if hit["score"] < threshold:
                     continue
-                hit["box"] = [round(value / scale) for value in hit["box"]]
+                # Restore the scaled frame origin before rounding the box back to client coordinates.
+                x, y, w, h = hit["box"]
+                hit["box"] = [round(value / scale) for value in (left + x, top + y, w, h)]
                 found.append({"melody": melody, **hit})
     unique = []
     for hit in sorted(found, key=lambda item: item["score"], reverse=True):
@@ -244,17 +258,11 @@ def _read_count(context, image, icon, layout):
     # upper strokes inside the ROI for every icon in that row.
     offset = INVENTORY_RULES["settlement_count_offset" if layout == "settlement" else "count_offset"]
 
-    def read(image, roi, roi_offset):
-        return _records(context.run_recognition(COUNT_NODE, image, {
-            COUNT_NODE: {"recognition": {"param": {
-                "roi": roi, "roi_offset": roi_offset, "replace": [], "expected": []}}},
-        }))
-
     x, y, width, height = icon["box"]
     roi = [max(0, x + offset[0]), y + offset[1], width + offset[2], height + offset[3]]
-    records = read(image, icon["box"], offset)
-    count = confirm_count(image, roi, records, lambda glyphs: read(
-        glyphs, [0, 0, glyphs.shape[1], glyphs.shape[0]], [0, 0, 0, 0]))
+    records = read_number_crop(context, image, roi, node=COUNT_NODE)
+    count = confirm_count(image, roi, records, lambda glyphs: read_text(
+        context, glyphs, (0, 0, glyphs.shape[1], glyphs.shape[0]), only_rec=True, node=COUNT_NODE))
     return count, records
 
 
@@ -263,7 +271,7 @@ def configured_tower_melodies(context):
     return tuple(node.get("attach", {}).get("active_melodies", ()))
 
 
-def locate_inventory_bar(context, image, layout, *, tower=None):
+def locate_inventory_bar(context, image, layout, *, tower=None, scales=None):
     """Locate a clear note inventory row without reading its count digits."""
     visible_melodies = ()
     if tower is not None:
@@ -278,7 +286,7 @@ def locate_inventory_bar(context, image, layout, *, tower=None):
     bar_reason, bar_evidence, bar_present = "unsupported_layout", {}, False
     if region and visible_melodies:
         append_elements = layout == "settlement"
-        candidates = find_icons(context, image, region, scales=INVENTORY_RULES["icon_scales"],
+        candidates = find_icons(context, image, region, scales=scales or INVENTORY_RULES["icon_scales"],
                                 threshold=INVENTORY_RULES["icon_threshold"],
                                 melodies=MELODIES if append_elements else visible_melodies)
         icons, bar_reason, bar_evidence = _locate_inventory_bar(image, candidates, visible_melodies,
@@ -296,10 +304,25 @@ def read_inventory(context, image, layout, *, tower=None):
     Tower/UI metadata selects visible identities, never count values.
     Unshown types remain unknown; no missing value is converted to zero.
     """
+    if layout == "bag":
+        # The bag normally shows the native-size templates. Trust this pass only when
+        # every ordered slot anchors independently and all of its digits are readable.
+        bar = locate_inventory_bar(context, image, layout, tower=tower, scales=OCR_RULES["icons"]["default_scales"])
+        if (bar["bar_present"] and len(bar["icons"]) == len(bar["visible_melodies"])
+                and all(icon["score"] >= INVENTORY_RULES["anchor_threshold"] for icon in bar["icons"])):
+            result = _read_bar_counts(context, image, layout, bar)
+            if result["complete"] or result["conflicts"]:
+                return result
     bar = locate_inventory_bar(context, image, layout, tower=tower)
+    return _read_bar_counts(context, image, layout, bar)
+
+
+def _read_bar_counts(context, image, layout, bar):
     visible_melodies, icons = bar["visible_melodies"], bar["icons"]
     readings = []
     for icon in icons:
+        if context.tasker.stopping:
+            break
         current, raw = _read_count(context, image, icon, layout)
         values = numeric_values(raw)
         readings.append({"melody": icon["melody"], "source": "inventory",

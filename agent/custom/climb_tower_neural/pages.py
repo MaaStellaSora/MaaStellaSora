@@ -31,14 +31,24 @@ BAG_RETURN_PAGES = frozenset(("potential", "event", "shop", "shop_main", "dialog
 CHOICE_RESULT_PAGES = BAG_RETURN_PAGES | {"settlement"}
 
 
-def classify(context, image, *, candidates=None):
-    """Recognize one explicit frame; modal pages always retain precedence."""
+def _visible(context, image, page):
+    result = context.run_recognition(page.node, image)
+    return result and result.hit
+
+
+def classify(context, image, *, candidates=None, required=None):
+    """Recognize one frame, optionally ignoring frames without a required page marker.
+
+    A missing return target rules out this frame immediately. A hit still has
+    to win the usual priority order, including any modal covering the target.
+    """
+    if required is not None and (context.tasker.stopping or not _visible(context, image, BY_NAME[required])):
+        return None
     for page in PAGES:
         if context.tasker.stopping:
             return None
         if candidates is not None and not page.modal and page.name not in candidates:
             continue
-        result = context.run_recognition(page.node, image)
-        if result and result.hit:
+        if page.name == required or _visible(context, image, page):
             return page.name
     return None

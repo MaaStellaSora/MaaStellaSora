@@ -117,7 +117,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         task_path = ROOT / "assets/interface/tasks/climb_tower_neural.json"
         overrides = json.loads(task_path.read_text(encoding="utf-8"))["task"][0]["pipeline_override"]
         self.assertEqual(nodes[prefix + "主页操作"]["next"], [prefix + "主页已就绪", "[JumpBack]" + return_home])
-        self.assertEqual(overrides[return_home], {"on_error": [prefix + "页面切换失败"]})
+        self.assertEqual(overrides[return_home], {"rate_limit": 200, "on_error": [prefix + "页面切换失败"]})
         self.assertNotIn("星塔_节点_商店_点击强化_agent", overrides)
         entrance = "星塔_节点_商店_强化_进入潜能选择_agent"
         for stage in ("强化首点", "强化补点等待"):

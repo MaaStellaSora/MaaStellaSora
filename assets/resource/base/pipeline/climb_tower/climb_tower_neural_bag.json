@@ -1,5 +1,6 @@
 {
     "星塔_神经网络_背包预设_准备显示": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -21,6 +22,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -38,6 +40,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
@@ -47,7 +50,7 @@
             "timeout": 1500
         },
         "rate_limit": 100,
-        "timeout": 1500,
+        "timeout": 5000,
         "next": [
             "星塔_神经网络_背包预设_切换完成",
             "星塔_神经网络_背包预设_等待切换"
@@ -78,6 +81,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -89,29 +93,46 @@
         ]
     },
     "星塔_神经网络_背包预设_等待切换": {
+        "description": "切换完成优先，只有仍能确认原标签或开关状态时才等待补点。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_背包预设_切换补点"
+                ]
+            }
+        },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
-        "post_delay": 1500,
+        "post_delay": 1000,
         "rate_limit": 100,
-        "timeout": 3000,
+        "timeout": 5000,
         "next": [
             "星塔_神经网络_背包预设_切换完成",
             "星塔_神经网络_背包预设_复核切换"
         ]
     },
     "星塔_神经网络_背包预设_复核切换": {
-        "description": "首轮复核后仍未切换，等待三秒再用新截图优先验收；仅能确认原控件时补点一次。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_背包预设_等待切换"
+                ]
+            }
+        },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
-        "post_delay": 3000,
+        "post_delay": 2000,
         "rate_limit": 100,
-        "timeout": 1000,
+        "timeout": 3000,
         "next": [
             "星塔_神经网络_背包预设_切换完成",
-            "星塔_神经网络_背包预设_切换补点",
-            "星塔_神经网络_背包预设_扫描失败"
+            "星塔_神经网络_背包预设_切换补点"
         ],
         "on_error": [
             "星塔_神经网络_背包预设_扫描失败"
@@ -124,6 +145,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
@@ -142,6 +164,7 @@
         ]
     },
     "星塔_神经网络_背包预设_检查置顶": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -163,6 +186,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -174,6 +198,7 @@
         ]
     },
     "星塔_神经网络_背包预设_采集页面": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -194,6 +219,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -205,6 +231,7 @@
         ]
     },
     "星塔_神经网络_背包预设_页后": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -227,6 +254,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -251,6 +279,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -270,6 +299,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Swipe",
             "param": {
@@ -285,6 +315,7 @@
                 "end_hold": 1000
             }
         },
+        "post_delay": 0,
         "post_wait_freezes": {
             "time": 300,
             "timeout": 3000,
@@ -297,6 +328,7 @@
             "threshold": 0.98,
             "rate_limit": 100
         },
+        "rate_limit": 100,
         "next": [
             "星塔_神经网络_背包预设_滚动完成"
         ]
@@ -310,6 +342,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Swipe",
             "param": {
@@ -325,6 +358,7 @@
                 "end_hold": 1000
             }
         },
+        "post_delay": 0,
         "post_wait_freezes": {
             "time": 300,
             "timeout": 3000,
@@ -337,11 +371,13 @@
             "threshold": 0.98,
             "rate_limit": 100
         },
+        "rate_limit": 100,
         "next": [
             "星塔_神经网络_背包预设_检查置顶"
         ]
     },
     "星塔_神经网络_背包预设_补读详情": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -364,6 +400,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -381,6 +418,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
@@ -405,6 +443,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -416,6 +455,7 @@
         ]
     },
     "星塔_神经网络_背包预设_选择替代": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -437,6 +477,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
@@ -462,6 +503,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
@@ -500,6 +542,7 @@
         "post_delay": 0
     },
     "星塔_神经网络_背包音符_采集技能": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -520,6 +563,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -532,6 +576,7 @@
         ]
     },
     "星塔_神经网络_背包音符_检查技能结果": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -550,6 +595,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -564,6 +610,7 @@
         ]
     },
     "星塔_神经网络_背包音符_采集详情": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -584,6 +631,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -595,6 +643,7 @@
         ]
     },
     "星塔_神经网络_背包音符_合并入口": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -612,6 +661,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -630,6 +680,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -641,6 +692,7 @@
         ]
     },
     "星塔_神经网络_背包音符_离开详情": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -662,6 +714,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -676,6 +729,7 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -688,6 +742,7 @@
         ]
     },
     "星塔_神经网络_背包初始化_打开": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -723,6 +778,7 @@
         ]
     },
     "星塔_神经网络_背包初始化_读音符": {
+        "pre_delay": 0,
         "action": {
             "type": "Custom",
             "param": {
@@ -754,6 +810,7 @@
                 "custom_recognition": "stella_value_frame_observation"
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -761,6 +818,7 @@
     },
     "星塔_神经网络_背包音符_盘中": {
         "description": "只复用背包按钮。原版扫描流程会自行切换技能页并等待结果，无法在这里复核和补点。",
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -784,6 +842,7 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -795,6 +854,7 @@
         ]
     },
     "星塔_神经网络_背包音符_进入技能": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -819,10 +879,12 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
-        "post_delay": 500,
+        "post_delay": 300,
+        "rate_limit": 100,
         "timeout": 3000,
         "next": [
             "星塔_神经网络_背包音符_技能页",
@@ -833,7 +895,7 @@
         ]
     },
     "星塔_神经网络_背包音符_技能补点等待": {
-        "description": "仍在背包且技能页未出现时，等待三秒再复核。优先验收技能页，原标签仍在才补点一次。",
+        "description": "仅原标签仍在时等候补点，技能页优先。",
         "recognition": {
             "type": "And",
             "param": {
@@ -842,10 +904,36 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
-        "post_delay": 3000,
+        "post_delay": 1000,
+        "rate_limit": 100,
+        "timeout": 5000,
+        "next": [
+            "星塔_神经网络_背包音符_技能页",
+            "星塔_神经网络_背包音符_技能补点复核"
+        ],
+        "on_error": [
+            "星塔_神经网络_背包音符_关闭背包"
+        ]
+    },
+    "星塔_神经网络_背包音符_技能补点复核": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_背包音符_技能补点等待"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 2000,
+        "rate_limit": 100,
         "timeout": 3000,
         "next": [
             "星塔_神经网络_背包音符_技能页",
@@ -864,10 +952,12 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
-        "post_delay": 500,
+        "post_delay": 300,
+        "rate_limit": 100,
         "timeout": 3500,
         "next": [
             "星塔_神经网络_背包音符_技能页"
@@ -885,6 +975,7 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -896,6 +987,7 @@
         ]
     },
     "星塔_神经网络_背包音符_关闭背包": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
@@ -908,6 +1000,7 @@
         ]
     },
     "星塔_神经网络_背包初始化_关闭背包": {
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },

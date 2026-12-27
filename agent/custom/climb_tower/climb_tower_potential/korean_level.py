@@ -23,7 +23,8 @@ def parse_korean_level(text: str, width: int) -> tuple[int, int]:
     if old > MAX_POTENTIAL_LEVEL:
         return unknown
 
-    suffix_chars = "'%스소ê»ㅅ※"
+    indicator_chars = "ê»ㅅ※"
+    suffix_chars = "'%스소" + indicator_chars
     parts = re.split(r"→|->|↓" if width >= 90 and body != text else r"→|->", body)
     if len(parts) == 2:
         left = _LEVEL.fullmatch(parts[0])
@@ -42,7 +43,7 @@ def parse_korean_level(text: str, width: int) -> tuple[int, int]:
 
     # 宽行是强化。实机见过箭头漏识或误读为 0、大等符号，行末还可能混入韩文。
     # 按原字符逐处尝试分隔，只有两边加成一致且新等级唯一时才接受。
-    line = body.rstrip(suffix_chars) if body != text else body
+    line = body.rstrip(suffix_chars if body != text else indicator_chars)
     candidates = set()
     for i in range(1, len(line)):
         left = line[:i]

@@ -91,13 +91,10 @@ class NoteDecisionInventory:
     def prepare_decision_inventory(self, context, image, kind, *, payment_visible=False, items=None, request=None):
         """Read at most one bag and return the actual frame accepted by its Pipeline."""
         scope = None
-        use_result = False
         if request is None:
-            if kind == "event":
+            if kind == "event" and self.notes.needs_event_inventory():
                 observation = self._read_bar(context, image, "event")
                 if observation is not None:
-                    # Keep the missed read on record. It cannot authorize a purchase or another reuse.
-                    use_result = not payment_visible and self.notes.can_score_hidden_event(observation)
                     self.notes.publish_hud_inventory(observation, "event")
             request, read_menu = self.notes.prepare_menu_boundary(kind)
             if request is None and read_menu:
@@ -112,7 +109,7 @@ class NoteDecisionInventory:
             return False, None
         if request is not None:
             scope = request.scope
-        elif scope is None and (use_result or not self.notes.needs_decision_inventory()):
+        elif scope is None and not self.notes.needs_decision_inventory():
             return True, image
         deferred = request is None and scope is None and self.notes.defer_decision_inventory(kind)
         read = self._read_full_inventory(context, scope, source_page="potential" if kind == "potential" else None)

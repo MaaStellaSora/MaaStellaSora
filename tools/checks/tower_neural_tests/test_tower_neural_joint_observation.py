@@ -76,76 +76,71 @@ class JointObservationTests(unittest.TestCase):
         notes.runtime.note_decisions = NoteDecisionInventory(notes, notes.runtime.logger)
         return notes, collector
 
-    def event_after_reward(self, tower):
-        from custom.climb_tower_neural import note_ocr
-
-        notes, collector = self.make_note_runtime()
-        notes.ledger.begin_run(dict(counts={}, complete=True), tower)
+    def event_after_reward(self):
+        notes, _ = self.make_note_runtime()
+        notes.ledger.begin_run(dict(counts={}, complete=True), "光土")
         notes.ledger.begin_battle("battle_1", floor=1)
         counts = dict.fromkeys(notes.visible_melodies, 0)
-        counts[notes.visible_melodies[0]] = 3
+        counts["melody_of_pummel"] = 3
         notes.observe_result(dict(counts=counts, complete=True, bar_present=True))
         self.assertTrue(notes.runtime.note_decisions.finish_result(None))
         self.assertTrue(notes.ledger.reward_closed)
-        frame = np.zeros((720, 1280, 3), np.uint8)
-        with patch.object(note_ocr, "find_icons", return_value=[]):
-            empty = note_ocr.read_inventory(None, frame, "event", tower=tower)
-        return notes, collector, empty
+        return notes, notes.runtime.note_decisions, counts
 
-    def test_hidden_event_uses_completed_result_only_for_this_decision(self):
+    def test_settled_inventory_carries_through_event_and_potential(self):
+        notes, decisions, counts = self.event_after_reward()
         context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
-        for tower in ("光土", "水风", "火暗"):
-            with self.subTest(tower=tower):
-                notes, collector, hidden = self.event_after_reward(tower)
-                decisions = notes.runtime.note_decisions
-                revision, counts = notes.inventory.revision, notes.inventory_counts()
+        frame = object()
+        with patch.object(decisions, "_read_bar") as bar, patch.object(decisions, "_read_full_inventory") as bag:
+            self.assertEqual(decisions.prepare_decision_inventory(context, frame, "event"), (True, frame))
+            notes.before_event("event_2", NoteEventChoice(model_event_id=122), floor=2)
+            notes.confirm_event_choice()
+            self.assertEqual(decisions.prepare_potential_reward(context, frame, event_reward=True), (True, frame))
+            bar.assert_not_called()
+            bag.assert_not_called()
+        self.assertIsNone(notes.ledger.pending_source)
+        self.assertEqual(notes.inventory_counts()["melody_of_pummel"], counts["melody_of_pummel"])
+
+    def test_event_recovers_an_incomplete_battle_reward(self):
+        notes, _ = self.make_note_runtime()
+        decisions = notes.runtime.note_decisions
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        notes.ledger.begin_run(dict(counts={}, complete=True), "光土")
+        notes.ledger.begin_battle("battle_1", floor=1)
+        counts = dict.fromkeys(notes.visible_melodies, 0)
+        notes.observe_result(dict(counts=dict(counts, melody_of_pummel=None), complete=False, bar_present=True))
+        with patch.object(decisions, "_read_full_inventory", return_value=BagInventoryRead(None, object())):
+            decisions.finish_result(context)
+        self.assertEqual(notes.ledger.pending_source, "battle")
+        frame = object()
+        read = BagInventoryRead(dict(counts=dict(counts, melody_of_pummel=3), complete=True), object())
+        with patch.object(decisions, "_read_bar", return_value=dict(bar_present=False)) as bar, patch.object(
+                decisions, "_read_full_inventory", return_value=read) as bag:
+            self.assertEqual(decisions.prepare_decision_inventory(context, frame, "event"), (True, read.returned_frame))
+            bar.assert_called_once_with(context, frame, "event")
+            bag.assert_called_once()
+        self.assertIsNone(notes.ledger.pending_source)
+        self.assertEqual(notes.inventory_counts()["melody_of_pummel"], 3)
+
+    def test_consecutive_events_read_the_second_bar_before_opening_the_bag(self):
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for visible in (True, False):
+            with self.subTest(visible=visible):
+                notes, decisions, counts = self.event_after_reward()
+                effect = NoteEffect("gain", "random", None, 5, (1, 1))
+                notes.before_event("event_2", NoteEventChoice(effect=effect), floor=2)
+                notes.confirm_event_choice()
+                after = dict(counts=dict(counts, melody_of_pummel=8), scope_melodies=notes.visible_melodies,
+                             complete=True, bar_present=True)
                 frame = object()
-                with patch.object(decisions, "_read_bar", return_value=hidden), patch.object(
-                        decisions, "_read_full_inventory", return_value=BagInventoryRead(None, object())) as bag:
-                    ready, returned = decisions.prepare_decision_inventory(context, frame, "event")
-                    bag.assert_not_called()
-                    self.assertTrue(ready)
-                    self.assertIs(returned, frame)
-                    self.assertEqual((notes.inventory.revision, notes.inventory_counts()), (revision, counts))
-                    self.assertEqual(collector.emit.call_args.args, ("note_inventory_skipped",))
-                    self.assertIsNone(notes.purchase_balance(notes.visible_melodies[0]))
+                observed = after if visible else dict(bar_present=False)
+                with patch.object(decisions, "_read_bar", return_value=observed) as bar, patch.object(
+                        decisions, "_read_full_inventory", return_value=BagInventoryRead(after, object())) as bag:
                     decisions.prepare_decision_inventory(context, frame, "event")
-                    bag.assert_called_once()
-
-    def test_hidden_event_does_not_suppress_required_inventory_reads(self):
-        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
-        for case in ("spend", "battle", "pending", "unread", "partial", "conflict", "frame_missing",
-                     "shop", "candidate", "incomplete", "other_scope", "staged"):
-            with self.subTest(case=case):
-                notes, _, hidden = self.event_after_reward("光土")
-                decisions = notes.runtime.note_decisions
-                melody = notes.visible_melodies[0]
-                if case == "battle":
-                    notes.ledger.begin_battle("battle_2", floor=3)
-                elif case == "pending":
-                    notes.ledger.begin_event("e", NoteEventChoice(effect=SPEND))
-                elif case == "incomplete":
-                    hidden["incomplete"] = [melody]
-                elif case == "other_scope":
-                    hidden["scope_melodies"].pop()
-                elif case == "staged":
-                    notes.inventory.stage_read(dict(counts=notes.inventory_counts(), complete=True))
-                elif case == "unread":
-                    notes.read_unavailable("note_inventory_incomplete")
-                elif case == "partial":
-                    hidden["counts"][melody] = 4
-                elif case == "conflict":
-                    hidden["conflicts"] = [melody]
-                elif case == "frame_missing":
-                    hidden = dict(bar_present=False, bar_reason="inventory_frame_unavailable", complete=False)
-                elif case == "shop":
-                    notes.enter_shop()
-                elif case == "candidate":
-                    hidden["bar_evidence"]["candidates"] = [dict(melody=melody)]
-                with patch.object(decisions, "_read_bar", return_value=hidden), patch.object(
-                        decisions, "_read_full_inventory", return_value=BagInventoryRead(None, object())) as bag:
-                    decisions.prepare_decision_inventory(context, object(), "event", payment_visible=case == "spend")
-                    bag.assert_called_once()
+                    bar.assert_called_once_with(context, frame, "event")
+                    self.assertEqual(bag.call_count, 0 if visible else 1)
+                self.assertIsNone(notes.ledger.pending_source)
+                self.assertEqual(notes.inventory_counts()["melody_of_pummel"], 8)
 
     def test_missing_reward_frame_rereads_only_on_the_original_page(self):
         notes, collector = self.make_note_runtime()

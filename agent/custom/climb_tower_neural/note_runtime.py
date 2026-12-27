@@ -175,23 +175,8 @@ class NoteRuntime:
             return self.battle_inventory_boundary("stable_battle_reward")
         return self.event_inventory_boundary("stable_battle_reward", close_interval=result.closes_interval)
 
-    def can_score_hidden_event(self, observation):
-        """Reuse a settled result only while preparing a menu that shows no inventory row."""
-        if (not self.ledger.reward_closed or self.ledger.pending_source is not None or self.in_shop
-                or observation.get("bar_present") is not False
-                or observation.get("bar_reason") != "no_ordered_inventory_row"
-                or observation.get("bar_evidence", {}).get("candidates") != []
-                or observation.get("readings") or observation.get("conflicts")
-                or observation.get("incomplete") or observation.get("unresolved_regions")
-                or any(value is not None for value in observation.get("counts", {}).values())):
-            return False
-        latest = self.inventory.latest_read.inventory
-        snapshot = self.inventory.snapshot
-        return (snapshot["page"] == "result" and snapshot["complete"]
-                and latest is not None and latest.inventory_revision == self.inventory.revision
-                and latest.observation is snapshot and self.inventory.decision_observation() is snapshot
-                and tuple(observation.get("scope_melodies", ())) == self.visible_melodies
-                and not self.needs_decision_inventory())
+    def needs_event_inventory(self):
+        return self.ledger.pending_source is not None or self.needs_decision_inventory()
 
     def needs_decision_inventory(self):
         return self.ledger.started and (not self.inventory.latest_read.complete or bool(self._unknown_melodies()))

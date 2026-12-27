@@ -222,6 +222,7 @@ class SamplingCollector:
             if not self.run or self.journal.run_confirmed:
                 return False
             self.journal.confirm_start()
+            self.logger.debug("Tower game recording run %s", self.run["run_id"])
             self.inventory = ObservedInventory(full_start=True)
             record_id = self.emit("exploration_start_confirmed", full_run_start_observed=True,
                 boundary_evidence=evidence, start_attempt_record_id=self.run.get("start_attempt_record_id"),
@@ -356,14 +357,6 @@ class SamplingCollector:
         return self.rewards.refresh(offer_id, operation_id)
 
     def model_decision(self, decision, *, decision_index, pool_observation):
-        # Ordinary model decisions are compacted away. Link the preceding forecast
-        # to its run and offer before the unchanged-pool shortcut below.
-        run = self.run
-        if run and self.recording:
-            action = decision["action_record"]
-            offer_id = self.rewards.active_offer_id if action["kind"] in ("SELECT", "REROLL") else None
-            self.logger.debug("[神经网络决策] run_id=%s decision_index=%d offer_id=%s action=%s index=%d",
-                              run["run_id"], decision_index, offer_id or "-", action["kind"], action["index"])
         self.emit("model_decision", **decision, decision_index=decision_index)
         observation = dict(pool_identity_observation=pool_observation, **self.inventory.owned_history_fields())
         if observation == self._last_pool_observation:

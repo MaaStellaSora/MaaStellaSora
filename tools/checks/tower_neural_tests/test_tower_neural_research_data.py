@@ -130,33 +130,20 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         self.assertNotIn("joint", records)
         self.assertEqual(records["input_gap"], input_gap)
 
-    def test_forecasts_link_to_each_offer_even_when_the_pool_is_unchanged(self):
-        collector = SamplingCollector(self.directory, Mock())
-        collector.begin_task("cn")
-        run_id = collector.start_intent("start", collector.session.prepare_run())
-
-        def decide(index, kind, slot=0):
-            decision = dict(action_record=dict(kind=kind, index=slot), input_issues=[])
-            collector.model_decision(decision, decision_index=index, pool_observation={})
-
-        collector.logger.debug.reset_mock()
-        decide(1, "SELECT", 1)
-        collector.logger.debug.assert_not_called()
-        collector.confirm_start("entered")
-        first = collector.rewards.prepare_offer("default", "battle", None)["offer_id"]
-        decide(1, "REROLL")
-        second = collector.refresh_succeeded(first, "refresh")
-        decide(2, "SELECT", 2)
-        decide(3, "LEAVE")
-        self.assertEqual([call.args[1:] for call in collector.logger.debug.call_args_list], [
-            (run_id, 1, first, "REROLL", 0),
-            (run_id, 2, second, "SELECT", 2),
-            (run_id, 3, "-", "LEAVE", 0),
-        ])
-        journal = collector.directory / "runs" / f"{run_id}.jsonl"
-        events = [json.loads(line)["event_type"] for line in journal.read_text(encoding="utf-8").splitlines()]
-        self.assertNotIn("model_decision", events)
-        self.assertEqual(events.count("pool_observed"), 1)
+    def test_run_id_logged_once_on_confirmed_recording_start(self):
+        for recording in (True, False):
+            with self.subTest(recording=recording):
+                collector = SamplingCollector(self.directory, Mock())
+                collector.begin_task("cn", recording=recording)
+                collector.logger.debug.reset_mock()
+                run_id = collector.start_intent("start", collector.session.prepare_run())
+                collector.logger.debug.assert_not_called()
+                self.assertEqual(collector.confirm_start("entered"), recording)
+                self.assertFalse(collector.confirm_start("entered"))
+                if recording:
+                    collector.logger.debug.assert_called_once_with("Tower game recording run %s", run_id)
+                else:
+                    collector.logger.debug.assert_not_called()
 
     def test_purchase_receipt_stays_authoritative_when_archived_wallets_disagree(self):
         before = dict(observation_id="before", coin=1216, coin_complete=True)

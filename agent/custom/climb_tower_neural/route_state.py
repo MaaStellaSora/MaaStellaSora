@@ -48,8 +48,8 @@ class RouteState:
                     floor_candidates=sorted({sim.ROUTE[node - 2][1] for node, *_ in self.candidates}))
 
     def _seen_after(self, eid):
-        # Event 121 can return, so the simulator never retires it.
-        return self.state.seen if eid == 121 else tuple(sorted({*self.state.seen, eid}))
+        # The default event (121) can repeat, but still counts as seen.
+        return tuple(sorted({*self.state.seen, eid}))
 
     def displayed_event(self, eid, option_ids):
         """Project the menu on screen; option 0 is the simulator's implicit skip."""
@@ -104,9 +104,9 @@ def _route_observations(route: RouteState, phase, coins, observed_event=None):
         matching = defaultdict(lambda: defaultdict(Fraction))
         following = defaultdict(Fraction)
         for (node, k, g, f), prior in frontier.items():
-            for probability, desc, latent in sim._coin_paths(node, k, g, f):
+            for probability, desc, latent in sim._coin_paths(node, k, g, f, route.state.seen):
                 mass = prior * probability
-                # The zero-weight 650 gamble can only be generated before
+                # The gated 650 gamble can only be generated before
                 # floor 5. Its observed menu rules out all later events.
                 if observed_event == 105 and desc[1] >= 5:
                     continue

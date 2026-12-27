@@ -8,7 +8,7 @@ def _event_and_battle_paid_together(before, coins, positions):
     deltas = event_coin_deltas(before.pending_event)
     for node, k, belief, _route_probability in before.candidates:
         for g, f, _prior in belief:
-            for _probability, desc, _latent in sim._coin_paths(node, k, g, f):
+            for _probability, desc, _latent in sim._coin_paths(node, k, g, f, before.state.seen):
                 if (desc in positions and any(kind == "BATTLE" for kind, _, _ in sim.ROUTE[node - 1 : desc[0] - 1])
                         and any(before.state.coins + delta + desc[4] == coins for delta, _ in deltas)):
                     return True

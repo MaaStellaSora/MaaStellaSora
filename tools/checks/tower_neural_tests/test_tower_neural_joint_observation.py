@@ -76,6 +76,77 @@ class JointObservationTests(unittest.TestCase):
         notes.runtime.note_decisions = NoteDecisionInventory(notes, notes.runtime.logger)
         return notes, collector
 
+    def event_after_reward(self, tower):
+        from custom.climb_tower_neural import note_ocr
+
+        notes, collector = self.make_note_runtime()
+        notes.ledger.begin_run(dict(counts={}, complete=True), tower)
+        notes.ledger.begin_battle("battle_1", floor=1)
+        counts = dict.fromkeys(notes.visible_melodies, 0)
+        counts[notes.visible_melodies[0]] = 3
+        notes.observe_result(dict(counts=counts, complete=True, bar_present=True))
+        self.assertTrue(notes.runtime.note_decisions.finish_result(None))
+        self.assertTrue(notes.ledger.reward_closed)
+        frame = np.zeros((720, 1280, 3), np.uint8)
+        with patch.object(note_ocr, "find_icons", return_value=[]):
+            empty = note_ocr.read_inventory(None, frame, "event", tower=tower)
+        return notes, collector, empty
+
+    def test_hidden_event_uses_completed_result_only_for_this_decision(self):
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for tower in ("光土", "水风", "火暗"):
+            with self.subTest(tower=tower):
+                notes, collector, hidden = self.event_after_reward(tower)
+                decisions = notes.runtime.note_decisions
+                revision, counts = notes.inventory.revision, notes.inventory_counts()
+                frame = object()
+                with patch.object(decisions, "_read_bar", return_value=hidden), patch.object(
+                        decisions, "_read_full_inventory", return_value=BagInventoryRead(None, object())) as bag:
+                    ready, returned = decisions.prepare_decision_inventory(context, frame, "event")
+                    bag.assert_not_called()
+                    self.assertTrue(ready)
+                    self.assertIs(returned, frame)
+                    self.assertEqual((notes.inventory.revision, notes.inventory_counts()), (revision, counts))
+                    self.assertEqual(collector.emit.call_args.args, ("note_inventory_skipped",))
+                    self.assertIsNone(notes.purchase_balance(notes.visible_melodies[0]))
+                    decisions.prepare_decision_inventory(context, frame, "event")
+                    bag.assert_called_once()
+
+    def test_hidden_event_does_not_suppress_required_inventory_reads(self):
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for case in ("spend", "battle", "pending", "unread", "partial", "conflict", "frame_missing",
+                     "shop", "candidate", "incomplete", "other_scope", "staged"):
+            with self.subTest(case=case):
+                notes, _, hidden = self.event_after_reward("光土")
+                decisions = notes.runtime.note_decisions
+                melody = notes.visible_melodies[0]
+                if case == "battle":
+                    notes.ledger.begin_battle("battle_2", floor=3)
+                elif case == "pending":
+                    notes.ledger.begin_event("e", NoteEventChoice(effect=SPEND))
+                elif case == "incomplete":
+                    hidden["incomplete"] = [melody]
+                elif case == "other_scope":
+                    hidden["scope_melodies"].pop()
+                elif case == "staged":
+                    notes.inventory.stage_read(dict(counts=notes.inventory_counts(), complete=True))
+                elif case == "unread":
+                    notes.read_unavailable("note_inventory_incomplete")
+                elif case == "partial":
+                    hidden["counts"][melody] = 4
+                elif case == "conflict":
+                    hidden["conflicts"] = [melody]
+                elif case == "frame_missing":
+                    hidden = dict(bar_present=False, bar_reason="inventory_frame_unavailable", complete=False)
+                elif case == "shop":
+                    notes.enter_shop()
+                elif case == "candidate":
+                    hidden["bar_evidence"]["candidates"] = [dict(melody=melody)]
+                with patch.object(decisions, "_read_bar", return_value=hidden), patch.object(
+                        decisions, "_read_full_inventory", return_value=BagInventoryRead(None, object())) as bag:
+                    decisions.prepare_decision_inventory(context, object(), "event", payment_visible=case == "spend")
+                    bag.assert_called_once()
+
     def test_missing_reward_frame_rereads_only_on_the_original_page(self):
         notes, collector = self.make_note_runtime()
         notes.ledger.begin_run(dict(counts={}, complete=True), "光土")

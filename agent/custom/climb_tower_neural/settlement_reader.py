@@ -8,6 +8,7 @@ from custom.climb_tower.climb_tower_record_scan import (
     LEVEL_NODE, POTENTIAL_LOCATION_NODE, POTENTIAL_RECOGNITION_NODE,
 )
 from . import RuntimeCallback, ui_flow
+from .decision_log import log_adjustments
 from .interactor import Interactor
 from .ocr_number import assess_ocr_number
 from .pages import BY_NAME
@@ -115,4 +116,6 @@ class SettlementNotes(RuntimeCallback, CustomAction):
             return False
         if self.runtime.notes.observes_inventory:
             self.runtime.note_decisions.settlement(context, ui_flow.capture(context))
+        if not context.tasker.stopping and self.runtime.tracker is not None:
+            log_adjustments(self.runtime.logger, *self.runtime.joint.settlement_adjustments())
         return not context.tasker.stopping

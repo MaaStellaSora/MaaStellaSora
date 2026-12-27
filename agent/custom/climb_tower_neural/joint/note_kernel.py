@@ -1,19 +1,19 @@
 """Public note pools and the exact posterior allocation prior."""
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
+from itertools import combinations, product
 
 from .note_rules import COMMON_NOTE_IDS, NOTE_IDS, NOTE_INDEX, TOWER_NOTE_IDS, NoteSetup, load_rules
 
 
 NOTE_COORDINATES = tuple(range(len(NOTE_IDS)))
 ZERO_NOTES = (0,) * len(NOTE_IDS)
-EARLY_FLOORS, EARLY_WEIGHTS = (1, 3, 4), (2, 2, 1)
-MIDDLE_FLOORS, MIDDLE_WEIGHTS = (7, 8, 10, 11), (2, 3, 3, 2)
-LATE_FLOORS, LATE_WEIGHTS = (14, 15, 17, 18), (4, 4, 3, 3)
+EARLY_FLOORS = (1, 3, 4)
+MIDDLE_FLOORS = (7, 8, 10, 11)
+LATE_FLOORS = (14, 15, 17, 18)
 BOSS_FLOORS = (6, 13, 20)
 BONUS_BUDGET_SUPPORT = (2, 3, 4)
 COMMON_DROP = tuple(NOTE_INDEX[note] for note in COMMON_NOTE_IDS)
@@ -49,32 +49,24 @@ class NoteLatent:
     boss_need_recovery: bool = False
     surprise_used: int = 0
     surprise_failures: int = 0
-    type_counts_B: tuple[int, ...] = ZERO_NOTES
-    type_counts_E: tuple[int, ...] = ZERO_NOTES
-    supply_issued: bool = False
     opening_issued: bool = False
+
 
 @lru_cache(maxsize=1)
 def allocation_prior():
-    """Exact102-position prior for the public posterior, with sharedT intact."""
-    late = defaultdict(Fraction)
-    for i, first in enumerate(LATE_FLOORS):
-        for j, second in enumerate(LATE_FLOORS):
-            if i != j:
-                late[tuple(sorted((first, second)))] += Fraction(LATE_WEIGHTS[i], 14) * Fraction(LATE_WEIGHTS[j], 14-LATE_WEIGHTS[i])
+    """Uniform budget, then uniform positions within each eligible stage."""
+    late = tuple(combinations(LATE_FLOORS, 2))
     rows = []
     for total in BONUS_BUDGET_SUPPORT:
-        early = tuple(zip(EARLY_FLOORS, map(lambda w: Fraction(w, 5), EARLY_WEIGHTS))) if total == 4 else ((None, Fraction(1)),)
-        middle = tuple(zip(MIDDLE_FLOORS, map(lambda w: Fraction(w, 10), MIDDLE_WEIGHTS))) if total >= 3 else ((None, Fraction(1)),)
-        for e, pe in early:
-            for m, pm in middle:
-                for positions, pl in sorted(late.items()):
-                    rows.append((NoteLatent(total, e, m, positions), pe*pm*pl/3))
+        early = EARLY_FLOORS if total == 4 else (None,)
+        middle = MIDDLE_FLOORS if total >= 3 else (None,)
+        mass = Fraction(1, len(BONUS_BUDGET_SUPPORT) * len(early) * len(middle) * len(late))
+        rows.extend((NoteLatent(total, e, m, pair), mass) for e, m, pair in product(early, middle, late))
     return tuple(rows)
 
 
 def boss_success_probability(latent: NoteLatent) -> Fraction:
-    return Fraction(1) if latent.boss_need_recovery else Fraction(3, 5)
+    return Fraction(1) if latent.boss_need_recovery else Fraction(51, 100)
 
 
 def ordinary_package_count(latent: NoteLatent, floor: int) -> int:

@@ -30,7 +30,7 @@ def initial_843():
     """The explicit ordered 8+4+3 preset given in potential state space section 1.3."""
     pools = ((6, 0, 6), (6, 6, 0, 0, 6, 6, 6, 0, 6),
              (6, 0, 6), (6, 6, 0, 0, 0, 0, 0, 0, 0),
-             (6, 0, 0), (0, 6, 6, 0, 0, 0, 0, 0, 0))
+             (6, 0, 0), (0, 6, 0, 0, 0, 6, 0, 0, 0))
     return sim.PublicState(pools=pools, cap=sum(map(sum, pools)))
 
 
@@ -47,8 +47,7 @@ def tracker_from(state):
     return tracker
 
 
-def tracker_at_quiz(*, collector=None):
-    """The real tracker and simulator after the core pick; no network inference or checkpoint load."""
+def sample_party():
     party = []
     for role in range(1, 4):
         targets = [dict(potential_id=role * 100 + i, name_ja_jp=f"card_{role}_{i}",
@@ -57,6 +56,12 @@ def tracker_at_quiz(*, collector=None):
                        [("rare", n) for n in (6, 6, 0)]
                        + [("common", n) for n in (6, 6, 6, 0, 0, 0, 0, 0, 0)])]
         party.append(dict(role=role, targets=targets))
+    return party
+
+
+def tracker_at_quiz(*, collector=None):
+    """The real tracker and simulator after the core pick; no network inference or checkpoint load."""
+    party = sample_party()
     tracker = ObservationTracker(deployment_preset(name="wallet-state", party=party), Mock(),
                                  SimpleNamespace(model_id="state-test"), collector)
     tracker.observe_route("CORE", 480)

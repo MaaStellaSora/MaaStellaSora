@@ -19,7 +19,7 @@ class Decision:
     selected: ActionScore
     ordinary_score: int
     values: tuple[ActionScore, ...]
-    expected_final_levels: tuple[float, float]
+    expected_final_levels: tuple[float, tuple[float, ...]]
     tie_break: str = "first_action_index"
     evaluation: dict[str, int | float | str | list[str]] = field(default_factory=dict)
     model_id: str = ""

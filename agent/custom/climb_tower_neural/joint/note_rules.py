@@ -67,28 +67,15 @@ class NoteRules:
             for level, count in enumerate(card.thresholds, 1):
                 yield card.slot, level, tuple((note, count) for note in card.notes)
 
-    def concerto_requirements(self, setup: NoteSetup, note_ids=NOTE_IDS):
-        """Compile held bindings, retaining actual level rows separately from padding."""
-        coordinates = {note: index for index, note in enumerate(note_ids)}
-        needs = np.zeros((6, 5, 13), dtype=np.int64)
-        levels = np.zeros((6, 5), dtype=np.int64)
-        present = np.zeros(6, dtype=bool)
+    def concerto_layout(self, setup: NoteSetup, note_ids=NOTE_IDS):
+        """One first-level threshold and up to three note types per physical slot."""
+        layout = np.zeros((6, 4), dtype=np.uint8)
         for slot, level, need in self.requirements(setup):
-            present[slot] = True
-            levels[slot, level - 1] = level
-            for note, count in need:
-                needs[slot, level - 1, coordinates[note]] = count
-        return needs, levels, present
-
-    def concerto_levels(self, notes, setup: NoteSetup):
-        needs, available, present = self.concerto_requirements(setup)
-        return highest_concerto_levels(notes, needs, available)[present]
-
-
-def highest_concerto_levels(notes, requirements, available_levels):
-    """Reduce real catalogue levels for a single stock or a batch of stocks."""
-    passed = (np.asarray(notes)[..., None, None, :] >= requirements).all(-1)
-    return (passed * available_levels).max(-1)
+            if level == 1:
+                notes, counts = zip(*need)
+                layout[slot, 0] = counts[0]
+                layout[slot, 1:1 + len(notes)] = sorted(note_ids.index(note) + 1 for note in notes)
+        return layout
 
 
 @lru_cache(maxsize=1)

@@ -10,6 +10,7 @@ import json
 from ..critic.vendor import stella_sim as sim
 from ..note_catalog import melodies_by_id, note_ids
 from ..paths import data_path
+from .adjustment import concerto_adjustment, potential_adjustment
 from .history import JointHistory, JointObservationIncomplete
 from .inputs import JointRoot
 from .note_kernel import pools_for
@@ -65,6 +66,18 @@ class JointRuntime:
         initial = tuple(count or 0 for count in _by_note_id(opening.counts)) if opening.complete else None
         return setup, initial
 
+    def settlement_adjustments(self):
+        tracker = self.runtime.require_tracker()
+        concertos = None
+        final = self.runtime.notes.inventory.snapshot
+        if final["page"] == "settlement" and final["complete"]:
+            setup, _ = self._setup()
+            # The settlement bar includes all held off-tower notes. Unlisted types are empty.
+            counts = tuple(count or 0 for count in _by_note_id(final["counts"]))
+            concertos = concerto_adjustment(
+                setup, counts, tracker.preset_data["language"], displayed_groups=len(self.runtime.notes.concertos or ()))
+        return potential_adjustment(tracker), concertos
+
     def _setup_hypotheses(self, setup, shelf):
         """Marginalise an uncatalogued lead without changing its local card identity."""
         if setup.lead_element is not None:
@@ -99,8 +112,9 @@ class JointRuntime:
             if state.shopOrdinal == 4:
                 state = replace(state, shopReturnPhase="END")
             completed = tuple(floor for kind, floor, _ in sim.ROUTE[:state.node - 1] if kind == "BATTLE")
+            exhausted = self.history.surprise_exhausted(completed)
             for candidate, setup_probability in setups:
-                root = JointRoot(state, notes, candidate, goods, shelf.generation, shelf.cause)
+                root = JointRoot(state, notes, candidate, goods, exhausted)
                 mass = float(route_probability) * setup_probability
                 unconditioned.append((root, None, mass))
                 if initial is None:

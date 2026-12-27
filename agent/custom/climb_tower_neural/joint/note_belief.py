@@ -1,11 +1,8 @@
-"""Exact public note posterior for NoteStateSpace v5/r3, sections 3.3 and 5.
+"""Posterior over surprise streaks, boss recovery and extra packages (note rules v8).
 
-condition() accepts one observed 13-type change. A battle (or the battle that also
-pays the opening package) updates B counts and surprise memory, a random event
-reward updates E counts, and specified gains, purchases and payments change
-neither. Package orders are summed by a finite surprise DP; the full support is
-kept in float64 without particles, sampling or a posterior-size cutoff.
-The Actor receives every joint candidate and its weight through candidate_table().
+A mixed observation may have several decompositions. Sum their likelihoods
+before conditioning the history. Note types are independent draws from the
+same pools throughout a game.
 """
 from __future__ import annotations
 
@@ -40,7 +37,7 @@ def _surprise_endpoints(used, failures, packages, successes):
             if r == 4:
                 following[4, 0] += mass
                 continue
-            probability = min(f + 1, 5) / 5
+            probability = min(21 + 20 * f, 100) / 100
             if r < used + successes:
                 following[r + 1, 0] += mass * probability
             if probability < 1:
@@ -80,24 +77,19 @@ def _package_decompositions(units, packages, successes):
     return tuple(results)
 
 
-@lru_cache(maxsize=16384)
-def _ordered_type_probability(previous, increment, drop, preferred):
-    """Probability of ONE ordered type sequence; its counts are sufficient."""
-    if any(value and index not in drop for index, value in enumerate(increment)):
-        return 0.0
-    complement = tuple(index for index in drop if index not in preferred)
-    groups = ((preferred, 4 / 5), (complement, 1 / 5)) if preferred and complement else ((drop, 1.0),)
-    probability = 1.0
+@lru_cache(maxsize=1024)
+def _type_probabilities(drop, preferred):
+    others = tuple(index for index in drop if index not in preferred)
+    groups = ((preferred, 0.8), (others, 0.2)) if preferred and others else ((drop, 1.0),)
+    chances = [0.] * len(kernel.NOTE_COORDINATES)
     for pool, gate in groups:
-        count = sum(increment[i] for i in pool)
-        probability *= gate ** count
-        denominator = 7 * len(pool) + sum(previous[i] for i in pool)
-        for offset in range(count):
-            probability /= denominator + offset
         for index in pool:
-            for offset in range(increment[index]):
-                probability *= 7 + previous[index] + offset
-    return probability
+            chances[index] = gate / len(pool)
+    return tuple(chances)
+
+
+def _ordered_probability(counts, chances):
+    return math.prod(p ** count for p, count in zip(chances, counts) if count)
 
 
 def is_battle_amount(value):
@@ -110,7 +102,7 @@ def battle_amounts(minimum, maximum):
 
 
 @lru_cache(maxsize=16384)
-def _b_transitions(previous, used, failures, packages, delta, drop, preferred):
+def _b_transitions(used, failures, packages, delta, drop, preferred):
     if not all(is_battle_amount(value) for value in delta):
         return ()
     units = tuple(value // BATTLE_NOTE_UNIT for value in delta)
@@ -120,14 +112,12 @@ def _b_transitions(previous, used, failures, packages, delta, drop, preferred):
     successes = difference // 2
     if successes > min(packages, 4 - used):
         return ()
-    endpoints = _surprise_endpoints(used, failures, packages, successes)
-    results = []
-    for increment, multiplicity in _package_decompositions(units, packages, successes):
-        probability = _ordered_type_probability(previous, increment, drop, preferred) * multiplicity
-        if probability:
-            counts = tuple(a + b for a, b in zip(previous, increment))
-            results.extend((counts, r, f, probability * mass) for r, f, mass in endpoints)
-    return tuple(results)
+    chances = _type_probabilities(drop, preferred)
+    likelihood = math.fsum(multiplicity * _ordered_probability(increment, chances)
+                           for increment, multiplicity in _package_decompositions(units, packages, successes))
+    if not likelihood:
+        return ()
+    return tuple((r, f, likelihood * mass) for r, f, mass in _surprise_endpoints(used, failures, packages, successes))
 
 
 def _battle_cases(state, floor):
@@ -152,45 +142,36 @@ class PublicNoteBelief:
         """The prior once the opening supply, which reveals no posterior evidence, is known."""
         drop = tuple(sorted(pools.D))
         return cls(drop, tuple(note for note in drop if note in pools.C),
-            tuple(PosteriorBranch(replace(state, supply_issued=True), float(mass))
+            tuple(PosteriorBranch(state, float(mass))
                   for state, mass in kernel.allocation_prior()))
 
     def condition(self, source, delta, floor=0):
         """Condition once; a zero-mass alternative contributes no posterior."""
         opening, battle = source == "opening_battle", source in ("battle", "opening_battle")
         if source == "event_random":
+            # The draw does not change surprise memory. Its likelihood still
+            # distinguishes the possible lead elements and mixed intervals.
             multiplicity = math.factorial(sum(delta)) // math.prod(math.factorial(value) for value in delta)
+            chance = multiplicity * _ordered_probability(delta, _type_probabilities(self.drop, self.preferred))
+            return (self, chance) if chance else (None, 0.0)
+        if not battle:
+            return self, 1.0
         masses = defaultdict(float)
         for branch in self.branches:
-            state, weight = branch.latent, branch.weight
+            state = branch.latent
             if opening and state.opening_issued:
                 raise IncompatibleNoteObservation("The opening package was already observed")
-            if battle:
-                for packages, recovery, probability in _battle_cases(state, floor):
-                    for counts, r, f, likelihood in _b_transitions(state.type_counts_B,
-                            state.surprise_used, state.surprise_failures,
-                            packages + int(opening), delta, self.drop, self.preferred):
-                        following = replace(state, surprise_used=r, surprise_failures=f,
-                            boss_need_recovery=recovery, type_counts_B=counts,
-                            opening_issued=state.opening_issued or opening)
-                        masses[following] += weight * probability * likelihood
-            elif source == "event_random":
-                probability = _ordered_type_probability(state.type_counts_E, delta, self.drop, self.preferred)
-                probability *= multiplicity
-                if probability:
-                    counts = tuple(a + b for a, b in zip(state.type_counts_E, delta))
-                    masses[replace(state, type_counts_E=counts)] += weight * probability
-            else:
-                # Conditional on the observed inventory, payment probabilities
-                # do not depend on historical type counts or surprise memory.
-                masses[state] += weight
+            for packages, recovery, probability in _battle_cases(state, floor):
+                for r, f, likelihood in _b_transitions(state.surprise_used, state.surprise_failures,
+                        packages + int(opening), delta, self.drop, self.preferred):
+                    following = replace(state, surprise_used=r, surprise_failures=f,
+                        boss_need_recovery=recovery, opening_issued=state.opening_issued or opening)
+                    masses[following] += branch.weight * probability * likelihood
         total = math.fsum(masses.values())
         if total <= 0:
             return None, 0.0
         branches = tuple(PosteriorBranch(state, mass / total) for state, mass in masses.items() if mass > 0)
-        updated = replace(self, branches=branches,
-                          completed_battles=self.completed_battles + ((floor,) if battle else ()))
-        return updated, total if battle or source == "event_random" else 1.0
+        return replace(self, branches=branches, completed_battles=(*self.completed_battles, floor)), total
 
     def battle_total_candidates(self, floor, *, opening_included):
         """Aggregate amounts worth considering when only a mixed interval is visible."""
@@ -199,16 +180,3 @@ class PublicNoteBelief:
                 for branch in self.branches
                 for packages, _recovery, chance in _battle_cases(branch.latent, floor) if chance > 0
                 for successes in range(min(packages + opening, 4 - branch.latent.surprise_used) + 1)}
-
-    def candidate_table(self):
-        """All correlated candidates + weights, suitable for weighted memory."""
-        values = []
-        for branch in self.branches:
-            state = branch.latent
-            # Fixed 36-column order consumed by the shipped posterior encoder.
-            values.append((state.bonus_budget, state.early_extra_floor or 0,
-                state.middle_extra_floor or 0, *state.late_extra_floors,
-                state.surprise_used, state.surprise_failures, int(state.boss_need_recovery),
-                int(state.opening_issued), int(state.supply_issued),
-                *state.type_counts_B, *state.type_counts_E))
-        return {"values": tuple(values), "weights": tuple(branch.weight for branch in self.branches)}

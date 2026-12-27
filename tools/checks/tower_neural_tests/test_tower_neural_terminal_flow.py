@@ -65,13 +65,55 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
         for region, label in ((base, "秘纹技能"), (jp, "ロスレコスキル")):
             pattern, = region[switch]["recognition"]["param"]["expected"]
             self.assertRegex(label, pattern)
-        runtime = SimpleNamespace(notes=SimpleNamespace(observes_inventory=True), note_decisions=Mock())
+        runtime = SimpleNamespace(notes=SimpleNamespace(observes_inventory=True), note_decisions=Mock(), tracker=None)
         context = Mock(tasker=SimpleNamespace(stopping=False))
         with patch.object(ui_flow, "capture", return_value="frame"):
             self.assertTrue(settlement_reader.SettlementNotes(runtime).run(context, None))
         runtime.note_decisions.settlement.assert_called_once_with(context, "frame")
         context.run_task.assert_not_called()
         context.override_pipeline.assert_not_called()
+
+    def test_settlement_suggests_balanced_moves_only_after_the_final_read(self):
+        from tower_model_fixtures import deployment_preset, sample_party
+        from custom.climb_tower_neural.joint.runtime import JointRuntime
+        from custom.climb_tower_neural.note_catalog import note_ids
+        from custom.climb_tower_neural.observation import ObservationTracker
+
+        runtime = ValueModelRuntime(Path(__file__).resolve().parents[3])
+        runtime.logger = Mock()
+        runtime.joint = JointRuntime(runtime)
+        cards = [dict(role=1, potential_id=i, name_zh_cn=name, rarity_class="rare", target_level=t, level=l)
+                 for i, (name, t, l) in enumerate((("铃音满满", 2, 3), ("雪风中的鼓舞", 6, 5)), 1)]
+        party = sample_party()
+        for member in party:
+            member.update(name_zh_cn="小禾（圣夜）", character_id=member["role"])
+        party[0]["targets"][:2] = cards
+        preset = deployment_preset(name="test", language="cn", party=party, initial_inventory=cards)
+        runtime.tracker = ObservationTracker(preset, runtime.logger, Mock())
+        runtime.tracker.initialize_bag_inventory()
+        before = runtime.tracker.state
+        # Two concertos share the same threshold. Five exchanged notes improve both.
+        runtime.notes.ledger.begin_run(dict(counts={}, complete=True), "光土")
+        runtime.notes.setup = dict(main_discs=[dict(slot=1, id=214037), dict(slot=2, id=214042)])
+        counts = dict.fromkeys(note_ids(), 0)
+        counts.update(melody_of_skill=20, melody_of_terra=25, melody_of_stamina=5)
+        final = dict(counts=counts, complete=True, bar_present=True)
+        context = Mock(tasker=SimpleNamespace(stopping=False))
+        with patch.object(ui_flow, "capture", return_value="frame"), patch(
+                "custom.climb_tower_neural.note_decision.read_settlement_page", return_value=(final, dict(complete=True))):
+            self.assertTrue(settlement_reader.SettlementNotes(runtime).run(context, None))
+        lines = runtime.logger.info.call_args.args[1]["lines"]
+        self.assertEqual(lines.count(r"  \u000a"), 6)  # Two totals and four changes below the title.
+        self.assertIn("↓ 小禾（圣夜）·铃音满满: Lv.3 -> Lv.2 (-1)", lines)
+        self.assertIn("↑ 小禾（圣夜）·雪风中的鼓舞: Lv.5 -> Lv.6 (+1)", lines)
+        self.assertIn("11 -> 22", lines)
+        self.assertIn("5/15", lines)
+        self.assertIn("体力之音: 5 -> 0 (-5)", lines)
+        self.assertIn("技巧之音: 20 -> 25 (+5)", lines)
+        self.assertIs(runtime.tracker.state, before)
+        self.assertEqual(runtime.notes.inventory.snapshot["counts"], counts)
+        runtime.notes.setup["concertos"] = [{}] * 5  # Five shown, only four have known requirements.
+        self.assertIsNone(runtime.joint.settlement_adjustments()[1])
 
     def test_missing_settlement_frames_leave_counts_unknown_and_allow_saving(self):
         runtime = ValueModelRuntime(Path(__file__).resolve().parents[3])

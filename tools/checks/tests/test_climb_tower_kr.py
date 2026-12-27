@@ -56,6 +56,7 @@ class KoreanPotentialLevelTests(unittest.TestCase):
 
     def test_enhancement(self):
         for text, width, expected in [
+            ("레벨4+3→5+3※", 160, (4, 5)),
             ("레벨3+34+3ê", 159, (3, 4)), ("레벨34ㅅ", 116, (3, 4)),
             ("레벨3↓5»", 113, (3, 5)), ("레벨1+3→2+3ê", 157, (1, 2)),
             ("레벨34'소", 114, (3, 4)), ("레벨34'스", 116, (3, 4)),

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..critic.environment import sim
+from ..language import normalize_language
 from ..note_catalog import load_rules as note_catalog
 from . import _features as ft
 from .note_rules import NOTE_IDS, load_rules
@@ -57,7 +58,8 @@ def concerto_adjustment(setup, counts, language, *, displayed_groups):
     if np.count_nonzero(layout[:, 0]) < max(1, displayed_groups):
         return None
     spec = ft.setup(layout.tobytes())
-    names = {row["id"]: row["name_ja" if language == "jp" else "name_zh"] for row in note_catalog()["notes"]}
+    field = {"jp": "name_ja", "tw": "name_zh_tw"}.get(normalize_language(language), "name_zh")
+    names = {row["id"]: row[field] for row in note_catalog()["notes"]}
     stock = np.asarray(counts, dtype=np.int16)[:, None]
     current = ft.current_levels(stock, spec)
     levels, moved = ft.settled(stock, spec, current=current)

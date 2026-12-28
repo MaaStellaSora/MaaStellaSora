@@ -57,6 +57,11 @@ class TaiwanTowerLocaleTests(unittest.TestCase):
             tested += 1
         self.assertGreater(tested, 0)
 
+    def test_taiwan_potential_catalogue_marks_the_two_unnamed_rows(self):
+        potentials = load(ROOT / "agent/custom/climb_tower_neural/data/potential_name_catalog.json")["potentials"]
+        unnamed = [row["potential_id"] for row in potentials if not row.get("name_zh_tw")]
+        self.assertEqual(unnamed, [514414, 514415])
+
     def test_taiwan_shop_catalogue_accepts_the_simplified_pummel_read(self):
         translations = load(ROOT / "agent/custom/climb_tower/climb_tower_shop/item_translations.json")
         shop = ShopContext(SimpleNamespace(lang="tw", item_translations=translations, item_rois=[]))
@@ -67,6 +72,7 @@ class TaiwanTowerLocaleTests(unittest.TestCase):
         overrides = load(PIPELINE / "tw/pipeline/climb_tower/climb_tower_agent_sub_bag.json")
         expected = overrides["星塔_背包_打开秘纹技能_agent"]["recognition"]["param"]["expected"]
         self.assertTrue(any(re.search(pattern, "祕紋技能") for pattern in expected))
+        self.assertTrue(any(re.search(pattern, "秘纹技能") for pattern in expected))
 
     def test_taiwan_overrides_only_declare_existing_base_nodes(self):
         for path in sorted((PIPELINE / "tw/pipeline/climb_tower").glob("climb_tower_neural*.json")):

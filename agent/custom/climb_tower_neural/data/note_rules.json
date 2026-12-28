@@ -5,79 +5,92 @@
             "id": 90011,
             "melody": "melody_of_pummel",
             "name_ja": "強撃の音符",
-            "name_zh": "强攻之音"
+            "name_zh": "强攻之音",
+            "name_zh_tw": "強攻之音"
         },
         {
             "id": 90012,
             "melody": "melody_of_luck",
             "name_ja": "幸運の音符",
-            "name_zh": "幸运之音"
+            "name_zh": "幸运之音",
+            "name_zh_tw": "幸運之音"
         },
         {
             "id": 90013,
             "melody": "melody_of_burst",
             "name_ja": "爆発の音符",
-            "name_zh": "暴发之音"
+            "name_zh": "暴发之音",
+            "name_zh_tw": "爆發之音"
         },
         {
             "id": 90014,
             "melody": "melody_of_stamina",
             "name_ja": "体力の音符",
-            "name_zh": "体力之音"
+            "name_zh": "体力之音",
+            "name_zh_tw": "體力之音"
         },
         {
             "id": 90015,
             "melody": "melody_of_focus",
             "name_ja": "集中の音符",
-            "name_zh": "专注之音"
+            "name_zh": "专注之音",
+            "name_zh_tw": "專注之音"
         },
         {
             "id": 90016,
             "melody": "melody_of_skill",
             "name_ja": "器用の音符",
-            "name_zh": "技巧之音"
+            "name_zh": "技巧之音",
+            "name_zh_tw": "技巧之音"
         },
         {
             "id": 90017,
             "melody": "melody_of_ultimate",
             "name_ja": "必殺の音符",
-            "name_zh": "绝招之音"
+            "name_zh": "绝招之音",
+            "name_zh_tw": "絕招之音"
         },
         {
             "id": 90018,
             "melody": "melody_of_aqua",
             "name_ja": "水の音符",
-            "name_zh": "水之音"
+            "name_zh": "水之音",
+            "name_zh_tw": "水之音"
         },
         {
             "id": 90019,
             "melody": "melody_of_ignis",
             "name_ja": "火の音符",
-            "name_zh": "火之音"
+            "name_zh": "火之音",
+            "name_zh_tw": "火之音"
         },
         {
             "id": 90020,
             "melody": "melody_of_ventus",
             "name_ja": "風の音符",
-            "name_zh": "风之音"
+            "name_zh": "风之音",
+            "name_zh_tw": "風之音"
         },
         {
             "id": 90021,
             "melody": "melody_of_terra",
             "name_ja": "地の音符",
-            "name_zh": "地之音"
+            "name_zh": "地之音",
+            "name_zh_tw": "地之音"
         },
         {
             "id": 90022,
             "melody": "melody_of_lux",
             "name_ja": "光の音符",
-            "name_zh": "光之音"
+            "name_zh": "光之音",
+            "name_zh_tw": "光之音"
         },
         {
             "id": 90023,
             "melody": "melody_of_umbra",
             "name_ja": "闇の音符",
-            "name_zh": "暗之音"
+            "name_zh": "暗之音",
+            "name_zh_tw": "暗之音"
         }
     ],
     "discs": [

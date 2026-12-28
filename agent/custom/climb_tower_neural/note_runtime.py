@@ -175,6 +175,9 @@ class NoteRuntime:
             return self.battle_inventory_boundary("stable_battle_reward")
         return self.event_inventory_boundary("stable_battle_reward", close_interval=result.closes_interval)
 
+    def needs_event_inventory(self):
+        return self.ledger.pending_source is not None or self.needs_decision_inventory()
+
     def needs_decision_inventory(self):
         return self.ledger.started and (not self.inventory.latest_read.complete or bool(self._unknown_melodies()))
 

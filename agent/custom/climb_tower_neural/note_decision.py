@@ -92,7 +92,7 @@ class NoteDecisionInventory:
         """Read at most one bag and return the actual frame accepted by its Pipeline."""
         scope = None
         if request is None:
-            if kind == "event":
+            if kind == "event" and self.notes.needs_event_inventory():
                 observation = self._read_bar(context, image, "event")
                 if observation is not None:
                     self.notes.publish_hud_inventory(observation, "event")

@@ -6,6 +6,7 @@
     },
     "icons": {
         "template": "ClimbTower_agent/melodies/{melody}.png",
+        "template_height": 30,
         "default_scales": [
             1.0
         ],
@@ -143,6 +144,7 @@
                 65,
                 26
             ]
+
         ],
         "count_retry_scale": 2,
         "title_count_offset": [
@@ -193,6 +195,7 @@
                 135,
                 31
             ]
+
         ],
         "card_regions": [
             [
@@ -231,6 +234,7 @@
                 280,
                 72
             ]
+
         ],
         "level_offset": [
             206,
@@ -289,6 +293,7 @@
                 302,
                 65
             ]
+
         ],
         "settlement_title_height": 33,
         "settlement_level_offset_y": 34,

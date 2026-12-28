@@ -16,9 +16,11 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },
+        "post_delay": 0,
         "post_wait_freezes": 100,
         "next": [
             "星塔_神经网络_结算等待秘纹验收"
@@ -29,10 +31,12 @@
     },
     "星塔_神经网络_结算等待秘纹验收": {
         "description": "连续验收六秒，让慢转场留在正常后继。",
+        "pre_delay": 0,
         "action": {
             "type": "DoNothing"
         },
         "post_delay": 0,
+        "rate_limit": 200,
         "timeout": 6000,
         "next": [
             "星塔_神经网络_结算秘纹验收"
@@ -122,6 +126,7 @@
                 "custom_action": "stella_note_settlement"
             }
         },
+        "post_delay": 0,
         "next": [
             "星塔_神经网络_结算保存"
         ]
@@ -135,6 +140,7 @@
                 ]
             }
         },
+        "pre_delay": 0,
         "action": {
             "type": "Click"
         },

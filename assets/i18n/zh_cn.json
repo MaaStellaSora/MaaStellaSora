@@ -332,7 +332,7 @@
     "pipeline.邀约_特殊回忆选项.focus.Node.Action.Starting": "选择带爱心卡片的特殊回忆选项",
     "pipeline.邀约_对话选项按钮.focus.Node.Action.Starting": "未发现爱心卡片，选择默认对话选项",
     "interface.tower_neural.concerto_weight.label": "协奏倍率",
-    "interface.tower_neural.concerto_weight.description": "将每 1 级协奏的价值视为多少个潜能？<br>设置的值越高，越偏好协奏而非潜能<br>推荐值 0 - 2，设置为 0 时仅抓潜能",
+    "interface.tower_neural.concerto_weight.description": "每 1 级协奏相当于多少级潜能？<br>推荐值 0–5，数值越高越偏好协奏，设为 0 时只考虑潜能。<br>日志预期按调整记录后的成绩计算。",
     "interface.tower_neural.task.description": "仅适配星塔研究点满的塔8。请提前设置好预设，从主页开始。<br>本模块是社区热心贡献者提供的基于神经网络决策的自动化爬塔。相比于原版爬塔，神经网络爬塔可以抓取更多的潜能与协奏。<br>当前该模块处于测试阶段，bug 较多。仅供Windows 64位系统的官服、台服、日服玩家使用。如有问题请通过issue等渠道反馈。",
     "interface.tower_neural.task.label": "自动爬塔（神经网络）",
     "interface.tower_neural.upload.description": "开启后，向模块作者分享每局的游戏内观测，用于推导爬塔机制和错误分析<br>分享的数据不含个人标识或截图",

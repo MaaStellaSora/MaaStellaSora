@@ -14,23 +14,25 @@ def pool_contract(party, language):
     identities, labels, evidence = [], [], []
     for member in party:
         role_type = "master" if member["role"] == 1 else "assist"
+        # The client lists role-specific normals first, then the shared cards.
+        # Splitting by rarity must preserve that order, even for non-monotone IDs.
+        order = ORDERS.get(str(member.get("character_id")), {}).get(role_type, ())
+        if member.get("local_potential_catalogue"):
+            order = ()
         for quality in ("rare", "common"):
             items = [item for item in member["targets"] if item["rarity_class"] == quality]
             by_identity = {identity_key(item): item for item in items}
-            order = next((row for row in ORDERS["orders"] if row["character_id"] == member.get("character_id")
-                          and not member.get("local_potential_catalogue")
-                          and row["role_type"] == role_type and row["quality"] == quality
-                          and language in row["regions"]), None)
-            if order is not None:
-                if len(order["ids"]) != len(items) or set(order["ids"]) != set(by_identity):
-                    raise ValueError("已确认池序与当前角色、品质的完整潜能目录不一致")
-                items = [by_identity[key] for key in order["ids"]]
+            ordered = [by_identity[key] for key in order if key in by_identity]
+            status, basis = "unknown", "initial_order_not_observed"
+            if ordered and len(ordered) == len(items):
+                items = ordered
+                # Full rare pages confirm this order. Common pages can still correct it.
+                status = "confirmed" if quality == "rare" else "inferred"
+                basis = "CharPotential"
             identities.append([identity_key(item) for item in items])
             labels.append([item["target_level"] for item in items])
             evidence.append(dict(role=member["role"], character_id=member.get("character_id"),
-                quality=quality, region=language, status="confirmed" if order is not None else "unknown",
-                basis=order["basis"] if order is not None else "initial_order_not_observed",
-                source=order))
+                quality=quality, region=language, status=status, basis=basis))
     return labels, identities, evidence
 
 
@@ -51,10 +53,10 @@ class IdentityPools:
         self.targets = [{identity_key(item): item["target_level"] for item in row} for row in targets]
         self.reference = [list(row) for row in rows]
         evidence = data["pool_order_evidence"]
-        confirmed = [row["status"] == "confirmed" for row in evidence]
-        self.slots = [list(row) if known else [None] * len(row) for row, known in zip(rows, confirmed)]
-        self.unknown = [set() if known else set(row) for row, known in zip(rows, confirmed)]
-        self.inferred = [[False] * len(row) for row in rows]
+        ordered = [row["status"] != "unknown" for row in evidence]
+        self.slots = [list(row) if known else [None] * len(row) for row, known in zip(rows, ordered)]
+        self.unknown = [set() if known else set(row) for row, known in zip(rows, ordered)]
+        self.inferred = [[entry["status"] == "inferred"] * len(row) for row, entry in zip(rows, evidence)]
 
     @property
     def ready(self):

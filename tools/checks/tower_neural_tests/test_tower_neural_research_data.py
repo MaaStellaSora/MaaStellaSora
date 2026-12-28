@@ -130,6 +130,21 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         self.assertNotIn("joint", records)
         self.assertEqual(records["input_gap"], input_gap)
 
+    def test_run_id_logged_once_on_confirmed_recording_start(self):
+        for recording in (True, False):
+            with self.subTest(recording=recording):
+                collector = SamplingCollector(self.directory, Mock())
+                collector.begin_task("cn", recording=recording)
+                collector.logger.debug.reset_mock()
+                run_id = collector.start_intent("start", collector.session.prepare_run())
+                collector.logger.debug.assert_not_called()
+                self.assertEqual(collector.confirm_start("entered"), recording)
+                self.assertFalse(collector.confirm_start("entered"))
+                if recording:
+                    collector.logger.debug.assert_called_once_with("Tower game recording run %s", run_id)
+                else:
+                    collector.logger.debug.assert_not_called()
+
     def test_purchase_receipt_stays_authoritative_when_archived_wallets_disagree(self):
         before = dict(observation_id="before", coin=1216, coin_complete=True)
         after = dict(observation_id="after", operation_id="buy", coin=1171, coin_complete=True)

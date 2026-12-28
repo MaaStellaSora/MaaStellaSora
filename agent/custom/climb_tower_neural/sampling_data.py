@@ -222,6 +222,7 @@ class SamplingCollector:
             if not self.run or self.journal.run_confirmed:
                 return False
             self.journal.confirm_start()
+            self.logger.debug("Tower game recording run %s", self.run["run_id"])
             self.inventory = ObservedInventory(full_start=True)
             record_id = self.emit("exploration_start_confirmed", full_run_start_observed=True,
                 boundary_evidence=evidence, start_attempt_record_id=self.run.get("start_attempt_record_id"),

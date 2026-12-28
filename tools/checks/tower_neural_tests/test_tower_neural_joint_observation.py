@@ -1,5 +1,4 @@
 """Public note rules and observations consumed by the joint model."""
-from fractions import Fraction
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -10,12 +9,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural import note_page_reader, ui_flow
+from custom.climb_tower_neural import note_page_reader, note_requirements, pages, ui_flow
 from custom.climb_tower_neural.note_catalog import note_ids
 from custom.climb_tower_neural.note_ledger import NoteLedger
 from custom.climb_tower_neural.note_interval import NoteEffect, NoteEventChoice
-from custom.climb_tower_neural.note_setup_reader import _classify_requirements
-from custom.climb_tower_neural.note_bag import BagInventoryRead, _inventory_observation
+from custom.climb_tower_neural.note_setup_reader import _classify_requirements, read_bag_requirements
+from custom.climb_tower_neural.note_bag import BagInventoryRead, _inventory_observation, _returned_page
 from custom.climb_tower_neural.note_decision import NoteDecisionInventory
 from custom.climb_tower_neural.note_runtime import NoteRuntime
 
@@ -25,6 +24,34 @@ SPEND = NoteEffect("spend", "random", None, 1, (1, 1))
 
 
 class JointObservationTests(unittest.TestCase):
+    def test_bag_return_probes_target_first_but_preserves_priority(self):
+        target = pages.BY_NAME["event"].node
+        for names, expected in [((), False), (("event",), True), (("event", "potential"), False),
+                                (("event", "note_detail"), False)]:
+            visible = {pages.BY_NAME[name].node for name in names}
+            recognize = Mock(side_effect=lambda node, _: SimpleNamespace(hit=node in visible))
+            context = SimpleNamespace(tasker=SimpleNamespace(stopping=False), run_recognition=recognize)
+            self.assertEqual(_returned_page(context, None, "event"), expected)
+            if not names:
+                recognize.assert_called_once_with(target, None)
+
+    def test_bag_reuses_only_positions_and_searches_again_for_new_fractions(self):
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        image = np.full((720, 1280, 3), (0, 0, 255), np.uint8)
+        first = dict(melody="melody_of_ignis", box=[405, 392, 17, 17])
+        second = dict(melody="melody_of_pummel", box=[476, 392, 17, 17])
+        opening = dict(first, kind="requirement", box=[405, 388, 69, 25], current=1, required=5)
+        card = dict(slot=1, group_id=None, requirements_complete=True, requirements=[opening])
+        for hits in ([first], [first, second]):
+            readings = [dict(text=text, score=1., box=[421 + i * 71, 388, 50, 25])
+                        for i, text in enumerate(["7/10", "2/15"][:len(hits)])]
+            with patch.object(note_requirements, "read_text", return_value=readings), \
+                    patch.object(note_requirements, "find_icons", side_effect=[[first], hits]) as find, \
+                    patch.object(note_requirements, "read_number_crop", side_effect=[[r] for r in readings]):
+                rows = read_bag_requirements(context, image, [card])
+            self.assertEqual(find.call_args_list[0].kwargs["melodies"], (first["melody"],))
+            self.assertEqual([(r["current"], r["required"]) for r in rows], [(7, 10), (2, 15)][:len(hits)])
+
     def test_empty_duplicate_does_not_veto_a_known_inventory_or_hide_a_conflict(self):
         melody = "melody_of_aqua"
         requirement = dict(melody=melody, current=None, required=10)
@@ -75,6 +102,72 @@ class JointObservationTests(unittest.TestCase):
         notes.ledger = NoteLedger()
         notes.runtime.note_decisions = NoteDecisionInventory(notes, notes.runtime.logger)
         return notes, collector
+
+    def event_after_reward(self):
+        notes, _ = self.make_note_runtime()
+        notes.ledger.begin_run(dict(counts={}, complete=True), "光土")
+        notes.ledger.begin_battle("battle_1", floor=1)
+        counts = dict.fromkeys(notes.visible_melodies, 0)
+        counts["melody_of_pummel"] = 3
+        notes.observe_result(dict(counts=counts, complete=True, bar_present=True))
+        self.assertTrue(notes.runtime.note_decisions.finish_result(None))
+        self.assertTrue(notes.ledger.reward_closed)
+        return notes, notes.runtime.note_decisions, counts
+
+    def test_settled_inventory_carries_through_event_and_potential(self):
+        notes, decisions, counts = self.event_after_reward()
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        frame = object()
+        with patch.object(decisions, "_read_bar") as bar, patch.object(decisions, "_read_full_inventory") as bag:
+            self.assertEqual(decisions.prepare_decision_inventory(context, frame, "event"), (True, frame))
+            notes.before_event("event_2", NoteEventChoice(model_event_id=122), floor=2)
+            notes.confirm_event_choice()
+            self.assertEqual(decisions.prepare_potential_reward(context, frame, event_reward=True), (True, frame))
+            bar.assert_not_called()
+            bag.assert_not_called()
+        self.assertIsNone(notes.ledger.pending_source)
+        self.assertEqual(notes.inventory_counts()["melody_of_pummel"], counts["melody_of_pummel"])
+
+    def test_event_recovers_an_incomplete_battle_reward(self):
+        notes, _ = self.make_note_runtime()
+        decisions = notes.runtime.note_decisions
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        notes.ledger.begin_run(dict(counts={}, complete=True), "光土")
+        notes.ledger.begin_battle("battle_1", floor=1)
+        counts = dict.fromkeys(notes.visible_melodies, 0)
+        notes.observe_result(dict(counts=dict(counts, melody_of_pummel=None), complete=False, bar_present=True))
+        with patch.object(decisions, "_read_full_inventory", return_value=BagInventoryRead(None, object())):
+            decisions.finish_result(context)
+        self.assertEqual(notes.ledger.pending_source, "battle")
+        frame = object()
+        read = BagInventoryRead(dict(counts=dict(counts, melody_of_pummel=3), complete=True), object())
+        with patch.object(decisions, "_read_bar", return_value=dict(bar_present=False)) as bar, patch.object(
+                decisions, "_read_full_inventory", return_value=read) as bag:
+            self.assertEqual(decisions.prepare_decision_inventory(context, frame, "event"), (True, read.returned_frame))
+            bar.assert_called_once_with(context, frame, "event")
+            bag.assert_called_once()
+        self.assertIsNone(notes.ledger.pending_source)
+        self.assertEqual(notes.inventory_counts()["melody_of_pummel"], 3)
+
+    def test_consecutive_events_read_the_second_bar_before_opening_the_bag(self):
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for visible in (True, False):
+            with self.subTest(visible=visible):
+                notes, decisions, counts = self.event_after_reward()
+                effect = NoteEffect("gain", "random", None, 5, (1, 1))
+                notes.before_event("event_2", NoteEventChoice(effect=effect), floor=2)
+                notes.confirm_event_choice()
+                after = dict(counts=dict(counts, melody_of_pummel=8), scope_melodies=notes.visible_melodies,
+                             complete=True, bar_present=True)
+                frame = object()
+                observed = after if visible else dict(bar_present=False)
+                with patch.object(decisions, "_read_bar", return_value=observed) as bar, patch.object(
+                        decisions, "_read_full_inventory", return_value=BagInventoryRead(after, object())) as bag:
+                    decisions.prepare_decision_inventory(context, frame, "event")
+                    bar.assert_called_once_with(context, frame, "event")
+                    self.assertEqual(bag.call_count, 0 if visible else 1)
+                self.assertIsNone(notes.ledger.pending_source)
+                self.assertEqual(notes.inventory_counts()["melody_of_pummel"], 8)
 
     def test_missing_reward_frame_rereads_only_on_the_original_page(self):
         notes, collector = self.make_note_runtime()
@@ -355,20 +448,24 @@ class JointObservationTests(unittest.TestCase):
         self.assertEqual((confirmation["operation_id"], confirmation["floor"], confirmation["floor_source"]),
                          (delta["operation_id"], 14, "confirmed_battle_route"))
 
-    def test_event_forecast_uses_the_live_note_rule(self):
-        from custom.climb_tower_neural import event_rules
-        from custom.climb_tower_neural.joint import inputs
-        marginal = inputs.event_branches(105, 10502)
-        self.assertEqual({branch["coin_delta"]: branch["p"] for branch in marginal},
-                         {650: Fraction(200, 389), -200: Fraction(189, 389)})
-        effect = dict(event_rules.note_descriptor(12002), selection="specified",
-                      melody="melody_of_aqua", count=4, probability=[1, 3])
-        inputs._note_outcomes.cache_clear()
-        self.addCleanup(inputs._note_outcomes.cache_clear)
-        with patch.dict(event_rules.RULES["note_effects"], {"12002": effect}):
-            branches = inputs.event_branches(120, 12002)
-        self.assertEqual([(b["p"], b["specified_note"], b["specified_count"]) for b in branches],
-                         [(Fraction(2, 3), None, 0), (Fraction(1, 3), IDS["melody_of_aqua"], 4)])
+    def test_event_indices_match_the_shipped_outcomes(self):
+        from custom.climb_tower_neural.critic.environment import sim
+        from custom.climb_tower_neural.joint._features import EVENT_IDS
+        from custom.climb_tower_neural.joint.inputs import encode_options
+        from custom.climb_tower_neural.event_rules import note_descriptor
+        from custom.climb_tower_neural.paths import MODULE_ROOT
+        import json
+
+        plans = [(sim.Action("EVENT_OPTION", oid), ()) for oid in (10502, 12002)]
+        indices = encode_options(SimpleNamespace(full_stock=()), plans)["event"]
+        self.assertEqual([EVENT_IDS[i] for i in indices], [10502, 12002])
+        model = json.loads((MODULE_ROOT / "model.json").read_text(encoding="utf-8"))
+        with np.load(MODULE_ROOT / model["checkpoint"]) as weights:
+            gamble, notes = weights["net.outcomes"][indices]
+        self.assertAlmostEqual(gamble[5] * 500, (650 * 200 - 200 * 189) / 389, places=4)
+        effect = note_descriptor(12002)
+        n, d = effect["probability"]
+        self.assertAlmostEqual(notes[3] * 10, effect["count"] * n / d)
 
 
 if __name__ == "__main__":

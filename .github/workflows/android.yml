@@ -137,8 +137,6 @@ jobs:
 
       - name: Deploy MaaFramework runtime
         working-directory: vendor/MaaFwApp
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/setup_maa_framework.py --abi arm64-v8a
 

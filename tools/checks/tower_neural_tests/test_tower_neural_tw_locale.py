@@ -1,5 +1,6 @@
 """Taiwan-server catalogues and text consumed by the shared tower flow."""
 import json
+import re
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -66,6 +67,11 @@ class TaiwanTowerLocaleTests(unittest.TestCase):
             resolved, _, _ = resolve_disc_name(name)
             self.assertIsNotNone(resolved, disc["id"])
             self.assertEqual(resolved["id"], disc["id"])
+
+    def test_taiwan_bag_skill_tab_reads_the_client_label(self):
+        overrides = load(PIPELINE / "tw/pipeline/climb_tower/climb_tower_agent_sub_bag.json")
+        expected = overrides["星塔_背包_打开秘纹技能_agent"]["recognition"]["param"]["expected"]
+        self.assertTrue(any(re.search(pattern, "祕紋技能") for pattern in expected))
 
     def test_taiwan_overrides_only_declare_existing_base_nodes(self):
         for path in sorted((PIPELINE / "tw/pipeline/climb_tower").glob("climb_tower_neural*.json")):

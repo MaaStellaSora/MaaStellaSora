@@ -1,0 +1,76 @@
+"""Taiwan-server catalogues and text consumed by the shared tower flow."""
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "agent"))
+
+from custom.climb_tower_neural.event_mapping import TEXT, match_event
+from custom.climb_tower_neural.event_rules import QUIZZES, RULES
+from custom.climb_tower_neural.language import SUPPORTED_LANGUAGES, catalog_name_field
+from custom.climb_tower_neural.note_catalog import load_rules
+from custom.climb_tower_neural.note_setup_reader import resolve_disc_name
+
+
+DATA = ROOT / "agent/custom/climb_tower_neural/data"
+PIPELINE = ROOT / "assets/resource"
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class TaiwanTowerLocaleTests(unittest.TestCase):
+    def test_region_uses_taiwan_catalogue_names(self):
+        self.assertIn("tw", SUPPORTED_LANGUAGES)
+        self.assertEqual(catalog_name_field("tw"), "name_zh_tw")
+
+    def test_every_catalog_row_has_a_taiwan_name(self):
+        potentials = load(DATA / "potential_name_catalog.json")["potentials"]
+        characters = load(DATA / "character_name_catalog.json")["characters"]
+        unnamed = [row["potential_id"] for row in potentials if not row.get("name_zh_tw")]
+        self.assertEqual(unnamed, [514414, 514415])
+        self.assertNotIn("!NONEED!", {row.get("name_zh_tw") for row in potentials})
+        self.assertTrue(all(row.get("name_zh_tw") for row in characters))
+
+    def test_event_text_covers_the_shared_menus(self):
+        cn, tw = TEXT["cn"], TEXT["tw"]
+        self.assertEqual(set(tw["questions"]), set(cn["questions"]))
+        self.assertEqual(set(tw["options"]), set(cn["options"]))
+        for option, row in tw["options"].items():
+            self.assertEqual(len(row["labels"]), len(cn["options"][option]["labels"]), option)
+            self.assertTrue(row["consequence"], option)
+        self.assertTrue(all(len(rows) == 4 for rows in tw["questions"].values()))
+
+    def test_taiwan_menu_text_resolves_the_visible_events(self):
+        for event, ids in RULES["menus"].items():
+            if len(ids) < 2 or str(event) not in TEXT["tw"]["questions"]:
+                continue
+            choices = [SimpleNamespace(text=TEXT["tw"]["options"][str(option)]["labels"][0],
+                                       consequence=TEXT["tw"]["options"][str(option)]["consequence"])
+                       for option in ids]
+            matched = match_event(choices, question=TEXT["tw"]["questions"][str(event)][0], language="tw")
+            correct = QUIZZES[event]["correct_option_id"] if event in QUIZZES else None
+            expected = ((int(event), {ids.index(correct): correct}) if correct is not None
+                        else (int(event), dict(enumerate(ids))))
+            self.assertEqual(matched, expected, event)
+
+    def test_taiwan_disc_names_resolve_to_their_ids(self):
+        for disc in load_rules()["discs"]:
+            name = disc.get("name_zh_tw")
+            if not name:
+                continue
+            resolved, _, _ = resolve_disc_name(name)
+            self.assertIsNotNone(resolved, disc["id"])
+            self.assertEqual(resolved["id"], disc["id"])
+
+    def test_taiwan_overrides_only_declare_existing_base_nodes(self):
+        for path in sorted((PIPELINE / "tw/pipeline/climb_tower").glob("climb_tower_neural*.json")):
+            base = load(PIPELINE / "base/pipeline/climb_tower" / path.name)
+            overrides = load(path)
+            self.assertLessEqual(set(overrides), set(base), path.name)
+            for node in overrides.values():
+                self.assertTrue(node.get("attach") or node["recognition"]["param"]["expected"], path.name)

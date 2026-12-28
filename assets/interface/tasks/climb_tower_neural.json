@@ -8,6 +8,7 @@
             ],
             "resource": [
                 "官服",
+                "台服",
                 "日服"
             ],
             "label": "$interface.tower_neural.task.label",

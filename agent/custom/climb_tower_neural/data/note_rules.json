@@ -86,56 +86,64 @@
             "name_ja": "朝靄",
             "name_zh": "朝霭",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "朝靄"
         },
         {
             "id": 211002,
             "name_ja": "長閑",
             "name_zh": "和煦",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "和煦"
         },
         {
             "id": 211003,
             "name_ja": "薄暮",
             "name_zh": "晚霞",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "晚霞"
         },
         {
             "id": 211004,
             "name_ja": "儚雲",
             "name_zh": "粉梦",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "粉夢"
         },
         {
             "id": 211005,
             "name_ja": "寒煙",
             "name_zh": "孤烟",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "孤煙"
         },
         {
             "id": 211006,
             "name_ja": "甘露",
             "name_zh": "甘露",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "甘露"
         },
         {
             "id": 211007,
             "name_ja": "希望",
             "name_zh": "希冀",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "希冀"
         },
         {
             "id": 211008,
             "name_ja": "帰路",
             "name_zh": "归途",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "歸途"
         },
         {
             "id": 212001,
@@ -144,63 +152,72 @@
             "aliases": [
                 "いただきま～す"
             ],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "盛宴"
         },
         {
             "id": 212002,
             "name_ja": "敵役たちの日常",
             "name_zh": "喧哗",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "喧嘩"
         },
         {
             "id": 212003,
             "name_ja": "死出の舞踏会",
             "name_zh": "极乐",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "極樂"
         },
         {
             "id": 212005,
             "name_ja": "情熱ステップ",
             "name_zh": "情热",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "熱情"
         },
         {
             "id": 212006,
             "name_ja": "幸運の光",
             "name_zh": "吉光",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "吉光"
         },
         {
             "id": 212007,
             "name_ja": "風に乗って",
             "name_zh": "乘风",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "乘風"
         },
         {
             "id": 212008,
             "name_ja": "スローライフ",
             "name_zh": "泡沫",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "泡沫"
         },
         {
             "id": 212009,
             "name_ja": "闇に消える",
             "name_zh": "黯灭",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "黯滅"
         },
         {
             "id": 212010,
             "name_ja": "強靭",
             "name_zh": "坚韧",
             "aliases": [],
-            "secondary_group_ids": []
+            "secondary_group_ids": [],
+            "name_zh_tw": "堅韌"
         },
         {
             "id": 213001,
@@ -209,7 +226,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30011
-            ]
+            ],
+            "name_zh_tw": "檸柚好奇"
         },
         {
             "id": 213002,
@@ -218,7 +236,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30021
-            ]
+            ],
+            "name_zh_tw": "季節波形"
         },
         {
             "id": 213003,
@@ -227,7 +246,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30031
-            ]
+            ],
+            "name_zh_tw": "熱夜的結束"
         },
         {
             "id": 213004,
@@ -236,7 +256,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30041
-            ]
+            ],
+            "name_zh_tw": "雙月怪盜"
         },
         {
             "id": 213005,
@@ -245,7 +266,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30051
-            ]
+            ],
+            "name_zh_tw": "★~嘭嘭少女~★"
         },
         {
             "id": 213006,
@@ -254,7 +276,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30061
-            ]
+            ],
+            "name_zh_tw": "晚安"
         },
         {
             "id": 213007,
@@ -263,7 +286,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30071
-            ]
+            ],
+            "name_zh_tw": "翡翠之夢"
         },
         {
             "id": 213008,
@@ -272,7 +296,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30081
-            ]
+            ],
+            "name_zh_tw": "小憩片刻"
         },
         {
             "id": 213009,
@@ -281,7 +306,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30091
-            ]
+            ],
+            "name_zh_tw": "「雨中」曲"
         },
         {
             "id": 213010,
@@ -290,7 +316,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30101
-            ]
+            ],
+            "name_zh_tw": "水蒸氣症候群"
         },
         {
             "id": 213011,
@@ -299,7 +326,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30111
-            ]
+            ],
+            "name_zh_tw": "喵律動"
         },
         {
             "id": 213012,
@@ -308,7 +336,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30121
-            ]
+            ],
+            "name_zh_tw": "問候星空"
         },
         {
             "id": 213013,
@@ -317,7 +346,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30131
-            ]
+            ],
+            "name_zh_tw": "秋日絮語"
         },
         {
             "id": 213014,
@@ -326,7 +356,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30141
-            ]
+            ],
+            "name_zh_tw": "騎士的鐵匠"
         },
         {
             "id": 213015,
@@ -335,7 +366,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30151
-            ]
+            ],
+            "name_zh_tw": "未聞芳名"
         },
         {
             "id": 213016,
@@ -344,7 +376,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30161
-            ]
+            ],
+            "name_zh_tw": "樊籠薔薇"
         },
         {
             "id": 213017,
@@ -353,7 +386,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30171
-            ]
+            ],
+            "name_zh_tw": "★~轉轉人生~★"
         },
         {
             "id": 213018,
@@ -362,7 +396,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30181
-            ]
+            ],
+            "name_zh_tw": "飲料採購日"
         },
         {
             "id": 213019,
@@ -371,7 +406,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30191
-            ]
+            ],
+            "name_zh_tw": "妄語"
         },
         {
             "id": 213020,
@@ -380,7 +416,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30201
-            ]
+            ],
+            "name_zh_tw": "閃靈"
         },
         {
             "id": 213021,
@@ -389,7 +426,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30211
-            ]
+            ],
+            "name_zh_tw": "靈驗頌歌"
         },
         {
             "id": 213022,
@@ -398,7 +436,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30221
-            ]
+            ],
+            "name_zh_tw": "詛咒愛河"
         },
         {
             "id": 213023,
@@ -407,7 +446,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30231
-            ]
+            ],
+            "name_zh_tw": "純白"
         },
         {
             "id": 213024,
@@ -416,7 +456,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30241
-            ]
+            ],
+            "name_zh_tw": "假日泡影"
         },
         {
             "id": 213025,
@@ -425,7 +466,8 @@
             "aliases": [],
             "secondary_group_ids": [
                 30251
-            ]
+            ],
+            "name_zh_tw": "甜蜜邀約"
         },
         {
             "id": 213026,
@@ -436,7 +478,8 @@
             ],
             "secondary_group_ids": [
                 30261
-            ]
+            ],
+            "name_zh_tw": "清掃時間到♥囉"
         },
         {
             "id": 214001,
@@ -448,7 +491,8 @@
             "secondary_group_ids": [
                 40011,
                 40012
-            ]
+            ],
+            "name_zh_tw": "貓神降歌"
         },
         {
             "id": 214002,
@@ -458,7 +502,8 @@
             "secondary_group_ids": [
                 40021,
                 40022
-            ]
+            ],
+            "name_zh_tw": "空與花與詩"
         },
         {
             "id": 214005,
@@ -468,7 +513,8 @@
             "secondary_group_ids": [
                 40051,
                 40052
-            ]
+            ],
+            "name_zh_tw": "晴之花"
         },
         {
             "id": 214006,
@@ -478,7 +524,8 @@
             "secondary_group_ids": [
                 40061,
                 40062
-            ]
+            ],
+            "name_zh_tw": "魔女的鞦韆"
         },
         {
             "id": 214007,
@@ -488,7 +535,8 @@
             "secondary_group_ids": [
                 40071,
                 40072
-            ]
+            ],
+            "name_zh_tw": "午夜，墮天使"
         },
         {
             "id": 214009,
@@ -498,7 +546,8 @@
             "secondary_group_ids": [
                 40091,
                 40092
-            ]
+            ],
+            "name_zh_tw": "「空白」的序章"
         },
         {
             "id": 214010,
@@ -508,7 +557,8 @@
             "secondary_group_ids": [
                 40101,
                 40102
-            ]
+            ],
+            "name_zh_tw": "沐光禱告"
         },
         {
             "id": 214011,
@@ -518,7 +568,8 @@
             "secondary_group_ids": [
                 40111,
                 40112
-            ]
+            ],
+            "name_zh_tw": "夏日午後的雨"
         },
         {
             "id": 214012,
@@ -528,7 +579,8 @@
             "secondary_group_ids": [
                 40121,
                 40122
-            ]
+            ],
+            "name_zh_tw": "狼貪虎視"
         },
         {
             "id": 214013,
@@ -538,7 +590,8 @@
             "secondary_group_ids": [
                 40131,
                 40132
-            ]
+            ],
+            "name_zh_tw": "遠航藍圖"
         },
         {
             "id": 214014,
@@ -548,7 +601,8 @@
             "secondary_group_ids": [
                 40141,
                 40142
-            ]
+            ],
+            "name_zh_tw": "甜言蜜果"
         },
         {
             "id": 214018,
@@ -558,7 +612,8 @@
             "secondary_group_ids": [
                 40181,
                 40182
-            ]
+            ],
+            "name_zh_tw": "冰檸與紅茶"
         },
         {
             "id": 214019,
@@ -568,7 +623,8 @@
             "secondary_group_ids": [
                 40191,
                 40192
-            ]
+            ],
+            "name_zh_tw": "一發破的"
         },
         {
             "id": 214020,
@@ -578,7 +634,8 @@
             "secondary_group_ids": [
                 40201,
                 40202
-            ]
+            ],
+            "name_zh_tw": "閃光之時"
         },
         {
             "id": 214021,
@@ -588,7 +645,8 @@
             "secondary_group_ids": [
                 40211,
                 40212
-            ]
+            ],
+            "name_zh_tw": "因緣而聚"
         },
         {
             "id": 214022,
@@ -598,7 +656,8 @@
             "secondary_group_ids": [
                 40221,
                 40222
-            ]
+            ],
+            "name_zh_tw": "午夜喵鈴"
         },
         {
             "id": 214023,
@@ -608,7 +667,8 @@
             "secondary_group_ids": [
                 40231,
                 40232
-            ]
+            ],
+            "name_zh_tw": "塗鴉彩虹"
         },
         {
             "id": 214025,
@@ -618,7 +678,8 @@
                 40252
             ],
             "name_zh": "就在你身后",
-            "name_ja": "スリップストリーム"
+            "name_ja": "スリップストリーム",
+            "name_zh_tw": "就在你身後"
         },
         {
             "id": 214026,
@@ -628,7 +689,8 @@
             "secondary_group_ids": [
                 40261,
                 40262
-            ]
+            ],
+            "name_zh_tw": "瀲灩故池水"
         },
         {
             "id": 214027,
@@ -638,7 +700,8 @@
             "secondary_group_ids": [
                 40271,
                 40272
-            ]
+            ],
+            "name_zh_tw": "龍飛鳳舞"
         },
         {
             "id": 214028,
@@ -648,7 +711,8 @@
             "secondary_group_ids": [
                 40281,
                 40282
-            ]
+            ],
+            "name_zh_tw": "白日花園"
         },
         {
             "id": 214030,
@@ -658,7 +722,8 @@
             "secondary_group_ids": [
                 40301,
                 40302
-            ]
+            ],
+            "name_zh_tw": "午後間隙"
         },
         {
             "id": 214031,
@@ -668,7 +733,8 @@
             "secondary_group_ids": [
                 40311,
                 40312
-            ]
+            ],
+            "name_zh_tw": "刀與斧的錚鳴"
         },
         {
             "id": 214032,
@@ -678,7 +744,8 @@
             "secondary_group_ids": [
                 40321,
                 40322
-            ]
+            ],
+            "name_zh_tw": "真相☆夢工廠"
         },
         {
             "id": 214033,
@@ -688,7 +755,8 @@
             "secondary_group_ids": [
                 40331,
                 40332
-            ]
+            ],
+            "name_zh_tw": "與骨共舞"
         },
         {
             "id": 214034,
@@ -698,7 +766,8 @@
                 40342
             ],
             "name_zh": "观众",
-            "name_ja": "熱狂的ステージ"
+            "name_ja": "熱狂的ステージ",
+            "name_zh_tw": "觀眾"
         },
         {
             "id": 214035,
@@ -708,7 +777,8 @@
                 40352
             ],
             "name_zh": "海猎时刻",
-            "name_ja": "海釣りの醍醐味"
+            "name_ja": "海釣りの醍醐味",
+            "name_zh_tw": "海獵時刻"
         },
         {
             "id": 214036,
@@ -718,7 +788,8 @@
             "secondary_group_ids": [
                 40361,
                 40362
-            ]
+            ],
+            "name_zh_tw": "迷途的朝聖者"
         },
         {
             "id": 214037,
@@ -728,7 +799,8 @@
             "secondary_group_ids": [
                 40371,
                 40372
-            ]
+            ],
+            "name_zh_tw": "抓住傳說"
         },
         {
             "id": 214038,
@@ -738,7 +810,8 @@
             "secondary_group_ids": [
                 40381,
                 40382
-            ]
+            ],
+            "name_zh_tw": "波光漫游"
         },
         {
             "id": 214039,
@@ -748,7 +821,8 @@
             "secondary_group_ids": [
                 40391,
                 40392
-            ]
+            ],
+            "name_zh_tw": "夏日棲息地"
         },
         {
             "id": 214017,
@@ -758,7 +832,8 @@
             "secondary_group_ids": [
                 40171,
                 40172
-            ]
+            ],
+            "name_zh_tw": "花火"
         },
         {
             "id": 214040,
@@ -768,7 +843,8 @@
             "secondary_group_ids": [
                 40401,
                 40402
-            ]
+            ],
+            "name_zh_tw": "勇氣之拳"
         },
         {
             "id": 214015,
@@ -778,7 +854,8 @@
             "secondary_group_ids": [
                 40151,
                 40152
-            ]
+            ],
+            "name_zh_tw": "鹿鳴"
         },
         {
             "id": 214024,
@@ -788,7 +865,8 @@
             "secondary_group_ids": [
                 40241,
                 40242
-            ]
+            ],
+            "name_zh_tw": "一二三，跳！"
         },
         {
             "id": 214048,
@@ -798,7 +876,8 @@
             "secondary_group_ids": [
                 40481,
                 40482
-            ]
+            ],
+            "name_zh_tw": "雪夜驚喜"
         },
         {
             "id": 214041,
@@ -808,7 +887,8 @@
             "secondary_group_ids": [
                 40411,
                 40412
-            ]
+            ],
+            "name_zh_tw": "啟程的禮物"
         },
         {
             "id": 214004,
@@ -818,7 +898,8 @@
             "secondary_group_ids": [
                 40041,
                 40042
-            ]
+            ],
+            "name_zh_tw": "仙蹤良夢"
         },
         {
             "id": 214043,
@@ -828,7 +909,8 @@
             "secondary_group_ids": [
                 40431,
                 40432
-            ]
+            ],
+            "name_zh_tw": "革新的萌芽"
         },
         {
             "id": 214044,
@@ -838,7 +920,8 @@
             "secondary_group_ids": [
                 40441,
                 40442
-            ]
+            ],
+            "name_zh_tw": "羅帷春染歲朝新"
         },
         {
             "id": 214042,
@@ -848,7 +931,8 @@
             "secondary_group_ids": [
                 40421,
                 40422
-            ]
+            ],
+            "name_zh_tw": "酒暖燈明時"
         },
         {
             "id": 214016,
@@ -858,7 +942,8 @@
             "secondary_group_ids": [
                 40161,
                 40162
-            ]
+            ],
+            "name_zh_tw": "春日紀事"
         },
         {
             "id": 214046,
@@ -868,7 +953,8 @@
             "secondary_group_ids": [
                 40461,
                 40462
-            ]
+            ],
+            "name_zh_tw": "冬夜後的黎明"
         },
         {
             "id": 214008,
@@ -878,7 +964,8 @@
             "secondary_group_ids": [
                 40081,
                 40082
-            ]
+            ],
+            "name_zh_tw": "飛越青空"
         },
         {
             "id": 214047,
@@ -888,7 +975,8 @@
             "secondary_group_ids": [
                 40471,
                 40472
-            ]
+            ],
+            "name_zh_tw": "信箋乘風而去"
         },
         {
             "id": 214045,
@@ -898,7 +986,8 @@
             "secondary_group_ids": [
                 40451,
                 40452
-            ]
+            ],
+            "name_zh_tw": "繁花幻夢"
         },
         {
             "id": 214050,
@@ -908,7 +997,8 @@
             "secondary_group_ids": [
                 40501,
                 40502
-            ]
+            ],
+            "name_zh_tw": "夜宴謎影"
         },
         {
             "id": 214049,
@@ -918,7 +1008,8 @@
             "secondary_group_ids": [
                 40491,
                 40492
-            ]
+            ],
+            "name_zh_tw": "星光的印記"
         },
         {
             "id": 214051,
@@ -928,7 +1019,8 @@
             "secondary_group_ids": [
                 40511,
                 40512
-            ]
+            ],
+            "name_zh_tw": "星之所向"
         },
         {
             "id": 214003,
@@ -938,7 +1030,8 @@
             "secondary_group_ids": [
                 40031,
                 40032
-            ]
+            ],
+            "name_zh_tw": "你與我相似"
         },
         {
             "id": 214054,
@@ -948,7 +1041,8 @@
             "secondary_group_ids": [
                 40541,
                 40542
-            ]
+            ],
+            "name_zh_tw": "箱庭小樂園"
         },
         {
             "id": 214052,
@@ -958,7 +1052,8 @@
             "secondary_group_ids": [
                 40521,
                 40522
-            ]
+            ],
+            "name_zh_tw": "奇跡一觸"
         },
         {
             "id": 214029,
@@ -968,7 +1063,8 @@
             "secondary_group_ids": [
                 40291,
                 40292
-            ]
+            ],
+            "name_zh_tw": "貓之祕寶"
         },
         {
             "id": 214053,
@@ -978,7 +1074,8 @@
             "secondary_group_ids": [
                 40531,
                 40532
-            ]
+            ],
+            "name_zh_tw": "歡聚時刻"
         },
         {
             "id": 214055,
@@ -988,7 +1085,8 @@
             "secondary_group_ids": [
                 40551,
                 40552
-            ]
+            ],
+            "name_zh_tw": "浮光掠影"
         },
         {
             "id": 214056,
@@ -998,7 +1096,8 @@
             "secondary_group_ids": [
                 40561,
                 40562
-            ]
+            ],
+            "name_zh_tw": "斑駁夏影"
         },
         {
             "id": 214057,
@@ -1008,7 +1107,8 @@
             "secondary_group_ids": [
                 40571,
                 40572
-            ]
+            ],
+            "name_zh_tw": "伴我航行"
         },
         {
             "id": 214058,
@@ -1018,7 +1118,8 @@
             "secondary_group_ids": [
                 40581,
                 40582
-            ]
+            ],
+            "name_zh_tw": "夏日進行曲"
         },
         {
             "id": 214059,
@@ -1028,7 +1129,8 @@
             "secondary_group_ids": [
                 40591,
                 40592
-            ]
+            ],
+            "name_zh_tw": "飛吧，籠中鳥"
         },
         {
             "id": 214060,
@@ -1038,7 +1140,8 @@
             "secondary_group_ids": [
                 40601,
                 40602
-            ]
+            ],
+            "name_zh_tw": "榮耀時刻"
         },
         {
             "id": 214061,
@@ -1048,7 +1151,8 @@
             "secondary_group_ids": [
                 40611,
                 40612
-            ]
+            ],
+            "name_zh_tw": "睡前童話"
         },
         {
             "id": 214062,
@@ -1058,7 +1162,8 @@
             "secondary_group_ids": [
                 40621,
                 40622
-            ]
+            ],
+            "name_zh_tw": "夢盡於昔"
         },
         {
             "id": 214063,
@@ -1068,7 +1173,8 @@
                 40632
             ],
             "name_zh": "回到夏日的出口",
-            "name_ja": "陽炎の向こう側"
+            "name_ja": "陽炎の向こう側",
+            "name_zh_tw": "回到夏日的出口"
         },
         {
             "id": 214064,
@@ -1078,7 +1184,8 @@
                 40642
             ],
             "name_zh": "决战暗黑之巅",
-            "name_ja": "降臨せし漆黒"
+            "name_ja": "降臨せし漆黒",
+            "name_zh_tw": "決戰暗黑之巔"
         },
         {
             "id": 214065,
@@ -1088,7 +1195,8 @@
                 40652
             ],
             "name_zh": "终将抵达",
-            "name_ja": "想いをつなぐ"
+            "name_ja": "想いをつなぐ",
+            "name_zh_tw": "終將抵達"
         },
         {
             "id": 214066,
@@ -1098,7 +1206,8 @@
             "secondary_group_ids": [
                 40661,
                 40662
-            ]
+            ],
+            "name_zh_tw": "指引前路的啟明星"
         },
         {
             "id": 214067,
@@ -1108,7 +1217,8 @@
             "secondary_group_ids": [
                 40671,
                 40672
-            ]
+            ],
+            "name_zh_tw": "永恆的閃耀"
         },
         {
             "id": 214068,
@@ -1118,7 +1228,8 @@
                 40682
             ],
             "name_zh": "帐幕下的酣梦",
-            "name_ja": "地図に夢見て"
+            "name_ja": "地図に夢見て",
+            "name_zh_tw": "帳幕下的酣夢"
         },
         {
             "id": 214069,
@@ -1128,7 +1239,8 @@
                 40692
             ],
             "name_zh": "紧急救援",
-            "name_ja": "隊長のつとめ"
+            "name_ja": "隊長のつとめ",
+            "name_zh_tw": "緊急救援"
         },
         {
             "id": 214070,
@@ -1138,7 +1250,8 @@
                 40702
             ],
             "name_zh": "乐在其中",
-            "name_ja": "幸せの秘密"
+            "name_ja": "幸せの秘密",
+            "name_zh_tw": "樂在其中"
         },
         {
             "id": 214071,
@@ -1148,7 +1261,8 @@
                 40712
             ],
             "name_zh": "欢迎回家",
-            "name_ja": "おかえりなさい"
+            "name_ja": "おかえりなさい",
+            "name_zh_tw": "歡迎回家"
         },
         {
             "id": 214072,
@@ -1158,7 +1272,8 @@
                 40722
             ],
             "name_zh": "掌间星芒",
-            "name_ja": "小さな星明かり"
+            "name_ja": "小さな星明かり",
+            "name_zh_tw": "掌間星芒"
         },
         {
             "id": 214073,
@@ -1168,7 +1283,8 @@
                 40732
             ],
             "name_zh": "谢幕时刻",
-            "name_ja": "カーテンコール"
+            "name_ja": "カーテンコール",
+            "name_zh_tw": "謝幕時刻"
         }
     ],
     "concerto_groups": {

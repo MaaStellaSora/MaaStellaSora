@@ -26,7 +26,7 @@ BAG_CONCERTO_REGIONS = tuple(map(tuple, CONCERTO_RULES["card_regions"]))
 def _disc_aliases():
     aliases = defaultdict(list)
     for disc in load_rules()["discs"]:
-        for name in (disc["name_ja"], disc["name_zh"], *disc.get("aliases", ())):
+        for name in (disc["name_ja"], disc["name_zh"], disc.get("name_zh_tw"), *disc.get("aliases", ())):
             key = clean_name(name)
             if key and disc not in aliases[key]:
                 aliases[key].append(disc)
@@ -59,6 +59,7 @@ def _read_main_disc(context, image, slot, roi):
     return {"slot": slot, "id": disc["id"] if disc else None,
             "name_ja": disc["name_ja"] if disc else None,
             "name_zh": disc["name_zh"] if disc else None,
+            "name_zh_tw": disc.get("name_zh_tw") if disc else None,
             "secondary_group_ids": disc["secondary_group_ids"] if disc else [],
             "status": "confirmed" if disc else "unmapped" if complete else "unknown",
             "mapping_status": "catalogue" if disc else "unmapped",

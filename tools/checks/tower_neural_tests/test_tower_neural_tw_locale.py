@@ -68,6 +68,10 @@ class TaiwanTowerLocaleTests(unittest.TestCase):
             self.assertIsNotNone(resolved, disc["id"])
             self.assertEqual(resolved["id"], disc["id"])
 
+    def test_taiwan_shop_catalogue_accepts_the_simplified_pummel_read(self):
+        names = load(ROOT / "agent/custom/climb_tower/climb_tower_shop/item_translations.json")
+        self.assertIn("强攻之音", names["melody_of_pummel"]["tw"])
+
     def test_taiwan_bag_skill_tab_reads_the_client_label(self):
         overrides = load(PIPELINE / "tw/pipeline/climb_tower/climb_tower_agent_sub_bag.json")
         expected = overrides["星塔_背包_打开秘纹技能_agent"]["recognition"]["param"]["expected"]

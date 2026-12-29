@@ -6,7 +6,7 @@ from custom.climb_tower.climb_tower_potential.context import Potential
 from . import ui_flow
 from .critic.rules import MAX_POTENTIAL_LEVEL
 from .name_matching import clean_name
-from .pages import CHOICE_RESULT_PAGES, classify
+from .pages import TOWER_PAGES, classify
 from .potential_holdings import PotentialObservationIncomplete
 from .potential_identity import resolve_card_bindings
 from .potential_reading import (
@@ -213,8 +213,8 @@ def read_potential_take_page(screen, pending, *, buttons=None, target_selected: 
 
 def outside_potential_page(screen):
     """Name the page that has replaced the offer."""
-    page = classify(screen.context, screen.image, candidates=CHOICE_RESULT_PAGES)
-    if page not in CHOICE_RESULT_PAGES - {"potential"}:
+    page = classify(screen.context, screen.image, candidates=TOWER_PAGES)
+    if page not in TOWER_PAGES - {"potential"}:
         return None
     if page == "field":
         # The field HUD can also show behind an opening potential overlay.

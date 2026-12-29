@@ -96,7 +96,8 @@ class ShopFlow:
             if data.refresh_remaining_observed > 0 and data.refresh_cost <= 0:
                 missing.append("refresh_cost")
         return self.stop_for_missing(missing,
-            reason="shop_action_unconfirmed", observed_shop_page=self.interactor.last_shop_page)
+            reason="shop_action_unconfirmed",
+            observed_shop_page=classify(self.context, self.interactor.image, SHOP_PAGES))
 
     def navigation_failed(self):
         return self.stop_for_missing(["confirmed_shop_page"], reason="shop_navigation_unconfirmed",
@@ -138,9 +139,7 @@ class ShopFlow:
 
     def decision_ready(self, context, image):
         # Only the Pipeline may resume navigation after an inventory check.
-        if self.page_restored or classify(context, image, candidates=SHOP_PAGES | {"bag", "potential"}) in SHOP_PAGES:
-            return ui_flow.HIT
-        return None
+        return ui_flow.HIT if self.page_restored or classify(context, image, SHOP_PAGES) else None
 
     def choose(self):
         self.page_restored = True

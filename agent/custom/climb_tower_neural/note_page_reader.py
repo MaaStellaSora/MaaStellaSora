@@ -2,11 +2,11 @@
 from .image_ops import normalize_image
 from .note_ocr import locate_inventory_bar, read_inventory, retain_read_conflicts
 from .note_setup_reader import read_setup, read_settlement
-from .pages import BY_NAME
+from .pages import PAGES, SETTLEMENT_NODE
 from .ui_flow import read_until
 
 
-INVENTORY_ANCHORS = {"result": BY_NAME["note_confirm"].node, "event": BY_NAME["event"].node}
+INVENTORY_ANCHORS = {"result": PAGES["note_confirm"], "event": PAGES["event"]}
 
 
 def read_starting_supply(context, image, node, logger):
@@ -80,7 +80,7 @@ def read_settlement_page(context, image, order):
         if inventory["complete"] and actual and actual["complete"]:
             return True
 
-    read_until(context, observe, initial_image=image, anchor=BY_NAME["settlement"].node)
+    read_until(context, observe, initial_image=image, anchor=SETTLEMENT_NODE)
     if actual is None:
         actual = dict(actual_concertos=[], score=None, complete=False, reason="settlement_page_not_confirmed")
     return inventory or _missing_bar(), actual

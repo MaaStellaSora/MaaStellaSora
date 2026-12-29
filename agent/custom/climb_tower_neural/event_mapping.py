@@ -164,8 +164,3 @@ def match_event(choices, *, question, language):
         correct = QUIZZES[event]["correct_option_id"]
         return event, {order.index(correct): correct}
     return event, dict(enumerate(order))
-
-
-def compatible_questions(previous, current):
-    """Reject a changed dialogue when both frames carry question text."""
-    return not previous or not current or _similarity(current, previous) >= MINIMUM_SCORE

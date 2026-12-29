@@ -11,7 +11,7 @@ from . import RuntimeCallback, ui_flow
 from .decision_log import log_adjustments
 from .interactor import Interactor
 from .ocr_number import assess_ocr_number
-from .pages import BY_NAME
+from .pages import SETTLEMENT_NODE
 from .settlement_counts import check_potential_counts
 
 
@@ -38,7 +38,7 @@ class SettlementReader(RuntimeCallback, CustomAction):
                     observed["potential_counts"][conflict["ui_position"] - 1] = None
             return True if level >= 0 and observed["potential_counts_complete"] else None
 
-        ui_flow.read_until(context, observe, initial_image=image, anchor=BY_NAME["settlement"].node)
+        ui_flow.read_until(context, observe, initial_image=image, anchor=SETTLEMENT_NODE)
         if context.tasker.stopping:
             return False
         collector = self.runtime.collector

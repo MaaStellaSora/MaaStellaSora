@@ -190,6 +190,11 @@
                     "pre_delay": 0
                 },
                 "星塔_节点_进入商店_agent": {
+                    "recognition": {
+                        "param": {
+                            "roi": [350, 262, 580, 66]
+                        }
+                    },
                     "pre_delay": 0
                 },
                 "星塔_点击背包按钮_agent": {
@@ -212,6 +217,11 @@
                     "post_delay": 0
                 },
                 "星塔_节点_商店_回到商店层_agent": {
+                    "recognition": {
+                        "param": {
+                            "roi": [350, 262, 580, 66]
+                        }
+                    },
                     "pre_delay": 0,
                     "post_delay": 0
                 },

@@ -3,12 +3,12 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
 from . import RuntimeCallback, ui_flow
-from .event_mapping import compatible_questions, match_event
+from .event_mapping import match_event
 from .event_reader import read_menu_text
 from .events import analyze_model_event, read_event_menu, stop_on_incomplete_menu
 from .language import configured_language
 from .note_interval import NoteEffect, NoteEventChoice
-from .pages import CHOICE_RESULT_PAGES, classify
+from .pages import TOWER_PAGES, classify, on_page
 
 
 def _event_choice_record(decision):
@@ -85,19 +85,18 @@ class NoteEventClick(RuntimeCallback, CustomAction):
     FIRST_CLICK = "星塔_神经网络_事件_点击"
 
     def _current_choice(self, context, image, cached):
-        if classify(context, image, candidates=CHOICE_RESULT_PAGES) != "event":
+        """Locate the decided option again while the same event is on screen."""
+        if not on_page(context, image, "event"):
             return None
         language = configured_language(context)
         question, choices = read_menu_text(context, image, language)
         event, options = cached.menu_identity
-        if len(choices) != len(options) or not compatible_questions(cached.page_key[0], question):
-            return None
-        if len({tuple(choice.box) for choice in choices}) != len(choices):
-            return None
         matched = match_event(choices, question=question, language=language)
-        if matched is None or matched[0] != event or set(matched[1].values()) != set(options) - {None}:
+        if matched is None or matched[0] != event:
             return None
-        index = next(i for i, option in matched[1].items() if option == options[cached.index])
+        index = next((i for i, option in matched[1].items() if option == options[cached.index]), None)
+        if index is None:
+            return None
         return dict(actual_box=list(choices[index].box), selected_ui_index=index,
                     observations=choices[index].observations)
 
@@ -127,28 +126,22 @@ class NoteEventClick(RuntimeCallback, CustomAction):
                 event_mapping=dict(event=cached.detail.get("event"), option=cached.detail.get("option")))
             return False
 
-        previous_transition = transition = None
-        transition_seen = False
+        transition = None
 
         def finish_waiting(context, image):
-            nonlocal previous_transition, transition, transition_seen
-            page = classify(context, image, candidates=CHOICE_RESULT_PAGES)
-            current = page if page in CHOICE_RESULT_PAGES - {"event"} else None
-            if current is not None:
-                transition_seen = True
-                if current == previous_transition:
-                    transition = current
-                    return ui_flow.HIT
-            previous_transition = current
-            return None
+            nonlocal transition
+            page = classify(context, image, TOWER_PAGES)
+            if page in (None, "event"):
+                return None
+            transition = page
+            return ui_flow.HIT
 
         def check_retry(context, image):
-            unchanged = not transition_seen and self._current_choice(context, image, cached)
-            return ui_flow.HIT if unchanged else None
+            return ui_flow.HIT if self._current_choice(context, image, cached) else None
 
         def retry_target(context, image):
             nonlocal evidence
-            current = None if transition_seen else self._current_choice(context, image, cached)
+            current = self._current_choice(context, image, cached)
             if not current:
                 return None
             evidence = dict(current, selection_basis="retry_menu_recognition")

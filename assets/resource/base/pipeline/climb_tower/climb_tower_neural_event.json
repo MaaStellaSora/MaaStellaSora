@@ -73,7 +73,7 @@
         ]
     },
     "星塔_神经网络_事件_结束等待": {
-        "description": "连续两帧确认同一转场结果；时限由父级 Pipeline 阶段负责。",
+        "description": "看到别的页面就算选完；时限由父级 Pipeline 阶段负责。",
         "recognition": {
             "type": "Custom",
             "param": {

@@ -7,7 +7,6 @@ from custom.climb_tower.climb_tower_shop.context import ITEM_ROIS
 from maa.custom_recognition import CustomRecognition
 
 from .. import RuntimeCallback
-from ..pages import classify
 from ..purchase_evidence import purchase_wallet_evidence
 from ..research_compaction import snapshot
 from ..ui_flow import failed_pipeline_step
@@ -76,14 +75,11 @@ class ShopItemPrice(RuntimeCallback, CustomRecognition):
         if context.tasker.stopping:
             return None
         params = json.loads(argv.custom_recognition_param)
-        if "before_coin" in params:
-            # Modal recognition precedes the shelf visible behind the dialog.
-            if classify(context, argv.image, candidates={"shop"}) != "shop":
-                return None
         roi = params["roi"]
         screen = ShopInteractor(context)
         screen.image = argv.image
-        if "before_coin" in params and screen.get_current_coin() != params["before_coin"]:
+        # A second click needs the shelf with the balance from before the first one.
+        if "before_coin" in params and not (screen.is_shopping() and screen.get_current_coin() == params["before_coin"]):
             return None
         price, box = screen.read_item_price(roi, standard_price(params["internal_name"], params["quantity"]))
         if price != params["price"]:

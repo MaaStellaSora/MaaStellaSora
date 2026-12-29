@@ -24,16 +24,17 @@ SPEND = NoteEffect("spend", "random", None, 1, (1, 1))
 
 
 class JointObservationTests(unittest.TestCase):
-    def test_bag_return_probes_target_first_but_preserves_priority(self):
-        target = pages.BY_NAME["event"].node
-        for names, expected in [((), False), (("event",), True), (("event", "potential"), False),
-                                (("event", "note_detail"), False)]:
-            visible = {pages.BY_NAME[name].node for name in names}
-            recognize = Mock(side_effect=lambda node, _: SimpleNamespace(hit=node in visible))
-            context = SimpleNamespace(tasker=SimpleNamespace(stopping=False), run_recognition=recognize)
-            self.assertEqual(_returned_page(context, None, "event"), expected)
-            if not names:
-                recognize.assert_called_once_with(target, None)
+    def test_only_the_pages_that_can_be_there_are_recognized(self):
+        context = SimpleNamespace(run_recognition=Mock(return_value=None))
+        self.assertIsNone(pages.classify(context, None, {"shop", "shop_main"}))
+        self.assertFalse(_returned_page(context, None, "event"))
+        self.assertEqual([call.args[0] for call in context.run_recognition.call_args_list],
+                         [pages.PAGES[page] for page in ("shop", "shop_main", "event")])
+
+    def test_an_opening_offer_is_not_taken_for_the_field_behind_it(self):
+        visible = {pages.PAGES["potential"], pages.PAGES["field"]}
+        context = SimpleNamespace(run_recognition=lambda node, _: SimpleNamespace(hit=node in visible))
+        self.assertEqual(pages.classify(context, None, pages.TOWER_PAGES), "potential")
 
     def test_bag_reuses_only_positions_and_searches_again_for_new_fractions(self):
         context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))

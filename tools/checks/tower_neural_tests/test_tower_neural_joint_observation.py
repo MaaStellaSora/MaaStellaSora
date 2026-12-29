@@ -79,6 +79,13 @@ class JointObservationTests(unittest.TestCase):
                 setup = note_setup_reader.read_setup(None, np.zeros((720, 1280, 3), np.uint8))
             self.assertEqual((setup["starting_supply"]["melody_of_terra"], setup["supply_complete"]), expected)
 
+    def test_confirmed_route_books_every_battle_it_has_passed(self):
+        notes, _ = self.make_note_runtime()
+        notes.ledger.begin_run(dict(counts={}, complete=True), "光土")
+        notes.ledger.closed_battle_count = 4
+        self.assertTrue(notes.observe_natural_battle(6, floor=8, source_basis="observed_natural_reward_route"))
+        self.assertEqual([source.floor for source in notes.ledger._pending.sources], [7, 8])
+
     def test_potential_uses_the_return_frame_even_when_inventory_was_unreadable(self):
         notes = Mock()
         notes.prepare_menu_boundary.return_value = (None, False)

@@ -206,10 +206,10 @@ class NoteRuntime:
         """Use the route position only for the battle at that position."""
         self.confirm_battle_route(battle_count)
         accounted = self.ledger.closed_battle_count + self.ledger.pending_battle_count()
-        if battle_count == accounted + 1:
-            self._battle(floor, source_basis=source_basis)
-        elif battle_count == accounted and self.ledger.locate_pending_battle(floor, source_basis):
+        if battle_count == accounted and self.ledger.locate_pending_battle(floor, source_basis):
             self.floor = floor
+        for passed in BATTLE_ROUTE[accounted:battle_count]:
+            self._battle(passed, source_basis=source_basis)
         pending = self.ledger.pending_battle_count()
         return pending > 0 and battle_count == self.ledger.closed_battle_count + pending
 

@@ -7,5 +7,9 @@
     "jp": {
         "aliases": ["ja_jp"],
         "catalog_name_field": "name_ja_jp"
+    },
+    "tw": {
+        "aliases": ["zh_tw"],
+        "catalog_name_field": "name_zh_tw"
     }
 }

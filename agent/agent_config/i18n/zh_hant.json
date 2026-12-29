@@ -217,7 +217,7 @@
     "agent.custom.action.climb_tower_neural.event_mapping_unavailable": "[神經網路] 事件未匹配到規則，已停止。",
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[神經網路] 事件狀態未確認，已停止。",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[神經網路] 未能拿走潛能「{name}」，已停止。",
-    "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[神經網路] 預設讀取僅支援國服、日服，請選擇對應資源。",
+    "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[神經網路] 預設讀取僅支援國服、臺服、日服，請選擇對應資源。",
     "agent.custom.action.climb_tower_neural.preset_loaded": "當前預設：{party}  \\u000a潛能目標：{total} = {potential_targets}",
     "agent.custom.action.climb_tower_neural.sampling_config_load_failed": "[OCR採集] 無法讀取採集配置：{error}",
     "agent.custom.action.climb_tower_neural.sampling_database_failed": "[OCR採集] 本地資料庫暫未更新，當前局日誌已保留：{error}",

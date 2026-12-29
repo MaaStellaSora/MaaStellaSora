@@ -333,7 +333,7 @@
     "pipeline.邀约_对话选项按钮.focus.Node.Action.Starting": "하트 카드 없음, 기본 대화 선택지 선택",
     "interface.tower_neural.concerto_weight.label": "협주 배율",
     "interface.tower_neural.concerto_weight.description": "협주 1레벨을 잠재력 몇 레벨로 평가할지 설정합니다.<br>권장 범위는 0~5입니다. 값이 높을수록 협주를 우선하며 0으로 설정하면 잠재력만 고려합니다.<br>로그에는 기록 조정 후의 예상 점수가 표시됩니다.",
-    "interface.tower_neural.task.description": "이 모듈은 커뮤니티 기여자가 제공하는 신경망 기반 별의 탑 자동 등반 기능입니다. 기본 별의 탑 임무보다 더 많은 잠재력을 획득할 수 있으며, 잠재력 종류 수의 소프트 상한을 넘는 경우에도 대응할 수 있습니다.<br>사용 전에 팀과 목표 잠재력 프리셋을 설정한 뒤 홈 화면에서 시작하세요.<br>현재 베타 버전은 Windows x64 및 중국·일본 서버에서만 사용할 수 있습니다.<br>신경망 학습에는 많은 데이터가 필요합니다. 모듈 개발자가 모델을 개선할 수 있도록 데이터 공유를 켜 주시면 감사하겠습니다.",
+    "interface.tower_neural.task.description": "이 모듈은 커뮤니티 기여자가 제공하는 신경망 기반 별의 탑 자동 등반 기능입니다. 기본 별의 탑 임무보다 더 많은 잠재력을 획득할 수 있으며, 잠재력 종류 수의 소프트 상한을 넘는 경우에도 대응할 수 있습니다.<br>사용 전에 팀과 목표 잠재력 프리셋을 설정한 뒤 홈 화면에서 시작하세요.<br>현재 베타 버전은 Windows x64 및 중국·대만·일본 서버에서 사용할 수 있습니다.<br>신경망 학습에는 많은 데이터가 필요합니다. 모듈 개발자가 모델을 개선할 수 있도록 데이터 공유를 켜 주시면 감사하겠습니다.",
     "interface.tower_neural.task.label": "별의 탑 자동 등반 (신경망)",
     "interface.tower_neural.upload.description": "이 기능을 켜면 별의 탑 규칙을 파악하고 오류를 분석할 수 있도록 매 판의 게임 내 관측 데이터를 모듈 개발자와 공유합니다.<br>공유 데이터에는 개인 식별 정보나 스크린샷이 포함되지 않습니다.",
     "interface.tower_neural.upload.label": "데이터 공유로 모델 개선에 참여",

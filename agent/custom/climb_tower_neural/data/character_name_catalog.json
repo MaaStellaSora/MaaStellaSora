@@ -3,237 +3,284 @@
         {
             "character_id": 103,
             "name_ja_jp": "コハク",
-            "name_zh_cn": "琥珀"
+            "name_zh_cn": "琥珀",
+            "name_zh_tw": "琥珀"
         },
         {
             "character_id": 107,
             "name_ja_jp": "ティリア",
-            "name_zh_cn": "缇莉娅"
+            "name_zh_cn": "缇莉娅",
+            "name_zh_tw": "緹莉婭"
         },
         {
             "character_id": 108,
             "name_ja_jp": "カシミラ",
-            "name_zh_cn": "卡西米拉"
+            "name_zh_cn": "卡西米拉",
+            "name_zh_tw": "卡西米拉"
         },
         {
             "character_id": 110,
             "name_ja_jp": "フィレン",
-            "name_zh_cn": "翡冷翠"
+            "name_zh_cn": "翡冷翠",
+            "name_zh_tw": "翡冷翠"
         },
         {
             "character_id": 111,
             "name_ja_jp": "アヤメ",
-            "name_zh_cn": "鸢尾"
+            "name_zh_cn": "鸢尾",
+            "name_zh_tw": "鳶尾"
         },
         {
             "character_id": 112,
             "name_ja_jp": "セイナ",
-            "name_zh_cn": "尘沙"
+            "name_zh_cn": "尘沙",
+            "name_zh_tw": "塵沙"
         },
         {
             "character_id": 113,
             "name_ja_jp": "シーミャオ",
-            "name_zh_cn": "师渺"
+            "name_zh_cn": "师渺",
+            "name_zh_tw": "師渺"
         },
         {
             "character_id": 114,
             "name_ja_jp": "シャトン",
-            "name_zh_cn": "猫眼"
+            "name_zh_cn": "猫眼",
+            "name_zh_tw": "貓眼"
         },
         {
             "character_id": 115,
             "name_ja_jp": "ホタル",
-            "name_zh_cn": "火垂"
+            "name_zh_cn": "火垂",
+            "name_zh_tw": "火垂"
         },
         {
             "character_id": 116,
             "name_ja_jp": "レイセン",
-            "name_zh_cn": "岭川"
+            "name_zh_cn": "岭川",
+            "name_zh_tw": "嶺川"
         },
         {
             "character_id": 117,
             "name_ja_jp": "ジンリン",
-            "name_zh_cn": "璟麟"
+            "name_zh_cn": "璟麟",
+            "name_zh_tw": "璟麟"
         },
         {
             "character_id": 118,
             "name_ja_jp": "クルニス",
-            "name_zh_cn": "科洛妮丝"
+            "name_zh_cn": "科洛妮丝",
+            "name_zh_tw": "柯洛妮絲"
         },
         {
             "character_id": 119,
             "name_ja_jp": "ナノハ",
-            "name_zh_cn": "花原"
+            "name_zh_cn": "花原",
+            "name_zh_tw": "花原"
         },
         {
             "character_id": 120,
             "name_ja_jp": "カナーチェ",
-            "name_zh_cn": "卡娜丝"
+            "name_zh_cn": "卡娜丝",
+            "name_zh_tw": "卡娜絲"
         },
         {
             "character_id": 121,
             "name_zh_cn": "枫",
+            "name_zh_tw": "楓",
             "name_ja_jp": "カエデ"
         },
         {
             "character_id": 123,
             "name_ja_jp": "アンズ",
-            "name_zh_cn": "杏子"
+            "name_zh_cn": "杏子",
+            "name_zh_tw": "杏子"
         },
         {
             "character_id": 125,
             "name_ja_jp": "フリージア",
-            "name_zh_cn": "苍兰"
+            "name_zh_cn": "苍兰",
+            "name_zh_tw": "蒼蘭"
         },
         {
             "character_id": 126,
             "name_ja_jp": "フローラ",
-            "name_zh_cn": "紫槿"
+            "name_zh_cn": "紫槿",
+            "name_zh_tw": "紫槿"
         },
         {
             "character_id": 127,
             "name_ja_jp": "テレサ",
-            "name_zh_cn": "特丽莎"
+            "name_zh_cn": "特丽莎",
+            "name_zh_tw": "特麗莎"
         },
         {
             "character_id": 130,
             "name_ja_jp": "トーナ",
-            "name_zh_cn": "多娜"
+            "name_zh_cn": "多娜",
+            "name_zh_tw": "多娜"
         },
         {
             "character_id": 132,
             "name_ja_jp": "ミネルバ",
-            "name_zh_cn": "密涅瓦"
+            "name_zh_cn": "密涅瓦",
+            "name_zh_tw": "密涅瓦"
         },
         {
             "character_id": 133,
             "name_ja_jp": "ナツカ",
-            "name_zh_cn": "夏花"
+            "name_zh_cn": "夏花",
+            "name_zh_tw": "夏花"
         },
         {
             "character_id": 134,
             "name_ja_jp": "フユカ",
-            "name_zh_cn": "冬香"
+            "name_zh_cn": "冬香",
+            "name_zh_tw": "冬香"
         },
         {
             "character_id": 135,
             "name_ja_jp": "ミスティ",
-            "name_zh_cn": "雾语"
+            "name_zh_cn": "雾语",
+            "name_zh_tw": "霧語"
         },
         {
             "character_id": 137,
             "name_ja_jp": "エレノア",
-            "name_zh_cn": "埃莉诺"
+            "name_zh_cn": "埃莉诺",
+            "name_zh_tw": "埃莉諾"
         },
         {
             "character_id": 139,
             "name_ja_jp": "エリー",
-            "name_zh_cn": "艾蕾"
+            "name_zh_cn": "艾蕾",
+            "name_zh_tw": "艾蕾"
         },
         {
             "character_id": 140,
             "name_ja_jp": "スパクル",
-            "name_zh_cn": "斯帕克拉"
+            "name_zh_cn": "斯帕克拉",
+            "name_zh_tw": "斯帕克拉"
         },
         {
             "character_id": 141,
             "name_ja_jp": "チーシア",
-            "name_zh_cn": "赤霞"
+            "name_zh_cn": "赤霞",
+            "name_zh_tw": "赤霞"
         },
         {
             "character_id": 142,
             "name_ja_jp": "コゼット",
-            "name_zh_cn": "珂赛特"
+            "name_zh_cn": "珂赛特",
+            "name_zh_tw": "珂賽特"
         },
         {
             "character_id": 143,
             "name_ja_jp": "レイス",
-            "name_zh_cn": "风影"
+            "name_zh_cn": "风影",
+            "name_zh_tw": "風影"
         },
         {
             "character_id": 144,
             "name_ja_jp": "チトセ",
-            "name_zh_cn": "千都世"
+            "name_zh_cn": "千都世",
+            "name_zh_tw": "千都世"
         },
         {
             "character_id": 145,
             "name_ja_jp": "オトハ",
-            "name_zh_cn": "乙叶"
+            "name_zh_cn": "乙叶",
+            "name_zh_tw": "乙葉"
         },
         {
             "character_id": 147,
             "name_ja_jp": "キャラメル",
-            "name_zh_cn": "焦糖"
+            "name_zh_cn": "焦糖",
+            "name_zh_tw": "焦糖"
         },
         {
             "character_id": 149,
             "name_ja_jp": "グレイ",
-            "name_zh_cn": "格芮"
+            "name_zh_cn": "格芮",
+            "name_zh_tw": "格芮"
         },
         {
             "character_id": 150,
             "name_ja_jp": "ラール",
-            "name_zh_cn": "菈露"
+            "name_zh_cn": "菈露",
+            "name_zh_tw": "菈露"
         },
         {
             "character_id": 155,
             "name_ja_jp": "シア",
-            "name_zh_cn": "希娅"
+            "name_zh_cn": "希娅",
+            "name_zh_tw": "希婭"
         },
         {
             "character_id": 156,
             "name_ja_jp": "ナズナ",
-            "name_zh_cn": "小禾"
+            "name_zh_cn": "小禾",
+            "name_zh_tw": "小禾"
         },
         {
             "character_id": 157,
             "name_ja_jp": "カリン",
-            "name_zh_cn": "花铃"
+            "name_zh_cn": "花铃",
+            "name_zh_tw": "花鈴"
         },
         {
             "character_id": 158,
             "name_ja_jp": "ラール（聖夜）",
-            "name_zh_cn": "菈露（圣夜）"
+            "name_zh_cn": "菈露（圣夜）",
+            "name_zh_tw": "聖夜菈露"
         },
         {
             "character_id": 159,
             "name_ja_jp": "クルニス（華服）",
-            "name_zh_cn": "科洛妮丝（新春）"
+            "name_zh_cn": "科洛妮丝（新春）",
+            "name_zh_tw": "緋春柯洛妮絲"
         },
         {
             "character_id": 160,
             "name_ja_jp": "ウィロー（水着）",
-            "name_zh_cn": "薇洛（盛夏）"
+            "name_zh_cn": "薇洛（盛夏）",
+            "name_zh_tw": "沐夏薇洛"
         },
         {
             "character_id": 161,
             "name_zh_cn": "优叶",
+            "name_zh_tw": "優葉",
             "name_ja_jp": "スグハ"
         },
         {
             "character_id": 162,
             "name_ja_jp": "セイナ（原点）",
-            "name_zh_cn": "尘沙（源初）"
+            "name_zh_cn": "尘沙（源初）",
+            "name_zh_tw": "破曉塵沙"
         },
         {
             "character_id": 166,
             "name_ja_jp": "ナズナ（聖夜）",
-            "name_zh_cn": "小禾（圣夜）"
+            "name_zh_cn": "小禾（圣夜）",
+            "name_zh_tw": "聖夜小禾"
         },
         {
             "character_id": 997,
             "name_ja_jp": "太古ノ巨神兵（左手）",
-            "name_zh_cn": "魔侍巨像（左手）"
+            "name_zh_cn": "魔侍巨像（左手）",
+            "name_zh_tw": "魔侍巨像（左手）"
         },
         {
             "character_id": 998,
             "name_ja_jp": "太古ノ巨神兵（右手）",
-            "name_zh_cn": "魔侍巨像（右手）"
+            "name_zh_cn": "魔侍巨像（右手）",
+            "name_zh_tw": "魔侍巨像（右手）"
         },
         {
             "character_id": 999,
             "name_ja_jp": "太古ノ巨神兵",
-            "name_zh_cn": "魔侍巨像"
+            "name_zh_cn": "魔侍巨像",
+            "name_zh_tw": "魔侍巨像"
         }
     ]
 }

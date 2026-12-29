@@ -21,7 +21,8 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
         entry = task["task"][0]["pipeline_override"][close]
         prompt, = entry["recognition"]["param"]["all_of"]
         for region, label, dialogue in (("base", "点击空白处继续", "接下来的路也请继续"),
-                                        ("jp", "タップして続ける", "深夜まで仕事を続けること！")):
+                                        ("jp", "タップして続ける", "深夜まで仕事を続けること！"),
+                                        ("tw", "點選空白處繼續", "接下來的路也請繼續")):
             path = assets / "resource" / region / "pipeline/climb_tower/climb_tower_neural_note.json"
             patterns = json.loads(path.read_text(encoding="utf-8"))[prompt]["recognition"]["param"]["expected"]
             self.assertTrue(any(re.search(pattern, label) for pattern in patterns))
@@ -44,6 +45,7 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
         filename = "pipeline/climb_tower/climb_tower_neural_settlement.json"
         base = json.loads((root / "assets/resource/base" / filename).read_text(encoding="utf-8"))
         jp = json.loads((root / "assets/resource/jp" / filename).read_text(encoding="utf-8"))
+        tw = json.loads((root / "assets/resource/tw" / filename).read_text(encoding="utf-8"))
         switch = "星塔_神经网络_结算切秘纹页"
         waiting = "星塔_神经网络_结算等待秘纹验收"
         verify = "星塔_神经网络_结算秘纹验收"
@@ -62,7 +64,7 @@ class TowerNeuralTerminalFlowTests(unittest.TestCase):
                          ["星塔_保存记录_agent", "星塔_神经网络_结算保存图形"])
         self.assertEqual(scan["recognition"], base[verify]["recognition"])
         self.assertEqual(scan["recognition"], base[save]["recognition"])
-        for region, label in ((base, "秘纹技能"), (jp, "ロスレコスキル")):
+        for region, label in ((base, "秘纹技能"), (jp, "ロスレコスキル"), (tw, "祕紋技能")):
             pattern, = region[switch]["recognition"]["param"]["expected"]
             self.assertRegex(label, pattern)
         runtime = SimpleNamespace(notes=SimpleNamespace(observes_inventory=True), note_decisions=Mock(), tracker=None)

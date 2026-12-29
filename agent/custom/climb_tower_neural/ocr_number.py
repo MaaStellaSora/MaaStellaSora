@@ -2,12 +2,15 @@
 import re
 
 
-DECIMAL_AMOUNT = re.compile(r"(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)")
+# 单独一个 0 有时被认成 C，实机两局都发生在钱包恰好花光时。
+DECIMAL_AMOUNT = re.compile(r"(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+|[Cc])")
 
 
 def decimal_amount(text):
     text = text.strip()
-    return int(text.replace(",", "")) if DECIMAL_AMOUNT.fullmatch(text) else None
+    if not DECIMAL_AMOUNT.fullmatch(text):
+        return None
+    return 0 if text in "Cc" else int(text.replace(",", ""))
 
 
 def assess_amount(accepted, observed):

@@ -39,7 +39,7 @@ class EventPrepare(RuntimeCallback, CustomAction):
                 return False
             restored, _ = self.runtime.note_decisions.prepare_decision_inventory(
                 context, reading.image, "event", payment_visible=reading.note_payment_visible)
-            if not restored:
+            if not restored and not context.tasker.stopping:
                 self.runtime.stop_model(context, "event_model_inputs_unconfirmed", phase="event", missing=("note_inventory",))
             return restored and not context.tasker.stopping
 

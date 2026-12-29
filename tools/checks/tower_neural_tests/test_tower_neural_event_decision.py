@@ -82,6 +82,20 @@ def analyze_event(runtime, context, argv, reading):
 
 
 class TowerNeuralEventDecisionTests(unittest.TestCase):
+    def test_stopping_by_hand_during_the_bag_visit_is_not_a_model_stop(self):
+        _, runtime, context, argv = event_fixture()
+        runtime.confirm_start, runtime.ensure_tracker = Mock(), Mock(return_value=True)
+
+        def stopped(*args, **kwargs):
+            context.tasker.stopping = True
+            return False, None
+
+        runtime.note_decisions.prepare_decision_inventory = stopped
+        with patch.object(event_callbacks.ui_flow, "capture"), \
+                patch.object(event_callbacks, "read_event_menu", return_value=menu_read()):
+            self.assertFalse(event_callbacks.EventPrepare(runtime).run(context, argv))
+        runtime.stop_model.assert_not_called()
+
     def test_ignored_click_retries_latest_choice_and_commits_only_after_transition(self):
         tracker, runtime, context, argv = event_fixture()
         before = tracker.route

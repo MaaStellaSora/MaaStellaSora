@@ -140,6 +140,30 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
         handler._get_item_price = Mock(return_value=100)
         return handler, collector, readings
 
+    def test_refresh_keeps_first_paid_shelf_when_click_effect_hides_counter(self):
+        handler, collector, readings = self.make_handler()
+        ui = handler.interactor
+        ui.coins.update(before=1056, obscured=956)
+        ui.get_refresh_cost.return_value = 100
+        handler.data.refresh_remaining = handler.data.refresh_remaining_observed = 2
+        handler.data.refresh_cost = 100
+        self.assertTrue(handler.read_goods_page_info())
+        original = handler.stock_generation_id
+        ui.get_refresh_remaining.return_value = -1
+
+        def refresh_pipeline(context, entry, observers):
+            self.assertIsNotNone(observers["星塔_神经网络_商店_刷新结果"](context, "obscured"))
+
+        with patch.object(ui_flow, "run_observed_task", side_effect=refresh_pipeline) as task:
+            receipt = handler.refresh()
+        task.assert_called_once()
+        self.assertTrue(receipt.confirmed)
+        self.assertEqual((receipt.debit_coin, handler.data.refresh_remaining), (956, 1))
+        self.assertEqual(handler.data.refresh_remaining_basis, "confirmed_refresh_debit_and_new_stock")
+        self.assertNotEqual(handler.stock_generation_id, original)
+        record, = [call.kwargs for call in collector.emit.call_args_list if call.args[0] == "shop_refresh_result"]
+        self.assertEqual(record["wallet_observation_id"], readings[-1]["observation_id"])
+
     def test_last_refresh_accepts_identical_goods_and_links_its_final_frame_wallet(self):
         handler, collector, readings = self.make_handler()
         self.assertTrue(handler.read_goods_page_info())
@@ -218,7 +242,8 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                     self.assertEqual(handler.session.shelf_snapshot(), previous)
                     self.assertFalse(stock)
                     self.assertFalse(receipt["result"])
-                    self.assertIsNone(receipt["coin_after"])
+                    self.assertEqual(receipt["coin_after"], 330)
+                    self.assertFalse(receipt["operation_confirmed"])
                     continue
 
                 shelf = handler.session.shelf_snapshot()
@@ -273,7 +298,7 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
                 record = next(call.kwargs for call in collector.emit.call_args_list
                               if call.args[0] == "shop_refresh_result")
                 self.assertFalse(record["result"])
-                self.assertEqual(record["coin_after"], wallet if accepts_shelf else None)
+                self.assertEqual(record["coin_after"], wallet)
                 if accepts_shelf:
                     self.assertTrue(record["stock_read_complete"])
                     self.assertFalse(record["debit_confirmed"])
@@ -288,11 +313,13 @@ class TowerNeuralShopObservationTests(unittest.TestCase):
             result = handler.refresh()
         self.assertFalse(result.confirmed)
         self.assertIsNone(result.debit_coin)
+        self.assertEqual(result.missing, ("current_coin",))
         self.assertEqual(handler.stock_generation_id, generation)
         record = next(call.kwargs for call in collector.emit.call_args_list
                       if call.args[0] == "shop_refresh_result")
         self.assertFalse(record["result"])
         self.assertIsNone(record["coin_after"])
+        self.assertIsNone(record["debit_confirmed"])
 
 
 if __name__ == "__main__":

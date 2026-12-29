@@ -79,22 +79,16 @@ class ShopFlow:
         if not context.tasker.stopping:
             runtime.stop_model(context, reason, phase="shop", missing=missing,
                 observed_coins=data.current_coin if data.current_coin >= 0 else None,
-                observed_refresh_remaining=data.refresh_remaining if data.refresh_remaining >= 0 else None,
+                observed_refresh_remaining=(data.refresh_remaining_observed
+                                            if data.refresh_remaining_observed >= 0 else None),
                 observed_enhancement_cost=(data.current_enhancement_cost
                                            if data.current_enhancement_cost >= 0 else None), **observed)
         return False
 
-    def stop_after_failed_action(self, action):
-        context, data = self.context, self.data
-        if context.tasker.stopping:
+    def stop_after_failed_action(self, action, missing=()):
+        if self.context.tasker.stopping:
             return False
-        missing = [action.lower() + "_confirmation"]
-        if action == "RESTOCK":
-            missing += self.handler.scan_completeness.missing
-            if data.current_coin < 0:
-                missing.append("current_coin")
-            if data.refresh_remaining_observed > 0 and data.refresh_cost <= 0:
-                missing.append("refresh_cost")
+        missing = [action.lower() + "_confirmation", *missing]
         return self.stop_for_missing(missing,
             reason="shop_action_unconfirmed",
             observed_shop_page=classify(self.context, self.interactor.image, SHOP_PAGES))
@@ -181,7 +175,7 @@ class ShopFlow:
         if self.context.tasker.stopping:
             return False
         if not result.confirmed:
-            return self.stop_after_failed_action("RESTOCK")
+            return self.stop_after_failed_action("RESTOCK", result.missing)
         self.unread_note_slots.clear()
         return True
 

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower_neural.interactor import Interactor
 from custom.climb_tower_neural.maa_hook import ValueModelRuntime
+from custom.climb_tower_neural.ocr_number import assess_amount
 from custom.climb_tower_neural.purchase_evidence import purchase_wallet_evidence
 from custom.climb_tower_neural import sampling_data, sampling_journal
 from custom.climb_tower_neural.session import RunSession
@@ -26,6 +27,9 @@ def runtime_with(session, collector):
 
 
 class TowerNeuralWalletObservationTests(unittest.TestCase):
+    def test_a_zero_read_as_the_letter_c_is_an_empty_wallet(self):
+        self.assertEqual(assess_amount(["C"], [("C", .97)]), (0, "ok", ()))
+
     def test_live_zero_is_published_before_recording_even_when_disabled_or_append_fails(self):
         for recording in ("enabled", "disabled", "write_failed"):
             with self.subTest(recording=recording), TowerTempDirectory() as directory:

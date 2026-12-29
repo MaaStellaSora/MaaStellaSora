@@ -2,7 +2,8 @@
     "ocr": {
         "threshold": 0.6,
         "numeric_confidence": 0.85,
-        "numeric_pattern": "\\d+"
+        "count_pattern": "(\\d{1,2})(?:/\\d{1,3})?",
+        "numeric_pattern": "(\\d+)"
     },
     "icons": {
         "template": "ClimbTower_agent/melodies/{melody}.png",
@@ -28,6 +29,16 @@
         "upper": [
             255,
             255,
+            255
+        ],
+        "red_lower": [
+            70,
+            40,
+            180
+        ],
+        "red_upper": [
+            180,
+            150,
             255
         ],
         "border": 4,
@@ -79,10 +90,10 @@
         "minimum_white": 128,
         "minimum_detail": 120,
         "count_offset": [
-            -3,
+            -10,
             30,
-            6,
-            -6
+            20,
+            -12
         ],
         "settlement_count_offset": [
             -3,

@@ -10,7 +10,7 @@ from .image_ops import bgr_to_hsv, in_range
 from .name_matching import clean_name, match_name
 from .note_catalog import bag_concerto_positions, load_rules
 from .note_ocr import (
-    CONCERTO_LEVEL_NODE, OCR_RULES, confirm_count, find_icons, numeric_values, read_text, text_rules, valid_text,
+    CONCERTO_LEVEL_NODE, OCR_RULES, combine_readings, confirm_count, find_icons, numeric_values, read_text, text_rules, valid_text,
 )
 from .note_requirements import read_requirements
 
@@ -122,17 +122,10 @@ def read_setup(context, image):
                          "icon_score": icon["score"], "count_box": roi, "raw": raw,
                          "conflicting_values": sorted(values) if len(values) > 1 else []})
     readings, skipped = _supply_rows(image, readings)
-    by_melody = defaultdict(list)
-    for reading in readings:
-        by_melody[reading["melody"]].append(reading["current"])
-    conflicts = [melody for melody, values in by_melody.items()
-                 if len(set(values)) > 1 or any(row["conflicting_values"]
-                     for row in readings if row["melody"] == melody)]
-    starting_supply = {melody: values[0] if melody not in conflicts else None
-                       for melody, values in by_melody.items()}
-    supply_complete = bool(readings) and all(row["current"] is not None for row in readings) and not conflicts
-    return {"starting_supply": starting_supply,
-            "readings": readings, "conflicts": conflicts, "skipped_regions": skipped,
+    supply = combine_readings(readings, "setup")
+    supply_complete = bool(readings) and not (supply["conflicts"] or supply["incomplete"])
+    return {"starting_supply": {row["melody"]: supply["counts"][row["melody"]] for row in readings},
+            "readings": readings, "conflicts": supply["conflicts"], "skipped_regions": skipped,
             "supply_complete": supply_complete, "complete": supply_complete}
 
 
@@ -313,7 +306,7 @@ def read_settlement(context, image, concerto_order=None):
                           "source": "settlement", "box": [x, y, width, height],
                           "complete": name_complete and level is not None})
     values = numeric_values([] if context.tasker.stopping else _read_digits(
-        context, image, CONCERTO_RULES["settlement_score_region"]))
+        context, image, CONCERTO_RULES["settlement_score_region"]), "numeric_pattern")
     score = next(iter(values)) if len(values) == 1 else None
     return {"actual_concertos": concertos, "score": score,
             "mapping_complete": all(row.get("group_id") is not None for row in concertos),

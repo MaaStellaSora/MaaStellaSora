@@ -11,9 +11,15 @@ from .. import note_catalog
 
 NOTE_IDS = tuple(range(90011, 90024))
 NOTE_INDEX = {note_id: index for index, note_id in enumerate(NOTE_IDS)}
+MELODY_INDEX = {note_catalog.melodies_by_id()[note]: index for note, index in NOTE_INDEX.items()}
 COMMON_NOTE_IDS = tuple(note_catalog.note_ids()[name] for name in note_catalog.COMMON_MELODIES)
 TOWER_NOTE_IDS = {tower: tuple(sorted(note_catalog.note_ids()[melody] for melody in pair))
                   for tower, pair in note_catalog.TOWER_ELEMENTS.items()}
+
+
+def model_counts(counts):
+    """Opening supply, closed intervals and live stock all use game ID order."""
+    return tuple(counts.get(melody) for melody in MELODY_INDEX)
 
 
 def concerto_slot(disc_slot, group_index):

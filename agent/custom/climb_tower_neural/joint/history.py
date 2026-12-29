@@ -12,7 +12,7 @@ import math
 from ..critic.rules import BATTLE_ROUTE
 from .note_belief import PosteriorBranch, PublicNoteBelief, battle_amounts, is_battle_amount
 from .note_kernel import LATE_FLOORS, NOTE_COORDINATES, ZERO_NOTES, pools_for
-from .note_rules import NOTE_INDEX
+from .note_rules import MELODY_INDEX, NOTE_INDEX, model_counts
 
 
 SURPRISE_PREFIX = tuple(floor for floor in BATTLE_ROUTE if floor <= LATE_FLOORS[-1])
@@ -48,8 +48,7 @@ def _bounded_vectors(options, total):
 
 
 class JointHistory:
-    def __init__(self, melody_ids):
-        self.melody_ids = dict(melody_ids)
+    def __init__(self):
         self.intervals = []
         self._cache = {}
 
@@ -72,10 +71,6 @@ class JointHistory:
             source.floor in (None, floor) and source.opening_included == (index == 0)
             for index, (source, floor) in enumerate(zip(battles, SURPRISE_PREFIX)))
 
-    def _counts(self, mapping, fallback=ZERO_NOTES):
-        return tuple(fallback[index] if mapping.get(melody) is None else mapping[melody]
-            for index, melody in enumerate(sorted(self.melody_ids, key=self.melody_ids.get)))
-
     def _transactions(self, source, effect, before, remaining, drop, *, followed_by_battle, last):
         """Enumerate E/payment interpretations consistent with the visible net delta."""
         if source.purchase is not None:
@@ -94,7 +89,7 @@ class JointHistory:
             yield "specified", ZERO_NOTES, 1 - probability
         if effect.selection == "specified":
             delta = list(ZERO_NOTES)
-            delta[NOTE_INDEX[self.melody_ids[effect.melody]]] = count
+            delta[MELODY_INDEX[effect.melody]] = count
             yield "specified", tuple(delta), probability
             return
         spending = effect.operation == "spend"
@@ -146,7 +141,7 @@ class JointHistory:
                 count = int(descriptor.count)
                 spending = descriptor.operation == "spend"
                 count = -count if spending else count
-                indices = ((NOTE_INDEX[self.melody_ids[descriptor.melody]],)
+                indices = ((MELODY_INDEX[descriptor.melody],)
                     if descriptor.selection == "specified" else NOTE_COORDINATES if spending else drop)
                 certain = numerator == denominator
             else:
@@ -178,14 +173,15 @@ class JointHistory:
             if descriptor and descriptor.operation == "spend":
                 possible.update(index for index, value in enumerate(inventory) if value is None or value > 0)
             elif descriptor and descriptor.selection == "specified":
-                possible.add(NOTE_INDEX[self.melody_ids[descriptor.melody]])
+                possible.add(MELODY_INDEX[descriptor.melody])
             elif descriptor:
                 possible.update(drop)
             elif source.purchase is not None:
                 possible.add(NOTE_INDEX[int(source.purchase.note_id)])
-        before = self._counts(interval.before_counts, inventory)
-        after = self._counts(interval.after_counts, tuple(None if index in possible else value
-            for index, value in enumerate(before)))
+        before = tuple(value if value is not None else inventory[i]
+                       for i, value in enumerate(model_counts(interval.before_counts)))
+        after = tuple(value if value is not None or i in possible else before[i]
+                      for i, value in enumerate(model_counts(interval.after_counts)))
         if any(before[index] is None or after[index] is None for index in possible):
             raise JointObservationIncomplete("音符来源区间缺少必要的前后库存：" + str(interval.operation_id))
         if any(before[index] is not None and after[index] is not None and before[index] != after[index]

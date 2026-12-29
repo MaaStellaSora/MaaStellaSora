@@ -55,13 +55,14 @@ class JointHistoryOrderTests(unittest.TestCase):
         from custom.climb_tower_neural.note_interval import NoteEffect, NoteEventChoice
         from custom.climb_tower_neural.joint.history import JointHistory
         from custom.climb_tower_neural.note_ledger import NoteLedger
-        history = JointHistory(self.ids)
+        history = JointHistory()
         initial = INITIAL
         ledger = NoteLedger()
         ledger.begin_run(dict(counts=self.counts(initial), complete=True), "光土")
         ledger.begin_battle("opening", floor=1, opening_included=True)
         ledger.observe(dict(counts=self.counts(self.public.notes)))
         history.append(ledger.finish_pending())
+        history.belief(self.public.setup, initial, 1)
         for index, row in enumerate(rows):
             self.assertEqual(ledger.inventory.snapshot["counts"], row["before"])
             sources = row.get("mixed_sources") or [dict(row)]
@@ -77,7 +78,10 @@ class JointHistoryOrderTests(unittest.TestCase):
                     ledger.begin_battle(operation_id, **metadata)
             ledger.observe(dict(counts=row["after"]))
             history.append(ledger.finish_pending())
-        return history.belief(self.public.setup, initial, 3)
+        posterior = history.belief(self.public.setup, initial, 3)
+        # This replay contains a floor 3 battle. A cached result must respect a shorter route.
+        self.assertEqual(history.belief(self.public.setup, initial, 1), (None, 0.0))
+        return posterior
 
     def assert_same_posterior(self, actual, expected):
         self.assertEqual(actual.completed_battles, expected.completed_battles)
@@ -88,22 +92,25 @@ class JointHistoryOrderTests(unittest.TestCase):
                                    rtol=1e-12, atol=0)
 
     def test_surprise_state_needs_a_closed_route_even_when_stock_is_missing(self):
-        from types import SimpleNamespace
         from custom.climb_tower_neural.critic.rules import BATTLE_ROUTE
         from custom.climb_tower_neural.joint.history import JointHistory
-        from custom.climb_tower_neural.note_interval import NoteBattle, NoteSource
+        from custom.climb_tower_neural.note_ledger import NoteLedger
 
-        history = JointHistory(self.ids)
+        history, without_opening = JointHistory(), JointHistory()
+        ledger = NoteLedger()
+        ledger.begin_run(dict(counts={}, complete=False), "水风")
         for floor in BATTLE_ROUTE:
             if floor == 18:
                 self.assertFalse(history.surprise_exhausted(BATTLE_ROUTE))
-            source = NoteSource(floor, NoteBattle(opening_included=floor == 1), floor)
-            history.append(SimpleNamespace(history_sources=(source,)))
+            ledger.begin_battle(floor, floor=floor, opening_included=floor == 1)
+            interval = ledger.finish_pending(final=True)
+            history.append(interval)
+            if floor != 1:
+                without_opening.append(interval)
             if floor == 18:
                 break
         self.assertTrue(history.surprise_exhausted(BATTLE_ROUTE))
-        history.intervals.pop(0)
-        self.assertFalse(history.surprise_exhausted(BATTLE_ROUTE))
+        self.assertFalse(without_opening.surprise_exhausted(BATTLE_ROUTE))
 
     def test_mixed_battle_and_payment_respect_order_and_likelihood(self):
         before = self.public.notes

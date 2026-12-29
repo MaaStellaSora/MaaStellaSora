@@ -8,13 +8,13 @@ from dataclasses import replace
 import json
 
 from ..critic.vendor import stella_sim as sim
-from ..note_catalog import melodies_by_id, note_ids
+from ..note_catalog import note_ids
 from ..paths import data_path
 from .adjustment import concerto_adjustment, potential_adjustment
 from .history import JointHistory, JointObservationIncomplete
 from .inputs import JointRoot
 from .note_kernel import pools_for
-from .note_rules import NOTE_IDS, NoteSetup, ObservedConcerto, concerto_slot, load_rules
+from .note_rules import MELODY_INDEX, NoteSetup, ObservedConcerto, concerto_slot, load_rules, model_counts
 from .shelf import PreparedShop, project_shelf
 
 
@@ -34,19 +34,14 @@ def _observed_concertos(cards):
             yield ObservedConcerto(concerto_slot(*position), notes, curve)
 
 
-def _by_note_id(counts):
-    return tuple(counts.get(melodies_by_id()[note]) for note in NOTE_IDS)
-
-
 class JointRuntime:
     def __init__(self, runtime):
         self.runtime = runtime
-        self.melody_ids = note_ids()
         self.elements = json.loads(data_path("joint_character_elements.json").read_text(encoding="utf-8"))["elements"]
         self.reset()
 
     def reset(self):
-        self.history = JointHistory(self.melody_ids)
+        self.history = JointHistory()
 
     def observe_interval(self, interval):
         self.history.append(interval)
@@ -63,7 +58,7 @@ class JointRuntime:
         setup = NoteSetup(tower=opening.tower, main_disc_ids=discs, lead_element=self.elements.get(str(lead)),
                           observed_concertos=tuple(_observed_concertos(observed.get("concertos", ()))))
         # A complete list is exhaustive, including absent off-tower types.
-        initial = tuple(count or 0 for count in _by_note_id(opening.counts)) if opening.complete else None
+        initial = tuple(count or 0 for count in model_counts(opening.counts)) if opening.complete else None
         return setup, initial
 
     def settlement_adjustments(self):
@@ -73,7 +68,7 @@ class JointRuntime:
         if final["page"] == "settlement" and final["complete"]:
             setup, _ = self._setup()
             # The settlement bar includes all held off-tower notes. Unlisted types are empty.
-            counts = tuple(count or 0 for count in _by_note_id(final["counts"]))
+            counts = tuple(count or 0 for count in model_counts(final["counts"]))
             concertos = concerto_adjustment(
                 setup, counts, tracker.preset_data["language"], displayed_groups=len(self.runtime.notes.concertos or ()))
         return potential_adjustment(tracker), concertos
@@ -84,8 +79,8 @@ class JointRuntime:
             return ((setup, 1.0),)
         # The session keeps physical samples across visits and partial reads;
         # a price read failure must not erase already observed note types.
-        note_counts = {self.melody_ids[name]: count
-            for name, count in shelf.type_counts.items() if name in self.melody_ids}
+        note_counts = {MELODY_INDEX[name]: count
+            for name, count in shelf.type_counts.items() if name in MELODY_INDEX}
         classes = {}
         for element in range(1, 7):
             candidate = replace(setup, lead_element=element)
@@ -96,13 +91,13 @@ class JointRuntime:
         count = sum(note_counts.values())
         compatible = tuple((candidate, len(elements) / 6 * len(pools.D) ** -count)
             for pools, (candidate, elements) in classes.items()
-            if set(note_counts).issubset({NOTE_IDS[index] for index in pools.D}))
+            if note_counts.keys() <= set(pools.D))
         return compatible or tuple((candidate, len(elements) / 6) for candidate, elements in classes.values())
 
     def prepare_scoring(self, core, routes, *, shop_menu: PreparedShop | None = None):
         """Condition on observed drops when possible. A history gap masks only the posterior."""
         setup, initial = self._setup()
-        notes = _by_note_id(self.runtime.notes.inventory_counts(carry_last_displayed=True))
+        notes = model_counts(self.runtime.notes.inventory_counts(carry_last_displayed=True))
         shelf = shop_menu.shelf if shop_menu is not None else self.runtime.session.shelf_snapshot()
         setups = self._setup_hypotheses(setup, shelf)
         goods = shop_menu.goods if shop_menu is not None else project_shelf(shelf.items)

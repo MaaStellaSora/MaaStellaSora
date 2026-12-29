@@ -14,7 +14,7 @@ from .potential_holdings import PotentialObservationIncomplete
 from .potential_identity import bind_offer_cards
 from .potential_reading import (
     POTENTIAL_NODE, NeuralPotentialContext, NeuralPotentialInteractor,
-    card_signature, potential_levels_valid, read_offer_header, read_recommendations,
+    potential_levels_valid, read_offer_header, read_recommendations,
 )
 from .potential_take import PendingPotentialTake
 from .ui_flow import HIT, read_until, with_frame_context
@@ -167,7 +167,5 @@ class ModelPotentialHandler(ChoosePotentialHandler):
         return None if action.kind == "REROLL" else cards[action.index - 1]
 
     def cache_potential_data(self, potential):
-        signature = tuple(card_signature(binding.item, card.rarity, card.old_level, card.new_level)
-                          for binding, card in zip(self.data.bindings, self.data.potentials))
         self.runtime.session.pending_take = PendingPotentialTake(
-            potential, self.data, self.runtime.require_tracker(), signature, offer_id=self.offer_id)
+            potential, self.data, self.runtime.require_tracker(), offer_id=self.offer_id)

@@ -1,5 +1,6 @@
 """Confirm potential page changes before committing a refresh or a take."""
 from contextlib import nullcontext
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -13,7 +14,6 @@ sys.path.insert(0, str(ROOT / "agent"))
 from custom.climb_tower.climb_tower_potential.context import Potential, PotentialLayouts
 from custom.climb_tower_neural import potential, potential_take, ui_flow
 from custom.climb_tower_neural.agent_callbacks import PotentialRefresh
-from custom.climb_tower_neural.potential_reading import NeuralPotentialInteractor
 from custom.climb_tower_neural.tower_sampling_collector import record_potential_selection
 
 
@@ -82,171 +82,70 @@ class TowerNeuralPotentialRefreshTests(unittest.TestCase):
 
 
 class TowerNeuralPotentialTakeTests(unittest.TestCase):
-    def test_take_confirms_two_frames_of_changed_titles_or_levels(self):
-        tracker = tracker_at_quiz()
-        cards = [row for row in tracker.catalogue.values() if row["role"] == 1 and row["rarity_class"] == "common"][:3]
-        titles = tuple(row[tracker.name_index.name_field] for row in cards)
-        levels = ((0, 1), (1, 2), (2, 3))
-        original = titles, levels, True
-        layouts = PotentialLayouts()
-        slot = {layout.general_potential_roi[0]: i for i, layout in enumerate(layouts[3])}
-        screen = Mock(context=SimpleNamespace(tasker=SimpleNamespace(stopping=False)))
-        screen.get_select_button.side_effect = lambda: [[208, 582, 177, 50]] if screen.image[2] else []
-        screen.check_core_potential.return_value = False
-        screen.get_rarity_anchors.side_effect = lambda: [
-            ("common", [x, 221 if i == 0 and screen.image[2] else 256, 287, 128])
-            for i, x in enumerate((154, 498, 842))] if screen.image[0] else []
-        screen.get_potential_name.side_effect = lambda roi: screen.image[0][slot[roi[0]]]
-        screen.get_potential_level.side_effect = lambda roi: screen.image[1][slot[roi[0]]]
-        signature = tuple((row["identity"], 1, "common", *level) for row, level in zip(cards, levels))
-        data = SimpleNamespace(bindings=(), params=SimpleNamespace(
-            potential_source="enhance", potential_layouts=layouts, selected_potential_offset=35))
-        target = Potential(layouts[3][0], index=0, rarity="common", name=titles[0])
-        pending = potential_take.PendingPotentialTake(target, data, tracker, signature)
+    def setUp(self):
+        self.buttons = [[208, 585, 163, 39], [552, 585, 163, 39], [896, 585, 163, 39]]
+        self.record = Mock()
+        self.screen = screen = Mock(context=SimpleNamespace(tasker=SimpleNamespace(stopping=False)))
+        # A frame is the slot of the Take button, the name of another page, or None while nothing is recognized.
+        screen.get_select_button.side_effect = lambda: (
+            [self.buttons[screen.image]] if isinstance(screen.image, int) else [])
+        target = Potential(PotentialLayouts()[3][1], index=1, rarity="rare")
+        self.pending = potential_take.PendingPotentialTake(target, data=None, tracker=None)
 
-        with patch.object(potential_take, "outside_potential_page", return_value=None):
-            for changed, transient in (
-                ((("丁", *titles[1:]), levels), (("戊", *titles[1:]), levels)),
-                ((titles, ((0, 1), (2, 3), (2, 3))), (titles, ((0, 1), (1, 3), (2, 3))))):
-                with self.subTest(changed=changed):
-                    new_page = (*changed, True)
+    def finish(self, steps):
+        def replay(context, entry, observers, **kwargs):
+            self.assertEqual(entry, potential.POTENTIAL_NODE + "选中")
+            steps(lambda node, frame: observers[potential.POTENTIAL_NODE + node](context, frame))
+            return SUCCEEDED
 
-                    confirm = Mock(side_effect=lambda observe: observe())
+        with patch.object(ui_flow, "run_observed_task", side_effect=replay), \
+                patch.object(potential_take, "classify", side_effect=lambda context, frame, pages:
+                             "potential" if isinstance(frame, int) else frame):
+            return potential_take.finish_potential_take(self.screen, self.pending, record_selection=self.record)
 
-                    def replay(context, entry, observers, **kwargs):
+    def test_the_place_of_the_take_button_alone_selects_and_takes(self):
+        def steps(observe):
+            for frame in (0, None):
+                self.assertIsNone(observe("拿走", frame))
+                self.assertEqual(observe("点击选中", frame), [610, 260, 60, 40])  # Clear of the title and level rows.
+            self.record.assert_not_called()
+            self.assertIsNone(observe("点击选中", 1))
+            for _ in range(2):
+                self.assertEqual(observe("拿走", 1), self.buttons[1])
+            self.record.assert_called_once_with()
+            self.assertIsNotNone(observe("确认拿走", "shop"))
 
-                        def observe(node, frame):
-                            return observers[potential.POTENTIAL_NODE + node](context, frame)
+        self.assertEqual(self.finish(steps), "shop")
 
-                        self.assertEqual(entry, potential.POTENTIAL_NODE + "选中")
-                        self.assertIsNotNone(observe("确认选中", original))
-                        self.assertIsNotNone(observe("确认选中", original))
-                        confirm.assert_called_once()
-                        self.assertIsNotNone(observe("拿走", original))
-                        for frame in ((*transient, True), new_page, original):
-                            self.assertIsNone(observe("确认拿走", frame))
-                        self.assertIsNotNone(observe("拿走补点等待", original))
-                        self.assertIsNone(observe("确认拿走", (*changed, False)))
-                        self.assertIsNone(observe("拿走补点", new_page))
-                        self.assertIsNotNone(observe("确认拿走", new_page))
-                        return SUCCEEDED
+    def test_an_offer_is_new_only_after_the_button_disappeared(self):
+        retries = "拿走补点等待", "拿走补点"
 
-                    with patch.object(ui_flow, "run_observed_task", side_effect=replay):
-                        self.assertEqual(potential_take.finish_potential_take(
-                            screen, pending, confirm_selection=confirm), "potential_cards_changed")
+        def steps(observe):
+            self.assertIsNotNone(observe("拿走", 1))
+            self.assertIsNone(observe("确认拿走", 1))
+            for node in retries:
+                self.assertEqual(observe(node, 1), self.buttons[1])
+            self.assertIsNone(observe("确认拿走", None))
+            for node in retries:
+                self.assertIsNone(observe(node, 1))
+            self.assertIsNotNone(observe("确认拿走", 1))
 
-            def same_cards_after_departure(context, entry, observers, **kwargs):
-                def observe(node, frame):
-                    return observers[potential.POTENTIAL_NODE + node](context, frame)
+        self.assertEqual(self.finish(steps), "potential")
 
-                self.assertIsNotNone(observe("拿走", original))
-                self.assertIsNotNone(observe("拿走补点等待", original))
-                for _ in range(2):
-                    self.assertIsNone(observe("确认拿走", ((), (), False)))
-                self.assertIsNone(observe("拿走补点", original))
-                self.assertIsNone(observe("确认拿走", original))
-                self.assertIsNotNone(observe("确认拿走", original))
-                return SUCCEEDED
+    def test_no_wait_after_the_take_can_hide_the_gap_between_two_offers(self):
+        nodes = json.loads((ROOT / "assets/resource/base/pipeline/climb_tower/climb_tower_neural_potential.json")
+                           .read_text(encoding="utf-8"))
+        self.assertEqual([nodes[potential.POTENTIAL_NODE + "拿走" + step]["post_delay"]
+                          for step in ("", "补点等待", "补点复核", "补点再核", "补点")], [1000] * 5)
 
-            with patch.object(ui_flow, "run_observed_task", side_effect=same_cards_after_departure):
-                self.assertEqual(potential_take.finish_potential_take(screen, pending,
-                    confirm_selection=lambda observe: observe()), "potential_page_reappeared")
-
-    def test_take_uses_accepted_slots_when_a_rarity_marker_is_missing(self):
-        tracker = tracker_at_quiz()
-        cards = [row for row in tracker.catalogue.values() if row["role"] == 1]
-        common = next(row for row in cards if row["rarity_class"] == "common")
-        rares = [row for row in cards if row["rarity_class"] == "rare"][:2]
-        cards = [common, *rares]
-        layouts = PotentialLayouts()
-        target = Potential(layouts[3][1], index=1, rarity="rare")
-        signature = tuple((row["identity"], 1, row["rarity_class"], 0, 1) for row in cards)
-        data = SimpleNamespace(bindings=(), params=SimpleNamespace(
-            potential_source="enhance", potential_layouts=layouts, selected_potential_offset=35))
-        pending = potential_take.PendingPotentialTake(target, data, tracker, signature)
-        screen = Mock(context=SimpleNamespace(tasker=SimpleNamespace(stopping=False)))
-        screen.check_core_potential.return_value = False
-        screen.get_rarity_anchors.side_effect = lambda: NeuralPotentialInteractor.get_rarity_anchors(screen)
-        titles = {layout.general_potential_roi[0]: row[tracker.name_index.name_field]
-                  for page_layout, page_cards in ((layouts[3], cards), (layouts[2], rares))
-                  for layout, row in zip(page_layout, page_cards)}
-        screen.get_potential_name.side_effect = lambda roi: titles[roi[0]]
-        def level(roi):
-            if screen.image == "changed_level" and roi[0] == target.general_potential_level_roi[0]:
-                return 1, 2
-            return 0, 1
-
-        screen.get_potential_level.side_effect = level
-        buttons = [[224, 594, 163, 39], [579, 594, 163, 39]]
-
-        def select_buttons():
-            if screen.image == "aligned":
-                return []
-            return [buttons[int(screen.image in ("selected", "rising"))]]
-
-        screen.get_select_button.side_effect = select_buttons
-
-        def recognize(node):
-            if screen.image == "next":
-                if "稀有" in node:
-                    return [SimpleNamespace(box=[x, y, 287, 127]) for x, y in ((324, 220), (668, 255))]
-                return []
-            tops = (257, 220, 255) if screen.image == "selected" else (222, 255, 255)
-            if screen.image == "aligned":
-                tops = (255, 255, 255)
-            if screen.image == "rising":
-                tops = (245, 230, 255)
-            return [SimpleNamespace(box=[x, y, 287, 128])
-                    for i, (x, y) in enumerate(zip((166, 517, 858), tops))
-                    if i != missing and ("普通" in node) == (i == 0)]
-
-        screen._recognize.side_effect = recognize
-        for missing in range(3):
-            with self.subTest(missing=missing):
-                def replay(context, entry, observers, **kwargs):
-                    def observe(node, frame):
-                        return observers[potential.POTENTIAL_NODE + node](context, frame)
-
-                    for frame in ("aligned", "unselected"):
-                        screen.get_potential_name.reset_mock()
-                        self.assertIsNone(observe("确认选中", frame))
-                        self.assertEqual(observe("点击选中", frame), target.general_potential_name_roi)
-                        self.assertEqual(screen.get_potential_name.call_count, len(cards))
-                    self.assertIsNone(observe("确认选中", "rising"))
-                    self.assertIsNone(observe("选中补点等待", "rising"))
-                    for node in ("点击选中", "选中补点等待", "选中补点"):
-                        self.assertEqual(observe(node, "unselected"), target.general_potential_name_roi)
-                        self.assertIsNone(observe(node, "changed_level"))
-                    self.assertIsNotNone(observe("确认选中", "selected"))
-                    self.assertEqual(observe("拿走", "selected"), buttons[1])
-                    for _ in range(2):
-                        self.assertIsNone(observe("确认拿走", "selected"))
-                    self.assertEqual(observe("拿走补点等待", "selected"), buttons[1])
-                    self.assertIsNone(observe("拿走补点", "unselected"))
-                    self.assertEqual(observe("拿走补点", "selected"), buttons[1])
-                    self.assertIsNone(observe("确认拿走", "next"))
-                    self.assertIsNotNone(observe("确认拿走", "next"))
-                    return SUCCEEDED
-
-                with patch.object(ui_flow, "run_observed_task", side_effect=replay):
-                    self.assertEqual(potential_take.finish_potential_take(screen, pending,
-                        confirm_selection=lambda observe: observe()), "potential_cards_changed")
-
-    def test_selection_records_the_single_accepted_read(self):
+    def test_selection_is_recorded_as_one_operation(self):
         collector = Mock(rewards=SimpleNamespace(operation_links=lambda _: (None, None)),
                          stock_scan_id=None, recording=True)
         collector.session.action_scope.side_effect = lambda **_: nullcontext()
         collector.reads.capture.side_effect = lambda *args, **kwargs: nullcontext()
         pending = SimpleNamespace(offer_id="offer", potential=SimpleNamespace(index=1),
             data=SimpleNamespace(params=SimpleNamespace(potential_source="default"), current_coin=40, refresh_cost=0))
-        missed = Mock(return_value=False)
-        self.assertFalse(record_potential_selection(collector, pending, missed))
-        missed.assert_called_once()
-        collector.emit.assert_not_called()
-
-        observe = Mock(return_value=True)
-        self.assertTrue(record_potential_selection(collector, pending, observe))
-        observe.assert_called_once()
+        record_potential_selection(collector, pending)
         before, after = collector.emit.call_args_list
         self.assertEqual((before.args, after.args), (("selection_result_attempt",), ("selection_result",)))
         self.assertEqual(after.kwargs["selected_candidate_index"], pending.potential.index)

@@ -11,24 +11,12 @@ from .note_interval import NoteEffect, NoteEventChoice
 from .pages import TOWER_PAGES, classify, on_page
 
 
-def _event_choice_record(decision):
-    detail = decision.detail
-    return dict(question=decision.page_key[0], selected_text=decision.text,
-        displayed_consequence=decision.consequence, selected_ui_index=None,
-        event_mapping={key: detail[key] for key in (
-            "event", "option", "quiz_event_id", "selection_basis", "full_visible_menu", "ocr_missing")
-            if key in detail},
-        **{key: detail[key] for key in ("floor", "floor_confirmed", "floor_candidates") if key in detail},
-        operation_confirmed=False)
-
-
 def _record_menu(runtime, reading):
-    if not reading.choices:
+    occurrence = runtime.session.observe_event_menu(reading)
+    if occurrence is None:
         return None
-    observation = runtime.session.observe_event_menu(
-        reading.page_key, reading.choices, reading.menu.identity if reading.menu is not None else None)
-    runtime.collector.event_menu(observation)
-    return observation["event_id"] if observation else None
+    runtime.collector.event_menu(occurrence, reading)
+    return occurrence.event_id
 
 
 class EventPrepare(RuntimeCallback, CustomAction):
@@ -68,8 +56,7 @@ class Event(RuntimeCallback, CustomRecognition):
             return result
         decision = self.runtime.session.event_decision
         detail = decision.detail
-        selection = self.runtime.session.select_event_choice(decision.event_id, decision.box, _event_choice_record(decision))
-        choice_record_id = self.runtime.collector.event_choice(selection, observed_coins=detail.get("observed_coins"))
+        choice_record_id = self.runtime.collector.event_choice(decision, reading.choices)
         effect = detail.get("note_effect")
         self.runtime.notes.before_event(decision.event_id, NoteEventChoice(
             choice=decision.text, consequence=decision.consequence,
@@ -164,12 +151,11 @@ class NoteEventClick(RuntimeCallback, CustomAction):
             return False
         if not (result and result.status.succeeded):
             return False
-        confirmed = self.runtime.session.confirm_event_click(cached)
-        if confirmed is not None:
-            decision = confirmed.decision
+        decision = self.runtime.session.confirm_event_click(cached)
+        if decision is not None:
             self.runtime.notes.confirm_event_choice(event_id=decision.event_id,
                 result_after_click=transition == "note_confirm")
-            self.runtime.collector.event_clicked(confirmed.observation,
+            self.runtime.collector.event_clicked(decision.event_id,
                 dict(evidence, confirmation_basis="stable_event_page_transition"))
             if self.runtime.tracker is not None:
                 self.runtime.tracker.commit_event_route(decision.route_afterstate, decision.forecast_afterstate)

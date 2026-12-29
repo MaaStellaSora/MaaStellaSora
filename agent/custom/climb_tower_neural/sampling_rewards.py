@@ -261,35 +261,59 @@ class SamplingRewards:
         if event is None:
             return {}
         records = self._event_records or {}
-        if records.get("event_id") != event["event_id"]:
+        if records.get("event_id") != event.event_id:
             records = {}
-        selection = event.get("selection")
-        return dict(records, event_id=event["event_id"], clicked=event["clicked"],
-                    selection=dict(selection, record_id=records.get("choice_record_id")) if selection else None)
+        links = {key: records[key] for key in ("wallet_before", "choice_record_id", "click_record_id")
+                 if key in records}
+        return dict(links, event_id=event.event_id, clicked=event.clicked, selection=records.get("selection"))
 
-    def observe_event_menu(self, observation):
-        records = self._event_records or {}
-        if observation["repeated"] and records.get("event_id") == observation["event_id"]:
-            return False
-        if self._chain:
+    def record_event_menu(self, event, reading, emit):
+        records = self._records_for(event.event_id)
+        if records.get("signature") == event.signature:
+            return
+        reobserved = "signature" in records
+        if not reobserved and self._chain:
             self._chain["closed"] = True
-        self._event_records = dict(event_id=observation["event_id"])
-        return True
+        records["signature"] = event.signature
+        choices = [dict(ui_index=index, text=choice.text, consequence=choice.consequence,
+            observations={field: {"complete": row["complete"]} if "complete" in row else {}
+                          for field, row in choice.observations.items()})
+            for index, choice in enumerate(reading.choices)]
+        emit("event_menu_reobserved" if reobserved else "event_menu_observed",
+             event_id=event.event_id, question=reading.question, choices=choices)
 
     def _records_for(self, event_id):
         if self._event_records is None or self._event_records["event_id"] != event_id:
             self._event_records = dict(event_id=event_id)
         return self._event_records
 
-    def record_event_choice(self, selection, wallet_before, emit):
-        records = self._records_for(selection["event_id"])
+    def record_event_choice(self, decision, choices, wallet_before, emit):
+        """Join the decision to this read's boxes without retaining the whole OCR menu."""
+        event = self.session.event_snapshot()
+        if event is None or event.event_id != decision.event_id:
+            return None
+        matches = [i for i, option in enumerate(choices) if list(option.box) == decision.box]
+        detail = decision.detail
+        choice = dict(question=decision.page_key[0], selected_text=decision.text,
+            displayed_consequence=decision.consequence, selected_ui_index=matches[0] if matches else None,
+            event_mapping={key: detail[key] for key in (
+                "event", "option", "quiz_event_id", "selection_basis", "full_visible_menu", "ocr_missing")
+                if key in detail},
+            **{key: detail[key] for key in ("floor", "floor_confirmed", "floor_candidates") if key in detail},
+            operation_confirmed=False)
+        records = self._records_for(event.event_id)
         records["wallet_before"] = wallet_before
-        if selection["changed"] or "choice_record_id" not in records:
-            records["choice_record_id"] = emit("event_choice", event_id=selection["event_id"],
-                                               **selection["choice"])
+        if records.get("choice") != choice:
+            records["choice"] = deepcopy(choice)
+            records["choice_record_id"] = emit("event_choice", event_id=event.event_id, **choice)
+        records["selection"] = None
+        if len(matches) == 1:
+            selected = choices[matches[0]]
+            records["selection"] = dict(selected_box=list(decision.box), selected_text=selected.text,
+                displayed_consequence=selected.consequence, record_id=records["choice_record_id"])
         return records.get("choice_record_id")
 
-    def record_event_click(self, event, evidence, emit):
-        records = self._records_for(event["event_id"])
-        records["click_record_id"] = emit("event_choice_click_observed", event_id=event["event_id"],
+    def record_event_click(self, event_id, evidence, emit):
+        records = self._records_for(event_id)
+        records["click_record_id"] = emit("event_choice_click_observed", event_id=event_id,
             event_choice_record_id=records.get("choice_record_id"), evidence=evidence, server_confirmed=False)

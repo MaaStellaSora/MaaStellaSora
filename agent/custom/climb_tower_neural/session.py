@@ -12,7 +12,7 @@ import uuid
 from .critic.rules import SHOP_SLOTS
 
 if TYPE_CHECKING:
-    from .events import EventDecision
+    from .events import EventDecision, EventMenuRead
     from .potential import PotentialRefreshRequest
     from .potential_take import PendingPotentialTake
     from .shop import EnhancementCheckout
@@ -84,9 +84,12 @@ class ShelfView:
 
 
 @dataclass(frozen=True, slots=True)
-class ConfirmedEventChoice:
-    decision: EventDecision
-    observation: dict | None
+class EventOccurrence:
+    """One visit to a menu, independent of its click boxes and research records."""
+    event_id: str
+    identity: tuple | None
+    signature: tuple
+    clicked: bool = False
 
 
 class RunSession:
@@ -135,32 +138,23 @@ class RunSession:
             self.run_id = run_id
             self.run_confirmed = True
 
-    def observe_event_menu(self, page_key, choices, menu_identity=None):
+    def observe_event_menu(self, reading: EventMenuRead) -> EventOccurrence | None:
         """Correlate observed evidence independently of optional recording."""
         with self.lock:
-            if not self.run_confirmed or not choices:
+            if not self.run_confirmed or not reading.choices:
                 return None
-            question, options = page_key
-            menu = [dict(text=text, consequence=consequence, box=list(choice.box),
-                         observations=deepcopy(choice.observations))
-                    for (text, consequence), choice in zip(options, choices)]
-            observed = [dict(ui_index=index, text=choice["text"], consequence=choice["consequence"],
-                observations={
-                    field: {key: value for key, value in reading.items() if key == "complete"}
-                    for field, reading in choice["observations"].items()})
-                for index, choice in enumerate(menu)]
-            signature = page_key, tuple(choice["observations"] for choice in observed)
-            identity = ((menu_identity[0], frozenset(menu_identity[1])) if menu_identity else None)
+            signature = reading.page_key, tuple(frozenset((field, row.get("complete"))
+                for field, row in choice.observations.items()) for choice in reading.choices)
+            identity = None
+            if reading.menu is not None:
+                event, options = reading.menu.identity
+                identity = event, frozenset(options)
             current = self._event_occurrence
-            same_occurrence = bool(current and not current["clicked"] and (
-                current["signature"] == signature if identity is None else current["identity"] == identity))
-            repeated = same_occurrence and current["signature"] == signature
-            if not same_occurrence:
-                current = dict(event_id=uuid.uuid4().hex, clicked=False)
-                self._event_occurrence = current
-            current.update(question=question, choices=menu, signature=signature, identity=identity)
-            return dict(event_id=current["event_id"], repeated=repeated, reobserved=same_occurrence and not repeated,
-                        question=question, choices=observed)
+            same = current and not current.clicked and (
+                current.signature == signature if identity is None else current.identity == identity)
+            event_id = current.event_id if same else uuid.uuid4().hex
+            self._event_occurrence = EventOccurrence(event_id, identity, signature)
+            return self._event_occurrence
 
     @property
     def event_decision(self):
@@ -171,41 +165,22 @@ class RunSession:
         with self.lock:
             self._event_decision = decision
 
-    def select_event_choice(self, event_id, box, choice):
-        """Keep the selected event's evidence available after its route commits."""
-        with self.lock:
-            current = self._event_occurrence
-            if not self.run_confirmed or current is None or current["event_id"] != event_id:
-                return None
-            matches = [index for index, option in enumerate(current["choices"]) if option["box"] == box]
-            choice = dict(choice, selected_ui_index=matches[0] if matches else None)
-            changed = current.get("choice") != choice
-            current["choice"] = deepcopy(choice)
-            current["selection"] = None
-            if len(matches) == 1:
-                selected = current["choices"][matches[0]]
-                current["selection"] = dict(selected_box=list(box), selected_text=selected["text"],
-                                            displayed_consequence=selected["consequence"])
-            return dict(event_id=event_id, changed=changed, choice=choice)
-
-    def confirm_event_click(self, decision: EventDecision) -> ConfirmedEventChoice | None:
+    def confirm_event_click(self, decision: EventDecision) -> EventDecision | None:
         """Claim a visible transition once for the staged menu occurrence."""
         with self.lock:
             if self._event_decision is not decision:
                 return None
             current = self._event_occurrence
-            observation = None
             if decision.event_id is not None:
-                if current is None or current["event_id"] != decision.event_id or current["clicked"]:
+                if current is None or current.event_id != decision.event_id or current.clicked:
                     return None
-                current["clicked"] = True
-                observation = deepcopy(current)
+                self._event_occurrence = replace(current, clicked=True)
             self._event_decision = None
-            return ConfirmedEventChoice(decision, observation)
+            return decision
 
-    def event_snapshot(self):
+    def event_snapshot(self) -> EventOccurrence | None:
         with self.lock:
-            return deepcopy(self._event_occurrence)
+            return self._event_occurrence
 
     def observe_shelf(self, items: list[Item], *, shop_visit_id, refreshed=False):
         """Publish one actual shelf; scans never manufacture a generation."""

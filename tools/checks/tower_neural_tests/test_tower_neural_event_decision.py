@@ -17,6 +17,7 @@ from custom.climb_tower_neural.event_mapping import TEXT, match_event
 from custom.climb_tower_neural.event_menu import EventMenu
 from custom.climb_tower_neural.event_reader import _centered_rows
 from custom.climb_tower_neural.joint.runtime import JointRuntime
+from custom.climb_tower_neural.sampling_data import SamplingCollector
 from custom.climb_tower_neural.scoring import ActionScore, Decision
 from custom.climb_tower_neural.session import RunSession
 from tower_model_fixtures import tracker_at_quiz
@@ -26,6 +27,11 @@ def event_fixture():
     tracker = tracker_at_quiz()
     session = RunSession()
     session.begin_run()
+    collector = SamplingCollector(ROOT, Mock(), session=session)
+    collector.enabled = True
+    collector.journal = SimpleNamespace(run_confirmed=True)
+    collector.emit = Mock(side_effect=lambda event, **fields: event)
+    collector.event_clicked = Mock(wraps=collector.event_clicked)
     tracker.model.concerto_weight = 1.0
 
     def decide(state, actions, **inputs):
@@ -44,8 +50,7 @@ def event_fixture():
         stop_model=Mock(),
         observe_wallet=Mock(),
         ui_logs=SimpleNamespace(scope=nullcontext),
-        collector=SimpleNamespace(context=lambda value: value, reads=SimpleNamespace(capture=lambda label: nullcontext()),
-                                  event_clicked=Mock(), event_menu=Mock(), event_choice=Mock(return_value="event-choice-record")),
+        collector=collector,
         notes=SimpleNamespace(unread_reason=None, before_event=Mock(),
                               inventory_counts=dict,
                               confirm_event_choice=Mock()),
@@ -122,11 +127,11 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         reading.choices[0].observations = {"text": {"complete": True}}
         argv.box = analyze_event(runtime, context, argv, reading).box
         self.assertEqual(runtime.session.event_decision.event_id, event_id)
-        self.assertTrue(runtime.collector.event_menu.call_args.args[0]["reobserved"])
+        self.assertEqual(runtime.collector.emit.call_args.args, ("event_menu_reobserved",))
         self.assertIs(runtime.session.event_decision.route_afterstate, first_decision.route_afterstate)
         event_id = runtime.session.event_decision.event_id
         self.assertIsNone(runtime.session.confirm_event_click(first_decision))
-        self.assertFalse(runtime.session.event_snapshot()["clicked"])
+        self.assertFalse(runtime.session.event_snapshot().clicked)
         self.assertEqual(tracker.decision_output.snapshot(), forecast_before)
         self.assertEqual(tracker.model.decide.call_count, 2)
         self.assertEqual(runtime.notes.before_event.call_args.args[0], event_id)
@@ -157,7 +162,7 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
             targets.append(observers[prefix + "补点"](context, "event"))
             self.assertEqual(tracker.route, before)
             runtime.collector.event_clicked.assert_not_called()
-            self.assertFalse(runtime.session.event_snapshot()["clicked"])
+            self.assertFalse(runtime.session.event_snapshot().clicked)
             self.assertIsNotNone(observers[prefix + "结束等待"](context, "field"))
             return SimpleNamespace(status=SimpleNamespace(succeeded=True))
 
@@ -170,15 +175,18 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         self.assertEqual((tracker.route.pending_event, tracker.state.coins), ((101, 10101), 500))
         runtime.notes.confirm_event_choice.assert_called_once_with(event_id=event_id, result_after_click=False)
         runtime.collector.event_clicked.assert_called_once()
-        event, evidence = runtime.collector.event_clicked.call_args.args
+        clicked_id, evidence = runtime.collector.event_clicked.call_args.args
+        self.assertEqual(clicked_id, event_id)
+        event = runtime.collector.event_record_context()
         self.assertEqual(event["event_id"], event_id)
         self.assertTrue(event["clicked"])
         self.assertEqual(event["selection"]["selected_box"], argv.box)
-        self.assertEqual(event["choice"]["selected_text"], reading.choices[0].text)
-        self.assertEqual(event["choice"]["event_mapping"]["event"], 101)
-        self.assertEqual(event["choice"]["event_mapping"]["option"], 10101)
+        choice, = [c.kwargs for c in runtime.collector.emit.call_args_list if c.args == ("event_choice",)]
+        self.assertEqual(choice["selected_text"], reading.choices[0].text)
+        self.assertEqual(choice["event_mapping"]["event"], 101)
+        self.assertEqual(choice["event_mapping"]["option"], 10101)
         self.assertIsNone(runtime.session.event_decision)
-        self.assertEqual(runtime.session.event_snapshot(), event)
+        self.assertTrue(runtime.session.event_snapshot().clicked)
         self.assertEqual(tracker.decision_output.snapshot(), first_decision.forecast_afterstate)
         self.assertEqual([call.kwargs["decision_index"] for call in
             tracker.decision_output.collector.model_decision.call_args_list], [1, 2])
@@ -228,7 +236,7 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         context.run_action.assert_not_called()
         runtime.notes.confirm_event_choice.assert_not_called()
         runtime.collector.event_clicked.assert_not_called()
-        self.assertFalse(runtime.session.event_snapshot()["clicked"])
+        self.assertFalse(runtime.session.event_snapshot().clicked)
         self.assertIsNotNone(runtime.session.event_decision)
         self.assertEqual(tracker.route, before)
         runtime.stop_model.assert_not_called()
@@ -248,7 +256,7 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
         tracker.model.decide.assert_not_called()
         self.assertEqual(tracker.route, before)
         confirmed = runtime.session.confirm_event_click(runtime.session.event_decision)
-        tracker.commit_event_route(confirmed.decision.route_afterstate, confirmed.decision.forecast_afterstate)
+        tracker.commit_event_route(confirmed.route_afterstate, confirmed.forecast_afterstate)
         self.assertEqual(tracker.route.pending_event, (116, 11603))
         self.assertTrue(tracker.route.coins_uncertain)
         runtime.stop_model.assert_not_called()

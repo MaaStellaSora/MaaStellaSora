@@ -370,21 +370,17 @@ class SamplingCollector:
     def event_record_context(self):
         return self.rewards.event_context()
 
-    def event_menu(self, observation):
-        if not self.recording or observation is None:
-            return
-        if observation.get("reobserved") or self.rewards.observe_event_menu(observation):
-            event_type = "event_menu_reobserved" if observation.get("reobserved") else "event_menu_observed"
-            self.emit(event_type, **{key: value for key, value in observation.items()
-                                     if key not in {"repeated", "reobserved"}})
+    def event_menu(self, occurrence, reading):
+        if self.recording:
+            self.rewards.record_event_menu(occurrence, reading, self.emit)
 
-    def event_choice(self, selection, *, observed_coins=None):
-        if not self.recording or selection is None:
+    def event_choice(self, decision, choices):
+        if not self.recording or decision.event_id is None:
             return None
-        wallet_before = snapshot(self.last_wallet) if observed_coins is not None else None
-        return self.rewards.record_event_choice(selection, wallet_before, self.emit)
+        wallet_before = snapshot(self.last_wallet) if decision.detail.get("observed_coins") is not None else None
+        return self.rewards.record_event_choice(decision, choices, wallet_before, self.emit)
 
-    def event_clicked(self, event, evidence):
-        if not self.recording or event is None:
+    def event_clicked(self, event_id, evidence):
+        if not self.recording or event_id is None:
             return
-        self.rewards.record_event_click(event, evidence, self.emit)
+        self.rewards.record_event_click(event_id, evidence, self.emit)

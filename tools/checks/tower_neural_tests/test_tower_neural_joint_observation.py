@@ -9,9 +9,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
-from custom.climb_tower_neural import note_page_reader, note_requirements, pages, ui_flow
+from custom.climb_tower_neural import note_page_reader, note_requirements, note_setup_reader, pages, ui_flow
 from custom.climb_tower_neural.note_catalog import note_ids
 from custom.climb_tower_neural.note_ledger import NoteLedger
+from custom.climb_tower_neural.note_ocr import _white_glyph_image, numeric_values
 from custom.climb_tower_neural.note_interval import NoteEffect, NoteEventChoice
 from custom.climb_tower_neural.note_setup_reader import _classify_requirements, read_bag_requirements
 from custom.climb_tower_neural.note_bag import BagInventoryRead, _inventory_observation, _returned_page
@@ -61,6 +62,22 @@ class JointObservationTests(unittest.TestCase):
             self.assertEqual(merged["complete"], complete)
             self.assertEqual(merged["counts"][melody], count if complete else None)
             self.assertEqual(merged["conflicts"], [melody] if other == 68 else [])
+
+    def test_note_target_leaves_the_held_count_readable(self):
+        read = [numeric_values([dict(text=text, score=1.)]) for text in ("8", "6/30", "27/75", "9140", "130")]
+        self.assertEqual(read, [{8}, {6}, {27}, set(), set()])
+        image = np.zeros((24, 50, 3), np.uint8)
+        image[4:16, 6:14], image[4:16, 20:28] = (106, 77, 247), 255  # A count below its target is red.
+        self.assertEqual(_white_glyph_image(image, (0, 0, 50, 24)).shape[1], (28 - 6 + 8) * 3)
+
+    def test_unread_duplicate_supply_row_does_not_hide_the_read_one(self):
+        icons = [dict(melody="melody_of_terra", box=[1000, y, 30, 30], score=.9) for y in (200, 260)]
+        for second, expected in ((None, (18, True)), (19, (None, False))):
+            counts = [(count, [], (0, 0, 1, 1)) for count in (18, second)]
+            with patch.object(note_setup_reader, "find_icons", return_value=icons), \
+                    patch.object(note_setup_reader, "_read_supply_count", side_effect=counts):
+                setup = note_setup_reader.read_setup(None, np.zeros((720, 1280, 3), np.uint8))
+            self.assertEqual((setup["starting_supply"]["melody_of_terra"], setup["supply_complete"]), expected)
 
     def test_potential_uses_the_return_frame_even_when_inventory_was_unreadable(self):
         notes = Mock()

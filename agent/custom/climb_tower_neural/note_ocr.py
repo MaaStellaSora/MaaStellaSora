@@ -137,18 +137,19 @@ def find_icons(context, image, roi, scales=None, threshold=None, melodies=MELODI
     return sorted(unique, key=lambda item: (item["box"][1], item["box"][0]))
 
 
-def numeric_values(records):
-    return {int(item["text"]) for item in records
-            if valid_text(item, OCR_RULES["ocr"]["numeric_confidence"])
-            and re.fullmatch(OCR_RULES["ocr"]["numeric_pattern"], item.get("text", ""))}
+def numeric_values(records, pattern="count_pattern"):
+    """A note with a preset target shows held/target; only the held count is returned."""
+    matches = (re.fullmatch(OCR_RULES["ocr"][pattern], item.get("text", "")) for item in records
+               if valid_text(item, OCR_RULES["ocr"]["numeric_confidence"]))
+    return {int(match[1]) for match in matches if match}
 
 
 def _white_glyph_image(image, roi):
-    """Isolate the existing white count glyphs for the small-number retry."""
+    """Isolate the count glyphs for the small-number retry. A count below its target is red."""
     left, top, width, height = roi
     crop = image[top:top + height, left:left + width]
     rules = OCR_RULES["white_glyphs"]
-    white = in_range(crop, rules["lower"], rules["upper"])
+    white = in_range(crop, rules["lower"], rules["upper"]) | in_range(crop, rules["red_lower"], rules["red_upper"])
     rows, columns = white.nonzero()
     if not rows.size:
         return None

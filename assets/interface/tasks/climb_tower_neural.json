@@ -297,7 +297,7 @@
                 },
                 "星塔_神经网络_运行环境": {
                     "attach": {
-                        "concerto_weight": "0"
+                        "concerto_weight": "1"
                     }
                 },
                 "星塔_节点_选择潜能_拿走_agent": {
@@ -426,7 +426,7 @@
                     "label": "$interface.tower_neural.concerto_weight.label",
                     "description": "$interface.tower_neural.concerto_weight.description",
                     "pipeline_type": "string",
-                    "default": "0"
+                    "default": "1"
                 }
             ],
             "pipeline_override": {

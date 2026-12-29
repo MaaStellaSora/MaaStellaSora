@@ -188,7 +188,7 @@
     "agent.custom.action.climb_tower_neural.action_buy_specified_drink": "지정 음료({price})",
     "agent.custom.action.climb_tower_neural.action_enhance": "강화({price})",
     "agent.custom.action.climb_tower_neural.action_leave": "나가기",
-    "agent.custom.action.climb_tower_neural.action_reroll": "잠재력 새로고침({price}골드)",
+    "agent.custom.action.climb_tower_neural.action_reroll": "잠재력 새로고침({price})",
     "agent.custom.action.climb_tower_neural.action_restock": "새로고침({price})",
     "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[신경망] 예상 {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.adjustment_summary": "=== 최종 조정 제안 ==={lines}",

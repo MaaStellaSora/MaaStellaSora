@@ -13,6 +13,7 @@ from .research_store import ResearchStore
 from .sample_upload import SampleUpload
 from .sampling_evidence import ObservedInventory, ReadCapture
 from .sampling_rewards import SamplingRewards, reward_candidates
+from .scoring import DEFAULT_CONCERTO_WEIGHT
 from .session import RunSession
 
 
@@ -113,7 +114,7 @@ class SamplingCollector:
     def owned_fields(self):
         return self.inventory.fields()
 
-    def begin_task(self, language, *, recording=True, uploading=False, concerto_weight=0.0, model_id=None):
+    def begin_task(self, language, *, recording=True, uploading=False, concerto_weight=DEFAULT_CONCERTO_WEIGHT, model_id=None):
         """Apply this task's recording and upload choices to an empty recorder."""
         self.revoke_upload()
         self._retry_archives()

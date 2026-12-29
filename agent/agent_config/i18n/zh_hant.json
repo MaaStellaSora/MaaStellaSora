@@ -188,7 +188,7 @@
     "agent.custom.action.climb_tower_neural.action_buy_specified_drink": "指定飲品（{price}）",
     "agent.custom.action.climb_tower_neural.action_enhance": "強化（{price}）",
     "agent.custom.action.climb_tower_neural.action_leave": "離開",
-    "agent.custom.action.climb_tower_neural.action_reroll": "重新整理潛能（{price}金幣）",
+    "agent.custom.action.climb_tower_neural.action_reroll": "重新整理潛能（{price}）",
     "agent.custom.action.climb_tower_neural.action_restock": "重新整理（{price}）",
     "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[神經網路] 預期 {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.adjustment_summary": "=== 終局調整建議 ==={lines}",

@@ -2,7 +2,7 @@
 from . import ui_flow
 from .bag_preset_scan import read_bag_party
 from .language import configured_language
-from .pages import classify
+from .pages import on_page
 from .paths import data_path
 from .preset_tool import compile_bag_preset, read
 
@@ -28,7 +28,7 @@ class FirstOfferBag:
         return self.preset, self.returned_frame
 
     def _returned(self, context, image):
-        if classify(context, image, candidates={"potential"}, required="potential") != "potential":
+        if not on_page(context, image, "potential"):
             return None
         self.returned_frame = image
         return ui_flow.HIT

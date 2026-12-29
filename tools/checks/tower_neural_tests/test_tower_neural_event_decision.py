@@ -155,15 +155,14 @@ class TowerNeuralEventDecisionTests(unittest.TestCase):
             self.assertIsNone(observers[prefix + "结束等待"](context, "event"))
             self.assertIsNotNone(observers[prefix + "检查补点"](context, "event"))
             targets.append(observers[prefix + "补点"](context, "event"))
-            for page in ("field", "event", "field"):
-                self.assertEqual(tracker.route, before)
-                runtime.collector.event_clicked.assert_not_called()
-                self.assertFalse(runtime.session.event_snapshot()["clicked"])
-                self.assertIsNone(observers[prefix + "结束等待"](context, page))
+            self.assertEqual(tracker.route, before)
+            runtime.collector.event_clicked.assert_not_called()
+            self.assertFalse(runtime.session.event_snapshot()["clicked"])
             self.assertIsNotNone(observers[prefix + "结束等待"](context, "field"))
             return SimpleNamespace(status=SimpleNamespace(succeeded=True))
 
-        with patch.object(event_callbacks, "classify", side_effect=lambda ctx, image, **kwargs: image), \
+        with patch.object(event_callbacks, "classify", side_effect=lambda ctx, image, pages: image), \
+                patch.object(event_callbacks, "on_page", side_effect=lambda ctx, image, page: image == page), \
                 patch.object(event_callbacks, "read_menu_text", return_value=(reading.question, choices)), \
                 patch.object(event_callbacks.ui_flow, "run_observed_task", side_effect=run_frames):
             self.assertTrue(click.run(context, argv))

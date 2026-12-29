@@ -6,7 +6,7 @@ from custom.climb_tower.climb_tower_shop.interactor import ShopInteractor as Nat
 from .. import ui_flow
 from ..critic.vendor.stella_sim import PRICES
 from ..interactor import Interactor
-from ..pages import POTENTIAL_OFFER_NODE, classify
+from ..pages import POTENTIAL_OFFER_NODE, classify, on_page
 from .price import payable_amount
 from utils import logger as logger_module
 logger = logger_module.get_logger(__name__)
@@ -22,26 +22,18 @@ class ShopInteractor(Interactor):
     check_shop_type = NativeShopInteractor.check_shop_type
     recognize_item_name_quantity = NativeShopInteractor.recognize_item_name_quantity
     is_specified_drink = NativeShopInteractor.is_specified_drink
-    last_shop_page = None
-
-    def _on_page(self, page, *, candidates):
-        seen = classify(self.context, self.image, candidates=candidates)
-        self.last_shop_page = {"shop": "shopping", "shop_main": "main"}.get(seen)
-        return seen == page
 
     def is_shopping(self):
-        return self._on_page("shop", candidates={"shop"})
+        return on_page(self.context, self.image, "shop")
 
     def is_main_page(self):
-        return self._on_page("shop_main", candidates={"shop_main"})
+        return on_page(self.context, self.image, "shop_main")
 
     def wait_for_shelf(self):
         """Confirm the shelf in one read window, without further input."""
-        def observe(_image):
-            return self._on_page("shop", candidates=SHOP_PAGES) or None
-
-        return ui_flow.read_until(self.context, ui_flow.with_frame_context(self, observe),
-                                  initial_image=self.image) is not None
+        return ui_flow.read_until(self.context,
+            ui_flow.with_frame_context(self, lambda _image: self.is_shopping() or None),
+            initial_image=self.image) is not None
 
     def enhance(self, checkout, quote):
         """A core reward ends the nested task before the shop can read or take it."""
@@ -52,7 +44,7 @@ class ShopInteractor(Interactor):
         entry = "星塔_神经网络_商店_强化首点"
 
         def original_menu(ctx, image):
-            if quote.price < 0 or quote.coin < 0 or classify(ctx, image, candidates={"shop_main"}) != "shop_main":
+            if quote.price < 0 or quote.coin < 0 or not on_page(ctx, image, "shop_main"):
                 return None
             # Probes are not receipts. Never publish the old balance as a post-action wallet.
             probe = ShopInteractor(ctx)
@@ -72,14 +64,14 @@ class ShopInteractor(Interactor):
     def failure_evidence(cls, context, *, enhancement=False):
         """Read the last Pipeline frame without publishing a wallet or confirming an action."""
         probe = cls(context)
-        page = classify(context, probe.image, candidates=SHOP_PAGES | {"potential"})
+        page = classify(context, probe.image, SHOP_PAGES | {"potential"})
         evidence = dict(last_page=page)
         if enhancement:
             cards = context.run_recognition("星塔_神经网络_商店_强化等待拿走", probe.image)
             evidence["cards_visible"] = bool(cards and cards.hit)
             if page == "shop_main":
                 evidence["menu_fee"] = probe.get_enhancement_cost()
-        if page in SHOP_PAGES | {"potential"}:
+        if page is not None:
             coin = probe.get_current_coin()
             evidence["visible_coin"] = coin if coin >= 0 else None
         logger.debug("商店操作未确认，末帧识别 %s", evidence)

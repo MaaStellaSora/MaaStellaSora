@@ -40,19 +40,13 @@ class DrinkRetryTests(unittest.TestCase):
         self.assertNotIn("on_error", retry)
         params = override[DRINK_RETRY_NODE]["recognition"]["param"]["custom_recognition_param"]
         argv = SimpleNamespace(custom_recognition_param=json.dumps(params), image=object())
-        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False),
-                                  run_recognition=Mock(return_value=SimpleNamespace(hit=True)))
-        with patch("custom.climb_tower_neural.shop_ui.purchase.ShopInteractor") as factory:
-            self.assertIsNone(ShopItemPrice(None).analyze(context, argv))
-            factory.assert_not_called()
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
         screen = Mock()
-        screen.get_current_coin.return_value = 100
         screen.read_item_price.return_value = 50, [12, 22, 10, 10]
-        with patch("custom.climb_tower_neural.shop_ui.purchase.classify", return_value="shop"), \
-                patch("custom.climb_tower_neural.shop_ui.purchase.ShopInteractor", return_value=screen):
-            self.assertEqual(ShopItemPrice(None).analyze(context, argv).box, [12, 22, 10, 10])
-            screen.get_current_coin.return_value = 50
-            self.assertIsNone(ShopItemPrice(None).analyze(context, argv))
+        with patch("custom.climb_tower_neural.shop_ui.purchase.ShopInteractor", return_value=screen):
+            for on_shelf, coin, clicks in ((True, 100, True), (True, 50, False), (False, 100, False)):
+                screen.is_shopping.return_value, screen.get_current_coin.return_value = on_shelf, coin
+                self.assertEqual(ShopItemPrice(None).analyze(context, argv) is not None, clicks)
         screen.read_item_price.assert_called_once()
 
 

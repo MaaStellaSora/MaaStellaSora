@@ -9,7 +9,7 @@ from .note_bag_reader import merge_bag_note_pages, read_bag_note_page
 from .note_inventory import complete_in_scope, unresolved_melodies
 from .note_ocr import OCR_RULES, read_inventory, retain_read_conflicts
 from .note_setup_reader import read_bag_requirements, read_bag_skill_page
-from .pages import BAG_RETURN_PAGES, BAG_SKILLS_NODE, classify
+from .pages import BAG_SKILLS_NODE, TOWER_PAGES, classify, on_page
 from .ui_flow import HIT
 
 
@@ -72,8 +72,7 @@ def _returned_page(context, frame, source_page):
     if source_page == "bag":
         ready = context.run_recognition(BAG_SKILLS_NODE, frame)
         return bool(ready and ready.hit)
-    return source_page in BAG_RETURN_PAGES and classify(
-        context, frame, candidates=BAG_RETURN_PAGES, required=source_page) == source_page
+    return source_page is not None and on_page(context, frame, source_page)
 
 
 def _read_inventory_navigation(context, expected_melodies, *, observe_skills=None, tower=None, concertos=(),
@@ -139,7 +138,7 @@ def _read_inventory_navigation(context, expected_melodies, *, observe_skills=Non
         # Before the first skill read the original bag tab is also a valid
         # return point. The preset initializer owns closing that bag.
         if _returned_page(ctx, frame, source_page) or (
-                source_page == "bag" and observation is None and classify(ctx, frame, candidates={"bag"}) == "bag"):
+                source_page == "bag" and observation is None and on_page(ctx, frame, "bag")):
             returned_frame = frame
             return HIT
         return None
@@ -164,7 +163,7 @@ def read_full_inventory(context, expected_melodies, *, logger, concertos=(), sou
     """A known offer stays the return target even if its button disappears during capture."""
     try:
         if source_page is None:
-            source_page = classify(context, ui_flow.capture(context), candidates=BAG_RETURN_PAGES)
+            source_page = classify(context, ui_flow.capture(context), TOWER_PAGES)
         return _read_inventory_navigation(context, expected_melodies, concertos=concertos, source_page=source_page)
     except Exception:
         logger.debug("Note inventory read failed", exc_info=True)

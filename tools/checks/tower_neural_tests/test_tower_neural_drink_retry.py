@@ -1,4 +1,4 @@
-"""An ignored drink click gets one retry, before any purchase is charged."""
+"""Shelf selection and purchase confirmation each allow a single Pipeline retry."""
 import json
 from pathlib import Path
 import sys
@@ -16,19 +16,45 @@ from custom.climb_tower_neural.shop_ui.purchase import (
 )
 
 
-class DrinkRetryTests(unittest.TestCase):
-    def test_retry_is_single_with_modal_priority_and_no_second_charge(self):
+class PurchaseRetryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pipeline = ROOT / "assets/resource/base/pipeline/climb_tower/climb_tower_neural_shop.json"
+        cls.nodes = jsonc.loads(pipeline.read_text(encoding="utf-8"))
+
+    def test_confirmation_retries_once_then_only_waits_for_the_chosen_reward(self):
+        nodes = self.nodes
+        shop = "星塔_神经网络_商店_"
+        anchor = shop + "购买奖励"
+        reward = "[Anchor]" + anchor
+        retry = shop + "确认购买补点"
+        wait, check = retry + "等待", retry + "复核"
+        self.assertEqual(nodes[shop + "特饮确认购买"]["post_delay"], nodes[shop + "强化首点"]["post_delay"])
+        for kind, target in (("特饮", "星塔_节点_进入潜能选择_agent"), ("音符", shop + "读取音符奖励")):
+            confirm = nodes[shop + kind + "确认购买"]
+            self.assertEqual(nodes[shop + "购买" + kind]["post_delay"], 450)
+            self.assertEqual(confirm["anchor"][anchor], target)
+            self.assertEqual(confirm["next"], [reward, wait])
+            self.assertEqual(nodes[retry]["recognition"], confirm["recognition"])
+        for step, delay, child in ((wait, 1000, check), (check, 2000, retry)):
+            self.assertEqual(nodes[step]["action"]["type"], "DoNothing")
+            self.assertEqual(nodes[step]["post_delay"], delay)
+            self.assertEqual(nodes[step]["next"], [reward, child])
+        self.assertEqual(nodes[retry]["action"]["type"], "Click")
+        self.assertEqual(nodes[retry]["next"], [reward])
+
+    def test_retry_is_single_and_needs_the_shelf_with_the_old_balance(self):
         item = SimpleNamespace(grid_num=1, price=50,
                                internal_name="potential_drink", quantity=1)
         override = purchase_override(item, DRINK_RETRY_NODE, before_coin=100)
-        pipeline = ROOT / "assets/resource/base/pipeline/climb_tower/climb_tower_neural_shop.json"
-        nodes = jsonc.loads(pipeline.read_text(encoding="utf-8"))
+        nodes = self.nodes
         first = nodes[DRINK_PURCHASE_NODE]
         confirm = "星塔_神经网络_商店_特饮确认购买"
         wait_node = DRINK_RETRY_NODE + "等待"
         wait = nodes[wait_node]
         retry = nodes[DRINK_RETRY_NODE]
         self.assertEqual(first["next"], [confirm, wait_node])
+        self.assertEqual(first["on_error"], first["next"])
         recheck = DRINK_RETRY_NODE + "复核"
         self.assertEqual(wait["next"], [confirm, recheck])
         self.assertEqual(nodes[recheck]["recognition"]["param"]["all_of"], [wait_node])
@@ -36,6 +62,7 @@ class DrinkRetryTests(unittest.TestCase):
         self.assertEqual(wait["action"]["type"], "DoNothing")
         self.assertEqual(wait["post_delay"] + nodes[recheck]["post_delay"], 3000)
         self.assertEqual(nodes[recheck]["next"], [confirm, DRINK_RETRY_NODE])
+        self.assertEqual(retry["post_delay"], 450)
         self.assertEqual(retry["next"], [confirm])
         self.assertNotIn("on_error", retry)
         params = override[DRINK_RETRY_NODE]["recognition"]["param"]["custom_recognition_param"]

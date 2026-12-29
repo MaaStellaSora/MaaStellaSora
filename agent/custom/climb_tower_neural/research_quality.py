@@ -3,7 +3,7 @@ from collections import defaultdict
 from copy import deepcopy
 
 from .critic.rules import BATTLE_ROUTE
-from .note_research_projection import COMBINED_OBSERVATION, combined_interval_basis
+from .note_research_projection import combined_interval_basis
 
 
 QUALITY_RANK = {"valid": 0, "partial": 1, "suspect": 2, "invalid": 3}
@@ -25,7 +25,6 @@ def planned_combined_interval(value):
     legacy_event_battle = (basis == "event_then_battle_without_intermediate_capture"
                           and {source["source_type"] for source in sources} == {"event", "battle"})
     return (value.get("source_type") == "combined_interval"
-        and value.get("reason") == COMBINED_OBSERVATION
         and (basis == combined_interval_basis(source["source_type"] for source in sources) or legacy_event_battle)
         and value.get("independently_observed") is False
         and value.get("analysis_eligible") is False

@@ -119,6 +119,14 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT quality_status,usable_for_draw_statistics FROM potential_draw_validity"),
                          [("suspect", 0)])
 
+    def test_interrupted_combined_interval_is_partial_not_suspect(self):
+        sources = [dict(source_type="event", operation_id="event-9"), dict(source_type="battle", operation_id="battle-10")]
+        payload = self.project(("cut", "note_delta", note_delta(operation_id="combined", source_type="combined_interval",
+            floor=None, floor_complete=False, complete=False, total=None, reason="task_end", mixed_sources=sources,
+            interval_basis="event_then_battle_without_intermediate_capture", independently_observed=False,
+            analysis_eligible=False, probability_eligible=False, analysis_exclusion_reason="combined_sources_not_separable")))
+        self.assertEqual({row["severity"] for row in payload["tables"]["quality_issues"] if row["record_id"] == "cut"}, {"partial"})
+
     def test_only_input_gap_evidence_survives_decision_compaction(self):
         input_gap = dict(model_id="joint", concerto_weight=2,
                         input_issues=["note_inventory_incomplete"], decision_index=2,

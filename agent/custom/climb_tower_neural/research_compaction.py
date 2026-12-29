@@ -245,10 +245,11 @@ def _project_record(event_type, payload):
             "action_record", "purchases", "decision_index") if key in payload}
     if event_type in {"note_bag_inventory_read", "note_detail_read"} and payload.get("complete") and payload.get("bag_closed"):
         return None
-    payload = deepcopy(payload)
     if event_type == "lifecycle_observed":
         if payload.get("lifecycle_type") in {"pipeline_node_completed", "task_started", "task_ended"}:
             return None
+    # Only the top-level fields are edited here. compact_evidence rebuilds nested containers.
+    payload = dict(payload)
     if event_type in {"shop_observed", "shop_reobserved"}:
         nested = payload.pop("payload", {})
         if isinstance(nested, dict):
@@ -283,7 +284,7 @@ def _project_record(event_type, payload):
     else:
         fields = None  # Notes/manual evidence carry task-specific game observations.
     if fields is not None:
-        payload = {key: item for key, item in payload.items() if key in fields | _OBSERVATION_FIELDS}
+        payload = {key: item for key, item in payload.items() if key in fields or key in _OBSERVATION_FIELDS}
     if event_type not in _OWNED_EVENTS:
         for field in ("owned", "owned_before", "final_owned", "maa_owned_cache"):
             payload.pop(field, None)

@@ -136,7 +136,7 @@ def closed_interval_record(closed):
     row = dict(source_metadata(pending), **pending.reference(),
         before=deepcopy(before["counts"]), after=deepcopy(after["counts"]), delta=dict(change.delta),
         scope_melodies=list(change.scope), total=change.total, complete=change.complete,
-        status="complete" if change.complete else "incomplete",
+        status=change.status,
         missing=list(change.missing), incomplete=list(change.incomplete),
         before_missing=list(change.before_missing), after_missing=list(change.after_missing),
         before_revision=before["revision"], after_revision=after["revision"],
@@ -254,16 +254,16 @@ class NoteResearchRecords:
         self.emit("note_bag_inventory_read", **fields)
 
     def publish(self, facts, closed_battle_count, **observed_fields):
-        event, fields = note_record_payload(facts, **observed_fields)
         if self.collector.enabled:
+            event, fields = note_record_payload(facts, **observed_fields)
             self.collector.note_observation(event, **fields)
             if (event == "note_delta" and fields["source_type"] == "battle"
                     and fields.get("complete") and fields.get("floor") is None):
                 self.unlocated_battles[closed_battle_count] = fields["operation_id"]
-        if event == "note_delta":
+        if isinstance(facts, ClosedNoteInterval):
             self.logger.debug("Note delta: source=%(source)s floor=%(floor)s total=%(total)s status=%(status)s", {
-                "source": fields["source_type"], "floor": fields.get("floor", "?"),
-                "total": fields.get("total"), "status": fields.get("status"),
+                "source": facts.source_type, "floor": facts.floor,
+                "total": facts.change.total, "status": facts.change.status,
             })
 
     def confirm_battle_route(self, battle_count, closed_battle_count):

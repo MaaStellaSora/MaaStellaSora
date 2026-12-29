@@ -40,7 +40,11 @@ class ClosedRun:
 class ResearchJournal:
     def __init__(self, directory, logger, *, app_dir):
         self.directory = Path(directory)
-        self.app_dir = app_dir
+        self._local_paths = tuple(
+            (prefix, alias)
+            for path, alias in ((app_dir, "$APP"), (Path.home(), "$USER"))
+            for prefix in (str(path), path.as_posix())
+        )
         self.logger = logger
         self.lock = RLock()
         self._rollback = {}
@@ -77,8 +81,8 @@ class ResearchJournal:
 
     def _redact_local_paths(self, value):
         if isinstance(value, str):
-            for path, replacement in ((self.app_dir, "$APP"), (Path.home(), "$USER")):
-                value = value.replace(str(path), replacement).replace(path.as_posix(), replacement)
+            for prefix, alias in self._local_paths:
+                value = value.replace(prefix, alias)
             return value
         if isinstance(value, dict):
             return {key: self._redact_local_paths(item) for key, item in value.items()}

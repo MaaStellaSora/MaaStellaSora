@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from .critic.environment import sim
+from .critic.rules import SHOP_FLOORS
 from .event_rules import awards_potential
 
 
@@ -106,9 +107,9 @@ def _route_observations(route: RouteState, phase, coins, observed_event=None):
         for (node, k, g, f), prior in frontier.items():
             for probability, desc, latent in sim._coin_paths(node, k, g, f, route.state.seen):
                 mass = prior * probability
-                # The gated 650 gamble can only be generated before
-                # floor 5. Its observed menu rules out all later events.
-                if observed_event == 105 and desc[1] >= 5:
+                # The gated 650 gamble can only be generated before the
+                # first shop. Its observed menu rules out all later events.
+                if observed_event == 105 and desc[1] >= SHOP_FLOORS[0]:
                     continue
                 if desc[3] != phase:
                     if desc[3] != "END":

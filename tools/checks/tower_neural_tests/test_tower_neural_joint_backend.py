@@ -203,6 +203,20 @@ class JointActorTests(unittest.TestCase):
         facts = inputs.encode_facts(replace(self.public, core=state), None, 3, 1.)
         self.assertEqual(facts["potential"][:5].tolist(), [66, 67, 73, 74, 80])
 
+    def test_support_order_does_not_change_the_input(self):
+        """The model knows only parties whose first support has the higher targets."""
+        source = sim.Source(rarity="common", roleMode="support_random", boundRole=3)
+        core = replace(self.public.core, phase="PAGE", source=source, H=((1, 2, 6, 5, 1), (2, 1, 6, 3, 1), (3, 1, 6, 2, 1)),
+                       pools=((6, 0, 0), (6, 0, 0), (6, 0), (6, 6, 6), (0, 0), (6, 1)),
+                       offer=((True, 2, 2, 6, 0, 3, 0), (False, 3, 1, 6, 2, 3, 0), (True, 3, 2, 1, 0, 1, 1)))
+        other = {1: 1, 2: 3, 3: 2}
+        mirrored = replace(core, H=tuple((other[row[0]], *row[1:]) for row in core.H),
+                           pools=core.pools[:2] + core.pools[4:] + core.pools[2:4],
+                           offer=tuple((row[0], other[row[1]], *row[2:]) for row in core.offer))
+        facts, swapped = (inputs.encode_facts(replace(self.public, core=state), None, 4, 1.) for state in (core, mirrored))
+        self.assertEqual(facts["cards"][:, 1].tolist(), [2, 3, 3])
+        self.assertEqual(facts.tobytes(), swapped.tobytes())
+
     def test_one_network_scores_new_catalogue_disc_at_each_multiplier(self):
         from unittest.mock import patch
         from tower_temp_directory import TowerTempDirectory

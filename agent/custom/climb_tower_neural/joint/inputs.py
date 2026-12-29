@@ -34,10 +34,20 @@ def canonical_note_ids(tower):
     return COMMON_NOTE_IDS + tuple(note for name in towers for note in TOWER_NOTE_IDS[name])
 
 
-def _potentials(core, out):
+def _model_roles(core):
+    """The model learned every party with the higher-target support first. The rules treat both supports alike."""
+    def targets(role):
+        rows = [[target for r, q, target, _, count in core.H if (r, q) == (role, quality) for _ in range(count)]
+                + list(core.pools[2 * role + quality - 3]) for quality in (1, 2)]
+        return sum(map(sum, rows)), *(row.count(target) for row in rows for target in (1, 3, 6))
+
+    return (1, 2, 3) if targets(2) >= targets(3) else (1, 3, 2)
+
+
+def _potentials(core, out, roles):
     # An unclaimed new card is still in the pool. The network sums each
     # role's twelve embeddings, so identity and pool order stay with Maa.
-    for role, slots in enumerate(out.reshape(3, 12), 1):
+    for role, slots in zip(roles, out.reshape(3, 12)):
         codes = [owned(q - 1, target, level) for r, q, target, level, count in core.H
                  if r == role for _ in range(count)]
         for quality in range(2):
@@ -76,9 +86,10 @@ def encode_facts(root: JointRoot, belief: PublicNoteBelief | None, count, weight
         for successes, failures, probability in rows:
             facts[field][4 * successes + failures] = float(probability)
 
-    _potentials(core, facts["potential"])
+    roles = _model_roles(core)
+    _potentials(core, facts["potential"], roles)
     for row, (new, role, quality, target, old, shown, _) in zip(facts["cards"], core.offer):
-        row[:] = new, role, quality - 1, target, old, shown
+        row[:] = new, roles.index(role) + 1, quality - 1, target, old, shown
 
     ids = canonical_note_ids(root.setup.tower)
     order = [NOTE_INDEX[note] for note in ids]

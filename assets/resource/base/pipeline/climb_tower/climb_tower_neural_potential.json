@@ -42,11 +42,35 @@
         "rate_limit": 100,
         "timeout": 10000,
         "next": [
-            "星塔_神经网络_潜能_确认选中",
+            "星塔_神经网络_潜能_核心入场",
+            "星塔_神经网络_潜能_拿走",
+            "星塔_神经网络_潜能_点击选中"
+        ]
+    },
+    "星塔_神经网络_潜能_核心入场": {
+        "description": "核心潜能页入场较慢，太早点拿走会被游戏吞掉。",
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_节点_选择潜能_识别核心潜能_agent"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 600,
+        "rate_limit": 100,
+        "timeout": 10000,
+        "next": [
+            "星塔_神经网络_潜能_拿走",
             "星塔_神经网络_潜能_点击选中"
         ]
     },
     "星塔_神经网络_潜能_点击选中": {
+        "description": "选中后等卡片抬稳再点拿走，太早点会被游戏吞掉。",
         "recognition": {
             "type": "Custom",
             "param": {
@@ -57,16 +81,16 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 200,
+        "post_delay": 900,
         "rate_limit": 100,
         "timeout": 10000,
         "next": [
-            "星塔_神经网络_潜能_确认选中",
+            "星塔_神经网络_潜能_拿走",
             "星塔_神经网络_潜能_选中补点等待"
         ]
     },
     "星塔_神经网络_潜能_选中补点等待": {
-        "description": "仅当仍是原页且目标未选中时等待补点。",
+        "description": "拿走按钮仍不在目标卡下面时等待补点。",
         "recognition": {
             "type": "Custom",
             "param": {
@@ -81,7 +105,7 @@
         "rate_limit": 100,
         "timeout": 10000,
         "next": [
-            "星塔_神经网络_潜能_确认选中",
+            "星塔_神经网络_潜能_拿走",
             "星塔_神经网络_潜能_选中补点复核"
         ]
     },
@@ -102,7 +126,7 @@
         "rate_limit": 100,
         "timeout": 10000,
         "next": [
-            "星塔_神经网络_潜能_确认选中",
+            "星塔_神经网络_潜能_拿走",
             "星塔_神经网络_潜能_选中补点"
         ]
     },
@@ -117,30 +141,15 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 0,
+        "post_delay": 900,
         "rate_limit": 100,
         "timeout": 10000,
         "next": [
-            "星塔_神经网络_潜能_确认选中"
-        ]
-    },
-    "星塔_神经网络_潜能_确认选中": {
-        "recognition": {
-            "type": "Custom",
-            "param": {
-                "custom_recognition": "stella_value_frame_observation"
-            }
-        },
-        "pre_delay": 0,
-        "action": {
-            "type": "DoNothing"
-        },
-        "post_delay": 0,
-        "next": [
-            "星塔_神经网络_潜能_领取"
+            "星塔_神经网络_潜能_拿走"
         ]
     },
     "星塔_神经网络_潜能_拿走": {
+        "description": "旧卡退场和飞进背包约需一秒，之后看到别的页面就算拿到。",
         "recognition": {
             "type": "Custom",
             "param": {
@@ -151,21 +160,7 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 200,
-        "rate_limit": 100,
-        "timeout": 15000,
-        "next": [
-            "星塔_神经网络_潜能_确认拿走",
-            "星塔_神经网络_潜能_拿走首帧"
-        ]
-    },
-    "星塔_神经网络_潜能_拿走首帧": {
-        "description": "旧按钮会被点击特效短暂盖住。先采一帧保留离页证据，再等卡片退场后判断是否仍在原页。",
-        "pre_delay": 0,
-        "action": {
-            "type": "DoNothing"
-        },
-        "post_delay": 500,
+        "post_delay": 1000,
         "rate_limit": 100,
         "timeout": 15000,
         "next": [
@@ -174,7 +169,7 @@
         ]
     },
     "星塔_神经网络_潜能_拿走补点等待": {
-        "description": "原卡和按钮仍在时等待补点，优先验收换页。",
+        "description": "「拿走」按钮一直没消失过才等待补点。点成功后按钮只消失约两秒，每段等待都要明显更短，否则会把下一页当成原页。",
         "recognition": {
             "type": "Custom",
             "param": {
@@ -206,7 +201,28 @@
         "action": {
             "type": "DoNothing"
         },
-        "post_delay": 2000,
+        "post_delay": 1000,
+        "rate_limit": 100,
+        "timeout": 15000,
+        "next": [
+            "星塔_神经网络_潜能_确认拿走",
+            "星塔_神经网络_潜能_拿走补点再核"
+        ]
+    },
+    "星塔_神经网络_潜能_拿走补点再核": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "星塔_神经网络_潜能_拿走补点等待"
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "action": {
+            "type": "DoNothing"
+        },
+        "post_delay": 1000,
         "rate_limit": 100,
         "timeout": 15000,
         "next": [
@@ -226,7 +242,7 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 0,
+        "post_delay": 1000,
         "rate_limit": 100,
         "timeout": 60000,
         "next": [
@@ -434,18 +450,6 @@
         "attach": {
             "refresh_requested": true
         }
-    },
-    "星塔_神经网络_潜能_领取": {
-        "pre_delay": 0,
-        "action": {
-            "type": "DoNothing"
-        },
-        "post_delay": 0,
-        "rate_limit": 100,
-        "timeout": 15000,
-        "next": [
-            "星塔_神经网络_潜能_拿走"
-        ]
     },
     "星塔_神经网络_潜能决策": {
         "recognition": {

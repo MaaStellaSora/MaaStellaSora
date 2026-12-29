@@ -88,30 +88,12 @@ def read_offer_header(interactor, data):
             f"钱包 {data.current_coin}，刷新费 {data.refresh_cost}）")
 
 
-def card_signature(item, rarity, old_level, new_level):
-    return item["identity"], item["role"], rarity, old_level, new_level
-
-
 def selected_potential_index(buttons, bounds):
     """Map the left edge of the Take button to its slot, or -1 if unlocated."""
     if not buttons:
         return -1
     x = buttons[0][0]
     return next((i for i, (low, high) in enumerate(bounds) if low <= x <= high), -1)
-
-
-def rarity_anchors_by_slot(layouts, anchors):
-    """Locate rarity templates by their centers, even if a slot was missed."""
-    slots = {}
-    for rarity, box in anchors:
-        center_x = box[0] + box[2] / 2
-        slot = next((i for i, layout in enumerate(layouts)
-                     if layout.general_potential_roi[0] <= center_x
-                     < layout.general_potential_roi[0] + layout.general_potential_roi[2]), None)
-        if slot is None or slot in slots:
-            return None
-        slots[slot] = rarity, box
-    return slots
 
 
 def name_roi(card: Potential, selected_offset=0):
@@ -191,17 +173,13 @@ class NeuralPotentialInteractor(Interactor, PotentialInteractor):
             ((amount(row), row.score) for row in result.all_results) if result else ())
         return value if value is not None and 1 <= value <= MAX_POTENTIAL_LEVEL else -1
 
-    def get_rarity_anchors(self):
-        anchors = [(kind, hit.box) for kind, node in (
-            ("common", "星塔_节点_选择潜能_识别普通潜能数量_agent"),
-            ("rare", "星塔_节点_选择潜能_识别稀有潜能数量_agent")) for hit in self._recognize(node)]
-        return sorted(anchors, key=lambda anchor: anchor[1][0])
-
     def get_potentials_rarity(self, core_potential=False):
         if core_potential:
-            return ["core"] * 3 if self.check_core_potential() else []
-        anchors = self.get_rarity_anchors()
-        return [kind for kind, _ in anchors]
+            return ["core"] * 3
+        anchors = [(hit.box[0], kind) for kind, node in (
+            ("common", "星塔_节点_选择潜能_识别普通潜能数量_agent"),
+            ("rare", "星塔_节点_选择潜能_识别稀有潜能数量_agent")) for hit in self._recognize(node)]
+        return [kind for _, kind in sorted(anchors)]
 
     def get_selected_potential_index(self, bounds):
         return selected_potential_index(self.get_select_button(), bounds)

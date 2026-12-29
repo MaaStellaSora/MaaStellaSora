@@ -52,7 +52,7 @@ def _filter_portrait_roles(screen, potentials, candidates, selected_offset, port
             items[:] = [item for item in items if item["role"] in matched]
 
 
-def _recover_catalogue_cards(screen, tracker, potentials, candidates, offset, single_role, pending_level, levels):
+def _recover_catalogue_cards(screen, tracker, potentials, candidates, offset, single_role, levels):
     local_role = tracker.provisional_items[0]["role"] if tracker.provisional_items else None
     page_roles = set()
     if single_role and local_role is None:
@@ -83,7 +83,7 @@ def _recover_catalogue_cards(screen, tracker, potentials, candidates, offset, si
             if (item.get("potential_id") is not None and item["identity"] not in taken
                     and item["rarity_class"] == card.rarity and (owner is None or item["role"] == owner)
                     and (card.core or card.old_level < 0
-                         or matches_held_level(item, card.old_level, levels, pending_level))):
+                         or matches_held_level(item, card.old_level, levels))):
                 eligible.append(item)
         best = catalogue_title_matches(card.name, eligible, tracker.name_index.name_field)
         if owner is not None and len(best) != 1:
@@ -102,7 +102,7 @@ def _recover_catalogue_cards(screen, tracker, potentials, candidates, offset, si
     return recovered
 
 
-def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, levels, *, single_role, pending_level,
+def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, levels, *, single_role,
                       ignore_recommendations=False):
     observed = [CardReading(p.name, p.rarity, p.recommended_level, None if p.core else p.old_level)
                 for p in potentials]
@@ -119,7 +119,7 @@ def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, 
         if not shared:
             continue
         binding = tracker.provisional_matcher.resolve_page([reading], [[]], tracker.provisional_items,
-            levels, pending_level=pending_level, inferred_groups=tracker.holdings.inferred_groups)[0]
+            levels, inferred_groups=tracker.holdings.inferred_groups)[0]
         for item in shared:
             confirmed = not ignore_recommendations and binding.item is item and not binding.estimated
             items.append(dict(item, identity_runtime_status="confirmed" if confirmed else "inferred",
@@ -130,9 +130,9 @@ def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, 
                              or item in tracker.name_index.local_exact(reading.name)
                              and len(items) == 1)
                          and (reading.old_level is None or reading.old_level < 0
-                              or matches_held_level(item, reading.old_level, levels, pending_level))]
+                              or matches_held_level(item, reading.old_level, levels))]
     known_portrait = _recover_catalogue_cards(screen, tracker, potentials, candidates, selected_offset,
-                                              single_role, pending_level, levels)
+                                              single_role, levels)
     if (single_role and known_portrait) or (all(candidates) and (not single_role or _common_roles(candidates))):
         return
     if single_role:
@@ -150,7 +150,7 @@ def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, 
                 local_support = sum(any(
                     matches_target(reading.target_level, item["target_level"])
                     and (reading.old_level is None or reading.old_level < 0
-                         or matches_held_level(item, reading.old_level, levels, pending_level))
+                         or matches_held_level(item, reading.old_level, levels))
                     for item in tracker.provisional_matcher.name_candidates(
                         tracker.provisional_items, reading.name, reading.rarity_class))
                     for reading in readings)
@@ -175,23 +175,22 @@ def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, 
     fixed = {}
     preferred = {}
     returned_to_pool = {correct[1]: previous[1] for previous, correct in transfers.values()}
-    if pending_level is None:
-        role = tracker.provisional_items[0]["role"]
-        for quality, offset in (("rare", 0), ("common", 1)):
-            indices = [i for i, row in enumerate(readings)
-                       if not candidates[i] and row.rarity_class == quality and row.old_level == 0]
-            pool_index = 2 * (role - 1) + offset
-            slots = tracker.identity_pools.slots[pool_index]
-            if indices and len(indices) == len(slots):
-                # Guessed positions remain useful model state, but a clear
-                # later page must be able to correct their identities.
-                for i, key, inferred in zip(indices, slots, tracker.identity_pools.inferred[pool_index]):
-                    if key in returned_to_pool:
-                        preferred[i] = returned_to_pool[key]
-                    elif key is not None:
-                        (preferred if inferred else fixed)[i] = key
+    role = tracker.provisional_items[0]["role"]
+    for quality, offset in (("rare", 0), ("common", 1)):
+        indices = [i for i, row in enumerate(readings)
+                   if not candidates[i] and row.rarity_class == quality and row.old_level == 0]
+        pool_index = 2 * (role - 1) + offset
+        slots = tracker.identity_pools.slots[pool_index]
+        if indices and len(indices) == len(slots):
+            # Guessed positions remain useful model state, but a clear
+            # later page must be able to correct their identities.
+            for i, key, inferred in zip(indices, slots, tracker.identity_pools.inferred[pool_index]):
+                if key in returned_to_pool:
+                    preferred[i] = returned_to_pool[key]
+                elif key is not None:
+                    (preferred if inferred else fixed)[i] = key
     bindings = matcher.resolve_page(readings, candidates, tracker.provisional_items,
-        levels, pending_level=pending_level, inferred_groups=tracker.holdings.inferred_groups, full_pool_slots=fixed or None,
+        levels, inferred_groups=tracker.holdings.inferred_groups, full_pool_slots=fixed or None,
         preferred_pool_slots=preferred or None,
         ribbon_hints=[r.target_level for r in observed] if ignore_recommendations else None)
     for i, binding in enumerate(bindings):
@@ -201,8 +200,7 @@ def _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, 
                 identity_runtime_basis="provisional_recommendation_fallback" if ignore_recommendations else binding.method)]
 
 
-def resolve_card_bindings(screen, tracker, potentials, selected_offset, *, single_role=False,
-                          pending_level=None) -> tuple[CardBinding, ...]:
+def resolve_card_bindings(screen, tracker, potentials, selected_offset, *, single_role) -> tuple[CardBinding, ...]:
     """Resolve shared names from this page, held levels and this run's portraits."""
     candidates = [tracker.name_index.known_candidates(p.name, rarity=p.rarity) for p in potentials]
     levels = tracker.holdings.levels()
@@ -211,21 +209,21 @@ def resolve_card_bindings(screen, tracker, potentials, selected_offset, *, singl
         for ignore_recommendations in (False, True):
             candidates = [items.copy() for items in named]
             _bind_local_slots(screen, tracker, potentials, candidates, selected_offset, levels, single_role=single_role,
-                              pending_level=pending_level, ignore_recommendations=ignore_recommendations)
+                              ignore_recommendations=ignore_recommendations)
             if all(candidates) and (not single_role or _common_roles(candidates)):
                 break
     elif not all(candidates) or (single_role and not _common_roles(candidates)):
         _recover_catalogue_cards(screen, tracker, potentials, candidates, selected_offset,
-                                 single_role, pending_level, levels)
+                                 single_role, levels)
     if any(len(items) != 1 for items in candidates) or (single_role and not _common_roles(candidates)):
-        _disambiguate_roles(screen, tracker, potentials, candidates, selected_offset, single_role, pending_level, levels)
+        _disambiguate_roles(screen, tracker, potentials, candidates, selected_offset, single_role, levels)
     return tuple(CardBinding((item,), estimated=item.get("identity_runtime_status") == "inferred",
                              method=item.get("identity_runtime_basis", "known_catalogue"),
                              runtime_status=item.get("identity_runtime_status"))
                  for (item,) in candidates)
 
 
-def _disambiguate_roles(screen, tracker, potentials, candidates, selected_offset, single_role, pending_level, levels):
+def _disambiguate_roles(screen, tracker, potentials, candidates, selected_offset, single_role, levels):
     def same_role():
         if single_role:
             roles = _common_roles(candidates)
@@ -238,15 +236,14 @@ def _disambiguate_roles(screen, tracker, potentials, candidates, selected_offset
     for potential, items in zip(potentials, candidates):
         if len(items) > 1 and not potential.core and potential.old_level >= 0:
             items[:] = [item for item in items
-                        if matches_held_level(item, potential.old_level, levels, pending_level)]
+                        if matches_held_level(item, potential.old_level, levels)]
     same_role()
     if any(len(items) > 1 for items in candidates):
         portraits = dict(tracker.portraits)
         # A distinct card on a mixed enhancement page can also bind its
         # portrait for another card in the same frame, without changing state.
         for potential, items in zip(potentials, candidates):
-            if len(items) == 1 and (potential.core or matches_held_level(
-                    items[0], potential.old_level, levels, pending_level)):
+            if len(items) == 1 and (potential.core or matches_held_level(items[0], potential.old_level, levels)):
                 role = items[0]["role"]
                 if role not in portraits:
                     portraits[role] = screen.crop_screenshot(_portrait_roi(potential, selected_offset)).copy()

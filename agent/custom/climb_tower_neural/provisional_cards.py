@@ -45,10 +45,8 @@ def _key(item):
     return item["role"], item.get("identity", identity_key(item))
 
 
-def matches_held_level(item, observed, levels, pending_level):
-    # A following reward page can already show the selected upgrade before Take commits it.
-    key = _key(item)
-    return levels.get(key, 0) == observed or pending_level == (key, observed)
+def matches_held_level(item, observed, levels):
+    return levels.get(_key(item), 0) == observed
 
 
 def _names(item):
@@ -62,7 +60,7 @@ class ProvisionalCardMatcher:
     ``known_candidates`` is one candidate sequence per reading; its nonempty
     entries always win. ``identity_levels`` uses (role, identity) keys.
     Only ``remember`` changes state, after the caller has accepted a decision
-    page. Refresh / Take probes can freely resolve without recording evidence.
+    page.
     ``full_pool_slots`` maps page indices to identities at already known pool
     positions; position evidence binds a slot without confirming its OCR name.
     ``preferred_pool_slots`` preserves guessed positions while names remain
@@ -107,7 +105,7 @@ class ProvisionalCardMatcher:
         return {i: pair for i, pair in corrections.items() if all(keys.count(key) == 1 for key in pair)}
 
     def resolve_page(self, readings, known_candidates, provisional_items,
-                     identity_levels, *, pending_level=None, inferred_groups=frozenset(), full_pool_slots=None,
+                     identity_levels, *, inferred_groups=frozenset(), full_pool_slots=None,
                      preferred_pool_slots=None, ribbon_hints=None):
         slots = sorted(provisional_items, key=lambda item:
                        (item["bag_display_index"], item["role"], str(_key(item)[1])))
@@ -128,7 +126,7 @@ class ProvisionalCardMatcher:
                           and matches_target(reading.target_level, item["target_level"])]
             compatible = [item for item in metadata
                           if (reading.old_level is None or reading.old_level < 0 or
-                              matches_held_level(item, reading.old_level, identity_levels, pending_level))]
+                              matches_held_level(item, reading.old_level, identity_levels))]
             # A guessed acquisition changes the model's levels, but neither
             # that level nor the other slots' inferred absence proves identity.
             if (provisional_role, reading.rarity_class) in inferred_groups:

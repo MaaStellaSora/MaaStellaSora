@@ -39,19 +39,15 @@ def observe_operation(collector, event, data, *, offer_id=None, **fields):
             yield OperationRead(links, coin_before)
 
 
-def record_potential_selection(collector, pending, observe_selected):
+def record_potential_selection(collector, pending):
     """Record the accepted selection under one operation id."""
-    selected = observe_selected()
-    if not selected:
-        return False
     with observe_operation(collector, "selection_result", pending.data, offer_id=pending.offer_id,
                            selected_candidate_index=pending.potential.index) as operation:
         pass
     if operation is not None:
         collector.emit("selection_result", phase="after", coin_after=pending.data.current_coin,
-                       **operation.result_fields(selected))
+                       **operation.result_fields(True))
         collector.cache_selection(pending.potential, pending.offer_id, operation.links["operation_id"])
-    return True
 
 
 class ObservedPotentialHandler(ModelPotentialHandler):

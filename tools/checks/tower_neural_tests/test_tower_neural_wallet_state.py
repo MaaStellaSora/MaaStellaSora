@@ -149,7 +149,7 @@ class TowerNeuralWalletStateTests(unittest.TestCase):
         self.assertEqual(tracker.state.stock, ((1, 0, 0), (0, 0, 0)))
         self.assertFalse(tracker.holdings.levels())
 
-        pending = PendingPotentialTake(refreshed.potentials[0], refreshed, tracker, page_signature=())
+        pending = PendingPotentialTake(refreshed.potentials[0], refreshed, tracker)
         enhancement = SimpleNamespace(reward_taken=False)
         session.pending_enhancement = enhancement
         session.pending_take = pending

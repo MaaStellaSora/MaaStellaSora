@@ -130,9 +130,9 @@ class PotentialTake(RuntimeCallback, CustomAction):
         if pending is None or context.tasker.stopping:
             return False
         screen = NeuralPotentialInteractor(context, on_wallet=self.runtime.observe_wallet)
-        confirm_selection = partial(record_potential_selection, self.runtime.collector, pending)
+        record_selection = partial(record_potential_selection, self.runtime.collector, pending)
         with self.runtime.collector.reads.capture("potential_take"):
-            confirmation = finish_potential_take(screen, pending, confirm_selection=confirm_selection)
+            confirmation = finish_potential_take(screen, pending, record_selection=record_selection)
         if confirmation is not None:
             return commit_potential_take(self.runtime, pending, confirmation)
         if not context.tasker.stopping:

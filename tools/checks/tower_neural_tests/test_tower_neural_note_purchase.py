@@ -113,7 +113,8 @@ class NotePurchaseTests(unittest.TestCase):
                     price = override[entry]["recognition"]["param"]["custom_recognition_param"]
                     self.assertEqual(price["roi"], ITEM_ROIS[item.grid_num - 1]["price_roi"])
                     confirmation, = nodes[entry]["next"]
-                    result, = nodes[confirmation]["next"]
+                    reward, _ = nodes[confirmation]["next"]
+                    result = nodes[confirmation]["anchor"][reward.removeprefix("[Anchor]")]
                     record, = nodes[result]["next"]
                     first_close, = nodes[record]["next"]
                     followup, shelf_check = nodes[first_close]["next"]

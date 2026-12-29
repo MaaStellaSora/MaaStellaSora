@@ -242,6 +242,10 @@ class NoteIntervalChange:
     issues: tuple[str, ...]
     total: int | None
 
+    @property
+    def status(self):
+        return "complete" if self.complete else "incomplete"
+
 
 def compare_interval(pending, after, scope, *, has_after, unchanged_by_rule):
     before = pending.before

@@ -367,9 +367,8 @@ class JointActorTests(unittest.TestCase):
         runtime.session.observe_shelf([Item(grid_num=1, internal_name=by_id[90011], quantity=5, price=90)],
                                       shop_visit_id="later")
         shelf = runtime.session.shelf_snapshot()
-        menu = prepare_shop(sample.core,
-            [sim.Action("BUY", index=1, price=90), sim.Action("LEAVE")], shelf, notes.purchase_inventory(),
-            enhancement_cost=0)
+        menu = prepare_shop(sample.core, shelf, notes.purchase_inventory(),
+            coins=90, restocks=0, refresh_cost=-1, enhancement_cost=120)
         self.assertEqual([action.kind for action in menu.actions], ["LEAVE"])
         reward = replace(sample.core, phase="PAGE", source=sim.Source("regular", "any", 0, "SHOP"))
         roots = joint.prepare_scoring(reward, None)

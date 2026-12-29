@@ -57,8 +57,11 @@ class DeferredFinishTests(unittest.TestCase):
                     shop_type="normal", refresh_remaining=0, refresh_cost=100, params=params)
                 tracker = Mock(state=replace(initial_843(), H=((1, 1, 1, 1),)))
                 tracker.stage_shop_enhancement.side_effect = lambda *_: (tracker.state, tracker.state)
-                chosen = shop.Action(kind, index=1, price=cost, key="chosen")
-                tracker.choose.return_value = SimpleNamespace(action=chosen, purchases=())
+                def choose(*, shop_menu, labels):
+                    action = next(option for option in shop_menu.actions if option.kind == kind)
+                    return SimpleNamespace(action=action, purchases=())
+
+                tracker.choose.side_effect = choose
                 runtime = SimpleNamespace(collector=collector, session=collector.session, tracker=tracker,
                     notes=Mock(), note_decisions=Mock(), logger=Mock(),
                     confirm_start=Mock(),
@@ -66,8 +69,6 @@ class DeferredFinishTests(unittest.TestCase):
                     ui_logs=SimpleNamespace(scope=lambda *args: nullcontext()))
                 runtime.stop_model = MethodType(ValueModelRuntime.stop_model, runtime)
                 runtime.observe_wallet = lambda reading: collector.record_wallet(collector.session.observe_wallet(reading))
-                prepare_shop = lambda state, candidates, shelf, *_args, **quotes: SimpleNamespace(
-                    state=state, actions=candidates, shelf=shelf, purchase_item=lambda action: shelf.item(1))
                 context = Mock()
                 context.tasker.stopping = False
                 context.tasker.post_stop.side_effect = lambda: setattr(context.tasker, "stopping", True)
@@ -149,7 +150,6 @@ class DeferredFinishTests(unittest.TestCase):
                 # only replace unrelated shelf OCR/navigation and the take recognizer.
                 with patch.object(runtime.note_decisions, "prepare_decision_inventory", return_value=(True, False)), \
                      patch.object(shop.ShopContext, "from_node", return_value=data), \
-                     patch.object(shop, "prepare_shop", side_effect=prepare_shop), \
                      patch.object(ObservedShopHandler, "read_main_page_info"), \
                      patch.object(ObservedShopHandler, "read_goods_page_info", autospec=True,
                                   side_effect=read_shelf):

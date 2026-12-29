@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from ..critic.rules import MAX_POTENTIAL_LEVEL
 from ..critic.vendor import stella_sim as sim
 from ..note_catalog import has_purchase_capacity, melodies_by_id, note_ids
 
@@ -64,31 +65,32 @@ class PreparedShop:
         return self.shelf.item(purchase_slot(action) + 1)
 
 
-def prepare_shop(state, candidates, shelf: ShelfView, purchase_inventory, *, enhancement_cost) -> PreparedShop:
+def prepare_shop(state, shelf: ShelfView, purchase_inventory, *, coins, restocks, refresh_cost,
+                 enhancement_cost, unread_note_slots=frozenset()) -> PreparedShop:
+    """Project the whole shelf, but offer only actions executable on this visit."""
     goods = project_shelf(shelf.items)
-    items = {good.sid + 1: good for good in goods}
     stock = [list(row) for row in sim.EMPTY_STOCK]
-    for good in items.values():
-        if good.type == "drink" and not good.purchased:
-            stock[good.role - 1][sim.DRINK_PRICES.index(good.price)] += 1
     melodies = melodies_by_id()
-    actions = []
-    for candidate in candidates:
-        if candidate.kind != "BUY":
-            actions.append(candidate)
+    actions = [sim.Action("LEAVE")]
+    if enhancement_cost <= coins and any(row[3] < MAX_POTENTIAL_LEVEL for row in state.H):
+        actions.append(sim.Action("ENHANCE", price=enhancement_cost))
+    if restocks > 0 and 0 < refresh_cost <= coins:
+        actions.append(sim.Action("RESTOCK", price=refresh_cost))
+    for good in goods:
+        if good.purchased:
             continue
-        good = items.get(candidate.index)
-        if good is None or good.purchased:
-            continue
+        available = 0 < good.price <= coins and good.sid + 1 not in unread_note_slots
         if good.type == "drink":
-            action = purchase_action(good.sid, good.price, role=good.role)
-        else:
+            # An unaffordable drink still belongs to the model's stock.
+            stock[good.role - 1][sim.DRINK_PRICES.index(good.price)] += 1
+            if available:
+                actions.append(purchase_action(good.sid, good.price, role=good.role))
+        elif available:
             count = purchase_inventory.get(melodies[good.note_id])
-            if count is None or not has_purchase_capacity(count):
-                continue
-            action = purchase_action(good.sid, good.price, note_id=good.note_id)
-        actions.append(action)
-    core = replace(state, phase="SHOP", stock=tuple(map(tuple, stock)), firstInitial=False,
+            if count is not None and has_purchase_capacity(count):
+                actions.append(purchase_action(good.sid, good.price, note_id=good.note_id))
+    core = replace(state, phase="SHOP", coins=coins, restocks=restocks, source=None, offer=(),
+        stock=tuple(map(tuple, stock)), firstInitial=False,
         freeEnhance=enhancement_cost == 0, paidIndex=sim.PRICES.index(enhancement_cost) if enhancement_cost else 0)
     actions.sort(key=lambda a: a.key or sim.action_key(a))
     return PreparedShop(core, tuple(actions), shelf, goods)

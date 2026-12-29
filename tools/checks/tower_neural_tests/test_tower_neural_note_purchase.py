@@ -38,9 +38,9 @@ class NotePurchaseTests(unittest.TestCase):
                  for slot, name in enumerate(("melody_of_luck", "melody_of_pummel"), 1)]
         session = RunSession()
         session.observe_shelf(goods, shop_visit_id="shop")
-        menu = prepare_shop(initial_843(), [Action("BUY", index=item.grid_num, price=item.price) for item in goods],
-            session.shelf_snapshot(), {"melody_of_pummel": 98, "melody_of_luck": 99},
-            enhancement_cost=0)
+        menu = prepare_shop(initial_843(), session.shelf_snapshot(),
+            {"melody_of_pummel": 98, "melody_of_luck": 99},
+            coins=100, restocks=0, refresh_cost=-1, enhancement_cost=0)
         action, = [a for a in menu.actions if a.kind == "BUY_NOTE"]
         self.assertEqual((action.index, action.type), (2, 90011))
         discounted_action = Action("BUY_NOTE", index=6, type=90016, price=45)

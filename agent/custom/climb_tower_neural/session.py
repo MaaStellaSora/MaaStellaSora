@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 import threading
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 import uuid
 
@@ -34,7 +36,7 @@ class ShelfEntry:
     bought: bool
     trekker_specified: bool
     missing: tuple[str, ...]
-    # A uniform refresh preserves the visible goods but changes their identity.
+    # Keep the generation out of the recorded item and its visible equality.
     _generation_id: str | None = field(compare=False, repr=False)
 
     @property
@@ -42,9 +44,9 @@ class ShelfEntry:
         return self._generation_id
 
     @classmethod
-    def from_item(cls, item: Item, generation_id: str | None) -> ShelfEntry:
+    def from_item(cls, item: Item, generation_id: str | None, bought: bool) -> ShelfEntry:
         return cls(item.grid_num, item.internal_name, item.quantity, item.price,
-                   item.display_name, False, item.trekker_specified, tuple(item.missing), generation_id)
+                   item.display_name, bought, item.trekker_specified, tuple(item.missing), generation_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,15 +74,17 @@ class ShelfCompleteness:
 class ShelfView:
     """The goods published for one shelf generation of a shop visit."""
     items: tuple[ShelfEntry, ...]
-    generation: int
     generation_id: str | None
-    cause: str
     shop_visit_id: str | None
-    type_counts: dict[str, int]
+    type_counts: Mapping[str, int]
     completeness: ShelfCompleteness
 
     def item(self, grid_num: int) -> ShelfEntry:
         return next(item for item in self.items if item.grid_num == grid_num)
+
+    @property
+    def purchased_slots(self) -> frozenset[int]:
+        return frozenset(item.grid_num for item in self.items if item.bought)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,15 +116,8 @@ class RunSession:
             self.shop_terminal_departure = False
             self._event_occurrence = None
             self._event_decision: EventDecision | None = None
-            self.shelf_generation = 0
-            self.shelf_generation_id = None
-            self.shelf_cause = ""
-            self.shop_visit_id = None
-            self._shelf_items: tuple[ShelfEntry, ...] = ()
-            self._shelf_completeness = ShelfCompleteness.inspect(())
-            self.shelf_type_counts = Counter()
-            self._shelf_slot_types = {}
-            self._purchased_slots = set()
+            self._shelf = ShelfView((), None, None, MappingProxyType({}), ShelfCompleteness.inspect(()))
+            self._seen_goods = {}
 
     def prepare_run(self):
         """Allocate identity at the sent start click, before optional recording."""
@@ -185,54 +182,31 @@ class RunSession:
     def observe_shelf(self, items: list[Item], *, shop_visit_id, refreshed=False):
         """Publish one actual shelf; scans never manufacture a generation."""
         with self.lock:
-            if shop_visit_id != self.shop_visit_id or refreshed:
-                self.shelf_generation += 1
-                self.shelf_generation_id = uuid.uuid4().hex
-                self.shelf_cause = "RESTOCK" if refreshed else "INITIAL"
-                self.shop_visit_id = shop_visit_id
-                self._shelf_slot_types = {}
-                self._purchased_slots.clear()
-            self._shelf_items = tuple(ShelfEntry.from_item(item, self.shelf_generation_id) for item in items)
-            self._shelf_completeness = ShelfCompleteness.inspect(self._shelf_items)
-            # A physical slot contributes once per generation, even when its
-            # quantity/price is unread and the item cannot be bought.
-            for item in self._shelf_items:
-                name = item.internal_name
-                if not name or "name" in item.missing:
-                    continue
-                slot = item.grid_num
-                previous = self._shelf_slot_types.get(slot)
-                if previous == name:
-                    continue
-                if previous is not None:
-                    self.shelf_type_counts[previous] -= 1
-                    if not self.shelf_type_counts[previous]:
-                        del self.shelf_type_counts[previous]
-                self.shelf_type_counts[name] += 1
-                self._shelf_slot_types[slot] = name
-            return self.shelf_generation_id
+            new = refreshed or shop_visit_id != self._shelf.shop_visit_id
+            generation = uuid.uuid4().hex if new else self._shelf.generation_id
+            purchased = frozenset() if new else self._shelf.purchased_slots
+            entries = tuple(ShelfEntry.from_item(item, generation, item.grid_num in purchased) for item in items)
+            # A slot contributes once per generation, even if only its name is legible.
+            for item in entries:
+                if item.internal_name and "name" not in item.missing:
+                    self._seen_goods[generation, item.grid_num] = item.internal_name
+            self._shelf = ShelfView(entries, generation, shop_visit_id,
+                MappingProxyType(Counter(self._seen_goods.values())), ShelfCompleteness.inspect(entries))
+            return generation
 
     def mark_shelf_purchased(self, item: ShelfEntry):
         """Commit the purchase against its physical slot in the observed generation."""
         with self.lock:
-            if item.generation_id == self.shelf_generation_id:
-                self._purchased_slots.add(item.grid_num)
-
-    def purchased_slots(self, shop_visit_id: str) -> frozenset[int]:
-        with self.lock:
-            return frozenset(self._purchased_slots) if shop_visit_id == self.shop_visit_id else frozenset()
-
-    def shelf_generation_for(self, shop_visit_id: str) -> str | None:
-        with self.lock:
-            return self.shelf_generation_id if self.shop_visit_id == shop_visit_id else None
+            shelf = self._shelf
+            if item.generation_id == shelf.generation_id:
+                items = tuple(replace(entry, bought=True) if entry.grid_num == item.grid_num else entry
+                              for entry in shelf.items)
+                self._shelf = replace(shelf, items=items)
 
     def shelf_snapshot(self) -> ShelfView:
         """Last observed shelf, also part of the trained input between stores."""
         with self.lock:
-            items = tuple(replace(item, bought=True) if item.grid_num in self._purchased_slots else item
-                          for item in self._shelf_items)
-            return ShelfView(items, self.shelf_generation, self.shelf_generation_id, self.shelf_cause,
-                             self.shop_visit_id, dict(self.shelf_type_counts), self._shelf_completeness)
+            return self._shelf
 
     @property
     def current_action_links(self):

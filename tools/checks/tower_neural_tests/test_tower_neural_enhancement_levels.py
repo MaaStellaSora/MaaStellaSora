@@ -27,11 +27,11 @@ def enhancement_handler(model, levels):
     params = Parameters(potential_source="enhance", max_refresh_count=0, reserved_coin=0,
         priority_list=[], handler="value_model", environment="tower_8", threshold_coef_str="0",
         threshold_decay_str="0", last_consequence="", lang="cn")
-    data = NeuralPotentialContext(params, current_coin=10, potential_rarities=["rare"] * len(names),
-                                  reward_source="enhance")
+    data = NeuralPotentialContext(params)
     screen = Mock(context=SimpleNamespace(tasker=SimpleNamespace(stopping=False)))
-    screen.get_potentials_rarity.return_value = data.potential_rarities
-    screen.get_current_coin.return_value = data.current_coin
+    screen.check_core_potential.return_value = False
+    screen.get_potentials_rarity.return_value = ["rare"] * len(names)
+    screen.get_current_coin.return_value = 10
     screen.get_selected_potential_index.return_value = 0
     screen.get_recommended_potential.return_value = []
     screen.get_potential_name.side_effect = names
@@ -58,6 +58,8 @@ class TowerNeuralEnhancementLevelTests(unittest.TestCase):
                 before = tracker.holdings.levels()
                 held_before = tracker.state.H
                 handler.read_potentials_info()
+                handler.screen.get_current_coin.assert_called_once_with()
+                handler.screen.get_potentials_rarity.assert_called_once_with(False)
                 handler.runtime.require_tracker().open_page(handler.data)
                 selected = handler.choose_potential()
 

@@ -315,17 +315,15 @@ class SamplingCollector:
             return
         read = self.reads.current
         source_raw = data.params.potential_source
-        return self.rewards.prepare_offer(source_raw, data.reward_source, read.links.get("operation_id") if read else None)
+        return self.rewards.prepare_offer(source_raw, read.links.get("operation_id") if read else None)
 
     def observe_offer(self, data, read):
         if not self.recording:
             return
-        offer_id = self.prepare_offer(data)["offer_id"]
         candidates = reward_candidates(data, read)
         observed = self.rewards.observe_offer(candidates, data, inventory=self.inventory)
         if observed.record is not None:
             self.emit(observed.event_type, **observed.record)
-        return offer_id
 
     def cache_selection(self, potential, offer_id, operation_id):
         if not self.recording:

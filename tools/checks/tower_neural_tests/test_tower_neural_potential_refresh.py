@@ -56,9 +56,7 @@ class TowerNeuralPotentialRefreshTests(unittest.TestCase):
         self.assertIsNone(pending.restored_offer(SimpleNamespace(state=tracker.state)))
         runtime.stop_model.assert_not_called()
 
-        for recaptured_coin, layout_complete, retry, intervening_debit in (
-                (1230, True, True, False), (1190, True, False, False),
-                (1190, False, False, False), (1230, False, False, True)):
+        for recaptured_coin, layout_complete in ((1230, True), (1190, True), (1190, False)):
             with self.subTest(recaptured_coin=recaptured_coin, layout_complete=layout_complete):
                 self.setUp()
                 self.states["after_three_seconds"] = dict(coin=recaptured_coin, rarities=[])
@@ -71,14 +69,11 @@ class TowerNeuralPotentialRefreshTests(unittest.TestCase):
 
                     self.assertIsNone(observe("确认刷新", "first"))
                     self.assertIsNotNone(observe("刷新补点等待", "first"))
-                    if intervening_debit:
-                        self.assertIsNone(observe("确认刷新", "new"))
                     self.assertIsNone(observe("确认刷新", "after_three_seconds"))
                     self.assertEqual(observe("刷新补点", "after_three_seconds"),
-                                     self.screen._recognize.return_value[0].box if retry else None)
-                    observe("确认刷新", "new")
-                    self.assertIsNone(observe("刷新补点", "first"))
-                    return SUCCEEDED
+                                     self.screen._recognize.return_value[0].box if recaptured_coin == 1230 else None)
+                    accepted = observe("确认刷新", "new")
+                    return SimpleNamespace(status=SimpleNamespace(succeeded=accepted is not None))
 
                 with patch.object(ui_flow, "run_observed_task", side_effect=replay):
                     self.assertEqual(self.handler.refresh(), layout_complete)

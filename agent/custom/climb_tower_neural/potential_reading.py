@@ -5,7 +5,7 @@ import json
 import re
 import unicodedata
 
-from custom.climb_tower.climb_tower_potential.context import PotentialContext
+from custom.climb_tower.climb_tower_potential.context import Potential, PotentialContext
 from custom.climb_tower.climb_tower_potential.interactor import PotentialInteractor
 from utils import logger as logger_module
 
@@ -66,7 +66,7 @@ def potential_levels_valid(old, new, source):
     return 1 <= old < MAX_POTENTIAL_LEVEL and new == old + 1
 
 
-def preload_potential_offer(interactor, data):
+def read_offer_header(interactor, data):
     data.current_coin = interactor.get_current_coin()
     data.core_potential = interactor.check_core_potential()
     needs_price = not data.core_potential and data.params.potential_source != "enhance"
@@ -78,10 +78,14 @@ def preload_potential_offer(interactor, data):
     if not 1 <= data.potential_count <= 3:
         missing.append("品质定位")
     if data.current_coin < 0:
+        logger.debug("潜能页钱包未确认 %s", interactor.wallet_regions)
         missing.append("钱包")
     if needs_price and data.refresh_cost < 0:
         missing.append("刷新费用")
-    return missing
+    if missing:
+        raise PotentialObservationIncomplete(
+            f"潜能页未确认：{'、'.join(missing)}（品质框 {data.potential_count}，"
+            f"钱包 {data.current_coin}，刷新费 {data.refresh_cost}）")
 
 
 def card_signature(item, rarity, old_level, new_level):
@@ -108,6 +112,15 @@ def rarity_anchors_by_slot(layouts, anchors):
             return None
         slots[slot] = rarity, box
     return slots
+
+
+def name_roi(card: Potential, selected_offset=0):
+    roi = card.core_potential_name_roi if card.core else card.general_potential_name_roi
+    return card._get_adjusted_roi(roi, selected_offset)
+
+
+def level_roi(card: Potential, selected_offset):
+    return card._get_adjusted_roi(card.general_potential_level_roi, selected_offset)
 
 
 def read_recommendations(screen, potentials):

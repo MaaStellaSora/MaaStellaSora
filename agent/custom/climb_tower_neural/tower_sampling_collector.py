@@ -63,12 +63,10 @@ class ObservedPotentialHandler(ModelPotentialHandler):
         if not self.collector.recording:
             return super().read_potentials_info()
         page = self.collector.prepare_offer(self.data)
-        page_read = self.collector.reads.new("potential_page", offer_id=page["offer_id"],
-            reward_chain_id=page["reward_chain_id"])
-        with self.collector.reads.capture(read=page_read):
-            result = super().read_potentials_info()
-        self.offer_id = self.collector.observe_offer(self.data, page_read)
-        return result
+        with self.collector.reads.capture("potential_page", **page) as page_read:
+            super().read_potentials_info()
+        self.collector.observe_offer(self.data, page_read)
+        self.offer_id = page["offer_id"]
 
     def refresh(self):
         with observe_operation(self.collector, "refresh_result", self.data,

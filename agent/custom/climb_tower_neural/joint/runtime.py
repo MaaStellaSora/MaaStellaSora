@@ -7,6 +7,7 @@ posterior and never creates another potential tracker or wallet.
 from dataclasses import replace
 import json
 
+from ..critic.rules import SHOP_FLOORS
 from ..critic.vendor import stella_sim as sim
 from ..note_catalog import note_ids
 from ..paths import data_path
@@ -104,7 +105,7 @@ class JointRuntime:
         roots, unconditioned = [], []
         for state, route_probability in routes or ((core, 1.0),):
             # The training root exits the last store directly. Live navigation still advances the route.
-            if state.shopOrdinal == 4:
+            if state.shopOrdinal == len(SHOP_FLOORS):
                 state = replace(state, shopReturnPhase="END")
             completed = tuple(floor for kind, floor, _ in sim.ROUTE[:state.node - 1] if kind == "BATTLE")
             exhausted = self.history.surprise_exhausted(completed)

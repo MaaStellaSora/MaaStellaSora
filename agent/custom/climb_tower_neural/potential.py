@@ -14,7 +14,7 @@ from .potential_holdings import PotentialObservationIncomplete
 from .potential_identity import bind_offer_cards
 from .potential_reading import (
     POTENTIAL_NODE, NeuralPotentialContext, NeuralPotentialInteractor,
-    card_signature, potential_levels_valid, preload_potential_offer, read_recommendations,
+    card_signature, potential_levels_valid, read_offer_header, read_recommendations,
 )
 from .potential_take import PendingPotentialTake
 from .ui_flow import HIT, read_until, with_frame_context
@@ -51,23 +51,6 @@ def read_potential_offer(runtime, context, image, handler_type):
     screen.image = image
     if data is None:
         data = NeuralPotentialContext(params=ChoosePotentialRecognition._get_params(context, POTENTIAL_OFFER_NODE))
-
-        missing = []
-
-        def preload(_image):
-            nonlocal missing
-            missing = preload_potential_offer(screen, data)
-            return True if not missing else None
-
-        if read_until(context, with_frame_context(screen, preload), initial_image=image) is None:
-            if context.tasker.stopping:
-                raise PotentialObservationIncomplete("任务已停止")
-            if data.current_coin < 0:
-                logger.debug("潜能预读钱包未确认 %s", screen.wallet_regions)
-            raise PotentialObservationIncomplete(
-                f"潜能预读未确认：{'、'.join(missing)}（品质框 {data.potential_count}，"
-                f"钱包 {data.current_coin}，刷新费 {data.refresh_cost}）")
-        data.reward_source = tracker.route.reward_source(data)
     handler = handler_type(screen, data, runtime)
     handler.read_potentials_info()
     return handler
@@ -96,49 +79,30 @@ class ModelPotentialHandler(ChoosePotentialHandler):
             return False
         old_coin = self.data.current_coin
         expected_coin = old_coin - self.data.refresh_cost
-        wallet_changed = False
-        result = None
-
-        def retryable():
-            return self.data.refresh_cost > 0 and old_coin >= 0 and not wallet_changed
-
-        def read_coin():
-            nonlocal wallet_changed
-            coin = self.screen.get_current_coin()
-            if coin >= 0 and coin != old_coin:
-                wallet_changed = True
-            # A paid refresh changes the wallet even if its cards never finish loading.
-            if coin == expected_coin:
-                self.data.current_coin = coin
-            return coin
+        rarities = []
 
         def confirmed(_image):
-            nonlocal result
-            coin = read_coin()
-            if coin == expected_coin:
-                rarities = self.screen.get_potentials_rarity(self.data.core_potential)
-                if len(rarities) == self.data.potential_count:
-                    result = coin, rarities
-                    return HIT
-            return None
+            nonlocal rarities
+            if self.screen.get_current_coin() != expected_coin:
+                return None
+            # A paid refresh changes the wallet even if its cards never finish loading.
+            self.data.current_coin = expected_coin
+            rarities = self.screen.get_potentials_rarity(self.data.core_potential)
+            return HIT if len(rarities) == self.data.potential_count else None
 
-        def unchanged():
-            return retryable() and read_coin() == old_coin and not wallet_changed
-
-        def retry(_image):
-            if unchanged():
-                hits = self.screen._recognize(POTENTIAL_NODE + "点击刷新")
-                return list(hits[0].box) if hits else None
-            return None
+        def missed(_image):
+            if self.screen.get_current_coin() != old_coin:
+                return None
+            hits = self.screen._recognize(POTENTIAL_NODE + "点击刷新")
+            return list(hits[0].box) if hits else None
 
         task = ui_flow.run_observed_task(self.screen.context, POTENTIAL_NODE + "点击刷新", {
             POTENTIAL_NODE + "确认刷新": with_frame_context(self.screen, confirmed),
-            POTENTIAL_NODE + "刷新补点等待": with_frame_context(self.screen,
-                lambda _image: HIT if unchanged() else None),
-            POTENTIAL_NODE + "刷新补点": with_frame_context(self.screen, retry),
+            POTENTIAL_NODE + "刷新补点等待": with_frame_context(self.screen, missed),
+            POTENTIAL_NODE + "刷新补点": with_frame_context(self.screen, missed),
         })
-        if result is not None and task and task.status.succeeded and not self.screen.context.tasker.stopping:
-            self.data.current_coin, self.data.potential_rarities = result
+        if task and task.status.succeeded and not self.screen.context.tasker.stopping:
+            self.data.potential_rarities = rarities
             self.data.refresh_count += 1
             return True
         logger.debug("Potential refresh remains unconfirmed: expected=%s", expected_coin)
@@ -149,20 +113,10 @@ class ModelPotentialHandler(ChoosePotentialHandler):
 
         def observed(_image):
             nonlocal last_error
-            rarities = self.screen.get_potentials_rarity(self.data.core_potential)
-            if rarities != self.data.potential_rarities:
-                last_error = PotentialObservationIncomplete("当前潜能布局与预读页面尚未一致")
-                self.runtime.logger.debug("Potential layout remains unconfirmed: expected=%s actual=%s",
-                    self.data.potential_rarities, rarities)
-                return None
-            if self.screen.get_current_coin() != self.data.current_coin:
-                last_error = PotentialObservationIncomplete("当前潜能钱包与预读页面尚未一致")
-                return None
-            if self.data.refresh_button and self.screen.get_refresh_cost() != self.data.refresh_cost:
-                last_error = PotentialObservationIncomplete("当前潜能刷新费用与预读页面尚未一致")
-                return None
-            self.initialize_potentials()
             try:
+                if not self.data.refresh_count:  # A confirmed refresh already read the wallet and layout.
+                    read_offer_header(self.screen, self.data)
+                self.initialize_potentials()
                 self._read_potentials_info()
             except PotentialObservationIncomplete as error:
                 last_error = error
@@ -174,9 +128,10 @@ class ModelPotentialHandler(ChoosePotentialHandler):
                             initial_image=self.screen.image)
         if self.screen.context.tasker.stopping:
             raise PotentialObservationIncomplete("任务已停止")
-        if result is not None:
-            return
-        raise last_error
+        if result is None:
+            raise last_error
+        if not self.data.refresh_count:
+            self.data.reward_source = self.runtime.require_tracker().route.reward_source(self.data)
 
     def _read_potentials_info(self):
         tracker = self.runtime.require_tracker()

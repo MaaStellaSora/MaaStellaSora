@@ -177,11 +177,12 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
         other = dict(known, potential_id=102)
         preset = dict(language="cn", pools=[[3, 0]], party=[dict(role=1, character_id=42, targets=[known, other])])
         potential = Potential(PotentialLayouts()[3][0], index=0, rarity="rare", name="共有名称",
-                              old_level=0, new_level=1)
+                              old_level=0, new_level=1, selected=True)
         for matches in ((known,), (known, other)):
             with self.subTest(matches=len(matches)):
                 binding = CardBinding((known,), catalogue_match=NameMatch(matches, "normalized_name", 1.))
-                page = SimpleNamespace(params=SimpleNamespace(potential_source="default"), potentials=[potential],
+                params = SimpleNamespace(potential_source="default", selected_potential_offset=35)
+                page = SimpleNamespace(params=params, potentials=[potential],
                                        bindings=(binding,), core_potential=False, level_upped=False, refresh_count=0,
                                        reward_source="unknown", current_coin=200, refresh_cost=10)
                 collector = SamplingCollector(self.directory / str(len(matches)), Mock())
@@ -189,9 +190,10 @@ class TowerNeuralResearchDataTests(unittest.TestCase):
                 collector.start_intent("start", collector.session.prepare_run())
                 collector.confirm_start("entered")
                 collector.bind_preset(preset)
-                read = ReadEvidence("potential_page")
+                read = ReadEvidence("potential_page", links=collector.prepare_offer(page))
                 hits = [dict(text=potential.name, score=.97)]
-                read.recognitions.append(dict(node_name=NAME_NODE, roi=potential.general_potential_name_roi,
+                x, y, w, h = potential.general_potential_name_roi
+                read.recognitions.append(dict(node_name=NAME_NODE, roi=[x, y - 35, w, h],
                     raw_result=dict(hit=True, filtered_results=hits, all_results=hits)))
                 with patch.object(collector, "emit", wraps=collector.emit) as emit:
                     collector.observe_offer(page, read)

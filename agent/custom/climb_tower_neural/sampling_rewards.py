@@ -5,7 +5,7 @@ import uuid
 
 from .critic.rules import MAX_POTENTIAL_LEVEL, shared_enhancement_bonus
 from .name_matching import NameMatch, clean_name, identity_key
-from .potential_reading import LEVEL_NODE, NAME_NODE
+from .potential_reading import LEVEL_NODE, NAME_NODE, level_roi, name_roi
 from .provisional_cards import CardBinding
 from .research_compaction import snapshot
 from .sampling_evidence import raw_ocr
@@ -76,16 +76,10 @@ def _candidate_identity(potential, binding: CardBinding, name_readings):
 def reward_candidates(data, read):
     """Classify each bound card against its own name and level recognition evidence."""
     candidates = []
+    offset = data.params.selected_potential_offset
     for slot, (potential, binding) in enumerate(zip(data.potentials, data.bindings)):
-        offset = data.params.selected_potential_offset if potential.selected else 0
-
-        def readings(node, roi):
-            x, y, width, height = roi
-            return read.matching_within(node, [x, max(0, y - offset), width, height])
-
-        name = readings(NAME_NODE, potential.core_potential_name_roi if potential.core
-                        else potential.general_potential_name_roi)
-        level = readings(LEVEL_NODE, potential.general_potential_level_roi)
+        name = read.matching_within(NAME_NODE, name_roi(potential, offset))
+        level = read.matching_within(LEVEL_NODE, level_roi(potential, offset))
         p = _candidate_identity(potential, binding, name)
         candidates.append(p)
         errors = []
@@ -144,29 +138,30 @@ class SamplingRewards:
     def selection_snapshot(self):
         return deepcopy(self._selection)
 
-    def prepare_offer(self, source_raw, source, operation_id):
+    def prepare_offer(self, source_raw, operation_id):
+        """Reserve the page ID before the first wallet or card read."""
         chain = self._active_chain()
         if chain is None:
-            chain = dict(reward_chain_id=uuid.uuid4().hex, source=source_raw,
-                              page=None, refresh_operation_id=None, closed=False,
-                              origin_operation_id=operation_id)
+            chain = dict(reward_chain_id=uuid.uuid4().hex, source=source_raw, source_fields={},
+                         page=None, refresh_operation_id=None, closed=False, origin_operation_id=operation_id)
             self._chain = chain
-        if chain["page"] is None:
-            chain["source_fields"] = dict(source=source, source_attribution="Maa_attach_and_banner")
-            event = self.event_context()
-            if source == "event" and event.get("clicked") and event.get("selection"):
-                selection = event["selection"]
-                chain["source_fields"].update(source="event", source_inferred=True,
-                    source_attribution="confirmed_event_choice_and_following_reward_page",
-                    event_id=event["event_id"], source_event_id=event["event_id"],
-                    source_evidence=dict(event_choice_record_id=selection["record_id"],
-                        event_click_record_id=event.get("click_record_id"),
-                        selected_box=selection["selected_box"], selected_text=selection["selected_text"],
-                        displayed_consequence=selection["displayed_consequence"],
-                        selection_basis="selected_box_in_observed_event_menu",
-                        reward_page_basis="recognized_event_option_and_reward_page"))
             self._new_offer_page(chain)
         return dict(offer_id=chain["page"]["offer_id"], reward_chain_id=chain["reward_chain_id"])
+
+    def _source_fields(self, source):
+        event = self.event_context()
+        if not (source == "event" and event.get("clicked") and event.get("selection")):
+            return dict(source=source, source_attribution="Maa_attach_and_banner")
+        selection = event["selection"]
+        return dict(source=source, source_inferred=True,
+            source_attribution="confirmed_event_choice_and_following_reward_page",
+            event_id=event["event_id"], source_event_id=event["event_id"],
+            source_evidence=dict(event_choice_record_id=selection["record_id"],
+                event_click_record_id=event.get("click_record_id"),
+                selected_box=selection["selected_box"], selected_text=selection["selected_text"],
+                displayed_consequence=selection["displayed_consequence"],
+                selection_basis="selected_box_in_observed_event_menu",
+                reward_page_basis="recognized_event_option_and_reward_page"))
 
     def close_event_reward(self):
         if self._chain and self._chain.get("source_fields", {}).get("source") == "event":
@@ -191,6 +186,9 @@ class SamplingRewards:
 
     def observe_offer(self, candidates, data, *, inventory):
         chain = self._chain
+        # The first complete offer establishes the source for the entire refresh chain.
+        if not chain["source_fields"]:
+            chain["source_fields"] = self._source_fields(data.reward_source)
         page = chain["page"]
         offer_id = page["offer_id"]
         repeated = page["observation_count"] > 0

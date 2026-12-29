@@ -263,6 +263,20 @@
                         "[JumpBack]星塔_神经网络_商店_强化卡面"
                     ]
                 },
+                "星塔_节点_选择潜能_识别普通潜能数量_agent": {
+                    "recognition": {
+                        "param": {
+                            "roi": [135, 205, 1010, 180]
+                        }
+                    }
+                },
+                "星塔_节点_选择潜能_识别稀有潜能数量_agent": {
+                    "recognition": {
+                        "param": {
+                            "roi": [135, 205, 1010, 180]
+                        }
+                    }
+                },
                 "星塔_节点_选择潜能_agent": {
                     "recognition": {
                         "type": "DirectHit"

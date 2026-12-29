@@ -115,7 +115,7 @@ class DeferredFinishTests(unittest.TestCase):
                     candidate_page = offer(source=source, **page, origin_operation_id=links["operation_id"])
                     candidates = [dict(candidate, rarity=candidate["canonical_rarity"])
                                   for candidate in candidate_page["candidates"]]
-                    offer_data = SimpleNamespace(params=SimpleNamespace(potential_source=source),
+                    offer_data = SimpleNamespace(params=SimpleNamespace(potential_source=source), reward_source=source,
                         current_coin=before_coin-cost, refresh_cost=None, refresh_count=0,
                         core_potential=False, level_upped=False)
                     collector.rewards.observe_offer(candidates, offer_data, inventory=collector.inventory)

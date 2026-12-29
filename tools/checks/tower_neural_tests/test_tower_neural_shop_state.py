@@ -1,4 +1,6 @@
-"""The observed shop reaches the simulator's own shop state and frozen policy."""
+"""Shop decision state and routing through the neural Pipeline."""
+import json
+import jsonc
 import sys
 import unittest
 from dataclasses import replace
@@ -9,6 +11,7 @@ from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "agent"))
+from custom.climb_tower_neural.agent_callbacks import ShopTerminalDeparture
 from custom.climb_tower_neural.critic.environment import sim
 from tower_model_fixtures import live_model, page, tracker_at_quiz, tracker_from
 from custom.climb_tower_neural.joint.shelf import prepare_shop
@@ -31,7 +34,7 @@ class TowerNeuralShopStateTests(unittest.TestCase):
         tracker = tracker_from(previous)
         tracker.observe_route("SHOP_UNSEEN", unseen.coins)
         self.assertEqual(tracker.state, unseen)
-        items, candidates = [], []
+        items = []
         for drink_type, row in enumerate(expected.stock, 1):
             for price, count in zip(sim.DRINK_PRICES, row):
                 for _ in range(count):
@@ -39,11 +42,10 @@ class TowerNeuralShopStateTests(unittest.TestCase):
                     items.append(Item(grid_num=slot,
                         internal_name="potential_drink", quantity=1, price=price,
                         trekker_specified=drink_type == 2))
-                    candidates.append(sim.Action("BUY", index=slot, price=price))
-        candidates.extend(action for action in sim.legal_actions(expected) if action.kind != "BUY")
         session = RunSession()
         session.observe_shelf(items, shop_visit_id="last")
-        menu = prepare_shop(tracker.state, candidates, session.shelf_snapshot(), {},
+        menu = prepare_shop(tracker.state, session.shelf_snapshot(), {},
+            coins=expected.coins, restocks=expected.restocks, refresh_cost=100,
             enhancement_cost=0 if expected.freeEnhance else sim.PRICES[expected.paidIndex])
         self.assertEqual(menu.state, expected)
         self.assertEqual(tuple(action for action in menu.actions if action.kind != "BUY"),
@@ -57,6 +59,47 @@ class TowerNeuralShopStateTests(unittest.TestCase):
         decision = live_model().decide(menu.state, menu.actions, shop_menu=menu)
         self.assertEqual(decision.selected, max(decision.values, key=lambda row: row.ordinary_return))
         self.assertTrue(all(row.predicted_value == row.ordinary_return for row in decision.values))
+
+    def test_shop_pipeline_routes_actions_and_terminal_departure(self):
+        runtime = SimpleNamespace(session=RunSession())
+        # Parent routing reads the published outcome after the shop subtask ends.
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        for terminal in (False, True):
+            runtime.session.shop_terminal_departure = terminal
+            self.assertEqual(ShopTerminalDeparture(runtime).analyze(context, None) is not None, terminal)
+        pipeline = ROOT / "assets/resource/base/pipeline/climb_tower"
+        nodes = json.loads((pipeline / "climb_tower_neural_shop.json").read_text(encoding="utf-8"))
+        native = jsonc.loads((pipeline / "climb_tower_agent.json").read_text(encoding="utf-8"))
+        self.assertEqual(nodes["星塔_神经网络_商店_离塔后续"]["next"],
+                         native["星塔_节点_商店_离开星塔_agent"]["next"])
+        self.assertEqual(nodes["星塔_神经网络_商店_末店离塔已确认"]["recognition"]["param"]["any_of"],
+                         [node.removeprefix("[JumpBack]") for node in native["星塔_节点_商店_离开星塔_agent"]["next"]])
+        self.assertEqual(nodes["星塔_神经网络_商店_刷新首点"]["next"], ["星塔_神经网络_商店_刷新结果"])
+        self.assertFalse(any("刷新补点" in node for node in nodes))
+        prefix = "星塔_神经网络_商店_"
+        self.assertEqual(nodes[prefix + "决策"]["next"], [prefix + "货架操作", prefix + "主页操作"])
+        for page, operations, ready in (
+            ("货架", ["选择购买", "选择刷新"], "星塔_节点_商店_确认处于购物界面_agent"),
+            ("主页", ["选择强化", "选择离店"], "星塔_节点_商店_回到商店层_agent"),
+        ):
+            operation_nodes = [prefix + name for name in operations]
+            self.assertEqual(nodes[prefix + page + "操作"]["next"][0], prefix + page + "已就绪")
+            self.assertEqual(nodes[prefix + page + "操作"]["recognition"],
+                {"type": "Or", "param": {"any_of": operation_nodes}})
+            self.assertEqual(nodes[prefix + page + "已就绪"]["recognition"]["param"]["all_of"], [ready])
+            self.assertEqual(nodes[prefix + page + "已就绪"]["next"], operation_nodes)
+        return_home = "星塔_节点_商店_万能返回商店层_agent"
+        task_path = ROOT / "assets/interface/tasks/climb_tower_neural.json"
+        overrides = json.loads(task_path.read_text(encoding="utf-8"))["task"][0]["pipeline_override"]
+        self.assertEqual(nodes[prefix + "主页操作"]["next"], [prefix + "主页已就绪", "[JumpBack]" + return_home])
+        self.assertEqual(overrides[return_home], {"rate_limit": 200, "on_error": [prefix + "页面切换失败"]})
+        self.assertNotIn("星塔_节点_商店_点击强化_agent", overrides)
+        entrance = "星塔_节点_商店_强化_进入潜能选择_agent"
+        for stage in ("强化首点", "强化补点等待"):
+            self.assertEqual(nodes[prefix + stage]["next"][:2], [entrance, prefix + "强化等待拿走"])
+        for stage in ("强化等待拿走", "强化补点"):
+            self.assertEqual(nodes[prefix + stage]["next"], [entrance])
+        self.assertEqual(nodes[prefix + "货架操作"]["on_error"], [prefix + "页面切换失败"])
 
     def test_enhancement_restores_only_the_unconsumed_checkout_state(self):
         cases = (

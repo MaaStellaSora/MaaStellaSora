@@ -71,10 +71,6 @@ class ObservationTracker:
     def identity_pools(self):
         return self.holdings.pools
 
-    @property
-    def pool_order_ready(self):
-        return self.identity_pools.ready
-
     def initialize_bag_inventory(self):
         """Build the fresh run's H and pools from its complete bag observation."""
         self.holdings.load_bag(self.preset_data.get("initial_inventory", ()), self.catalogue,
@@ -101,9 +97,6 @@ class ObservationTracker:
 
     def _update_model(self, **fields):
         self._route = replace(self._route, state=replace(self.state, **fields))
-
-    def observe_shop_shelf(self, coins, restocks):
-        self._update_model(coins=coins, restocks=restocks, source=None, offer=())
 
     def accept_shop_menu(self, menu: "PreparedShop"):
         self._route = replace(self._route, state=menu.state)

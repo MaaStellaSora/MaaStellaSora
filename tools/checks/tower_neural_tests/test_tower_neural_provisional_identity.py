@@ -200,7 +200,7 @@ class ProvisionalIdentityTests(unittest.TestCase):
         screen.match_trekker.return_value = False
         session = RunSession()
         item = SimpleNamespace(price=100, trekker_specified=False, grid_num=1,
-                               generation_id=session.shelf_generation_id)
+                               generation_id=session.shelf_snapshot().generation_id)
         purchase = DrinkPurchase(session, item, "drink-operation", "drink")
 
         def read_offer(name):

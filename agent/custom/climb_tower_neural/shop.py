@@ -4,7 +4,7 @@ from functools import partial
 
 from . import ui_flow
 from .critic.environment import Action, sim
-from .critic.rules import MAX_POTENTIAL_LEVEL, MAX_SHOP_RESTOCKS
+from .critic.rules import MAX_SHOP_RESTOCKS
 from .joint.shelf import prepare_shop
 from .pages import classify
 from .session import ShelfEntry
@@ -127,7 +127,7 @@ class ShopFlow:
         return True
 
     def prepare_decision(self):
-        context, runtime, data, interactor = self.context, self.runtime, self.data, self.interactor
+        context, runtime, interactor = self.context, self.runtime, self.interactor
         shelf = runtime.session.shelf_snapshot()
         missing = self.missing_shelf_fields(shelf)
         if missing:
@@ -157,19 +157,9 @@ class ShopFlow:
                     shop_visit_id=handler.shop_visit_id, stock_scan_id=runtime.collector.stock_scan_id,
                     continued=True)
             cost = data.estimated_enhancement_cost
-        shelf = runtime.session.shelf_snapshot()
-        candidates = []
-        for item in shelf.items:
-            if (not item.bought and not item.missing and item.grid_num not in self.unread_note_slots
-                    and 0 < item.price <= data.current_coin):
-                candidates.append(Action("BUY", index=item.grid_num, price=item.price))
-        if cost <= data.current_coin and any(row[3] < MAX_POTENTIAL_LEVEL for row in state.H):
-            candidates.append(Action("ENHANCE", price=cost))
-        if data.refresh_remaining > 0 and 0 < data.refresh_cost <= data.current_coin:
-            candidates.append(Action("RESTOCK", price=data.refresh_cost))
-        candidates.append(Action("LEAVE"))
-        tracker.observe_shop_shelf(data.current_coin, data.refresh_remaining)
-        menu = prepare_shop(tracker.state, candidates, shelf, runtime.notes.purchase_inventory(), enhancement_cost=cost)
+        menu = prepare_shop(state, runtime.session.shelf_snapshot(), runtime.notes.purchase_inventory(),
+            coins=data.current_coin, restocks=data.refresh_remaining, refresh_cost=data.refresh_cost,
+            enhancement_cost=cost, unread_note_slots=self.unread_note_slots)
         tracker.accept_shop_menu(menu)
         # The Pipeline returns here after each confirmed purchase. Replan if the
         # observed shelf or wallet no longer permits the remaining order.

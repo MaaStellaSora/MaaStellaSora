@@ -114,7 +114,8 @@ class ShopHandler:
 
     @property
     def stock_generation_id(self):
-        return self.session.shelf_generation_for(self.shop_visit_id)
+        shelf = self.session.shelf_snapshot()
+        return shelf.generation_id if shelf.shop_visit_id == self.shop_visit_id else None
 
     @property
     def scan_completeness(self):
@@ -149,7 +150,8 @@ class ShopHandler:
 
     def read_goods_page_info(self, *, refresh_exhausted: bool = False):
         """从已确认的货架补齐缺项。"""
-        purchased = self.session.purchased_slots(self.shop_visit_id)
+        shelf = self.session.shelf_snapshot()
+        purchased = shelf.purchased_slots if shelf.shop_visit_id == self.shop_visit_id else frozenset()
         if refresh_exhausted or self.data.refresh_remaining == 0:
             self.data.refresh_remaining = 0
             self.data.refresh_remaining_observed = -1

@@ -88,7 +88,7 @@ class NotePurchaseTests(unittest.TestCase):
                 item = Item(grid_num=action.index, internal_name=melody, quantity=5, price=action.price)
                 session.observe_shelf([Item(grid_num=1), item], shop_visit_id="shop")
                 collector.record_wallet(session.observe_wallet(dict(coin=coins, coin_complete=True)))
-                data = SimpleNamespace(current_coin=coins, refresh_remaining=0, current_enhancement_cost=60)
+                data = SimpleNamespace(current_coin=coins, refresh_remaining_observed=-1, current_enhancement_cost=60)
                 result_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
                 context = SimpleNamespace(tasker=SimpleNamespace(stopping=False),
                     run_action=Mock(return_value=SimpleNamespace(success=True)))

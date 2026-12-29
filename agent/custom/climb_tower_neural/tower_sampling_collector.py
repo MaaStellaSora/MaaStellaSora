@@ -105,25 +105,42 @@ class ObservedShopHandler(ShopHandler):
     def refresh(self):
         reads, previous = self.collector.reads, self.session.shelf_snapshot()
         previous_generation, remaining_before = self.stock_generation_id, self.data.refresh_remaining
-        stock_read = None
+        stock_read = wallet = None
 
-        def frame_scope(new_scan):
-            nonlocal stock_read
-            if new_scan:
+        @contextmanager
+        def frame_scope(new_shelf):
+            nonlocal stock_read, wallet
+            if new_shelf:
                 stock_read = reads.new("shop_refresh_frame", stock_scan_id=None, shop_visit_id=self.shop_visit_id)
-            return reads.capture(read=stock_read)
+            with reads.capture(read=stock_read):
+                yield
+            if stock_read.wallet and stock_read.wallet["coin_complete"]:
+                wallet = stock_read.wallet
 
         with observe_operation(self.collector, "shop_refresh_result", self.data) as operation:
             if operation is None:
                 return super().refresh()
             result = super().refresh(frame_scope=frame_scope)
-        outcome = operation.result_fields(result.confirmed)
-        if result.confirmed and not self.interactor.context.tasker.stopping:
+        accepted = result.confirmed and not self.interactor.context.tasker.stopping
+        paid = wallet["coin"] == result.debit_coin if wallet else None
+        outcome = operation.result_fields(accepted)
+        if accepted:
             self.collector.stock_scan_id = uuid.uuid4().hex
             self._record_stock(stock_read, previous_generation, refreshed=True)
-            self._complete_refresh_record(result, stock_read.wallet, previous, remaining_before, outcome)
-        else:
-            self.collector.emit("shop_refresh_result", phase="after", coin_after=None, **outcome)
+            shelf = self.session.shelf_snapshot()
+            success = True if paid else None
+            outcome.update(result=success, success=success,
+                confirmation_basis="next_shelf_wallet_and_refresh_count_or_stock_change",
+                confirmation_status="confirmed" if success else "incomplete",
+                refresh_remaining_before=remaining_before, refresh_remaining_after=self.data.refresh_remaining,
+                refresh_remaining_decreased=True, next_stock_scan_id=self.collector.stock_scan_id,
+                stock_read_complete=shelf.completeness.fields_complete, shelf_changed=shelf.items != previous.items)
+        # A debit can be observed even when the new shelf never stabilizes.
+        if not accepted and not paid:
+            wallet = None
+        self.collector.emit("shop_refresh_result", phase="after", operation_confirmed=accepted and paid is True,
+                  coin_after=wallet["coin"] if wallet else None, debit_confirmed=paid,
+                  wallet_observation_id=wallet["record_id"] if wallet else None, **outcome)
         return result
 
     def enhance(self, checkout):
@@ -206,22 +223,3 @@ class ObservedShopHandler(ShopHandler):
                   slots=slots, coin=data.current_coin,
                   refresh_price=data.refresh_cost,
                   missing=list(shelf.completeness.missing))
-
-    def _complete_refresh_record(self, result, wallet, previous, remaining_before, outcome):
-        shelf = self.session.shelf_snapshot()
-        if wallet is not None and not wallet["coin_complete"]:
-            wallet = None
-        coin_after = wallet["coin"] if wallet is not None else None
-        debit_confirmed = coin_after is not None and coin_after == result.debit_coin
-        success = True if debit_confirmed else None
-        outcome["result"] = success
-        self.collector.emit("shop_refresh_result", phase="after", coin_after=coin_after,
-                  success=success, operation_confirmed=debit_confirmed,
-                  confirmation_basis="next_shelf_wallet_and_refresh_count_or_stock_change",
-                  confirmation_status="confirmed" if success else "incomplete",
-                  debit_confirmed=debit_confirmed, refresh_remaining_before=remaining_before,
-                  refresh_remaining_after=self.data.refresh_remaining, refresh_remaining_decreased=True,
-                  stock_read_complete=shelf.completeness.fields_complete, shelf_changed=shelf.items != previous.items,
-                  next_stock_scan_id=self.collector.stock_scan_id,
-                  wallet_observation_id=wallet["record_id"] if wallet is not None else None,
-                  **outcome)

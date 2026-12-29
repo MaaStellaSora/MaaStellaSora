@@ -217,7 +217,7 @@
     "agent.custom.action.climb_tower_neural.event_mapping_unavailable": "[Neural Network] No matching event rule was found. Stopped.",
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[Neural Network] Event state could not be confirmed. Stopped.",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[Neural Network] Could not collect potential \"{name}\". Stopped.",
-    "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[Neural Network] Preset reading supports only the CN, TW, and JP servers. Select the matching resource.",
+    "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[Neural Network] Preset reading supports only the Simplified Chinese, Traditional Chinese, and JP servers. Select the matching resource.",
     "agent.custom.action.climb_tower_neural.preset_loaded": "Current preset: {party}  \\u000aPotential target: {total} = {potential_targets}",
     "agent.custom.action.climb_tower_neural.sampling_config_load_failed": "[OCR Collection] Could not read the collection settings: {error}",
     "agent.custom.action.climb_tower_neural.sampling_database_failed": "[OCR Collection] The local database has not been updated. The current run journal has been retained: {error}",

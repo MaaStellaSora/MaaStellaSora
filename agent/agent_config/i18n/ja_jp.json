@@ -217,7 +217,7 @@
     "agent.custom.action.climb_tower_neural.event_mapping_unavailable": "[ニューラルネットワーク] イベントに一致するルールがなく、停止しました。",
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[ニューラルネットワーク] イベントの状態を確認できず、停止しました。",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[ニューラルネットワーク] 素質「{name}」を獲得できず、停止しました。",
-    "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[ニューラルネットワーク] プリセットの読み取りは中国・台湾・日本サーバーに対応しています。対応するリソースを選択してください。",
+    "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[ニューラルネットワーク] プリセットの読み取りは簡体字中国語版・繁体字中国語版・日本版サーバーに対応しています。対応するリソースを選択してください。",
     "agent.custom.action.climb_tower_neural.preset_loaded": "現在のプリセット：{party}  \\u000a素質目標：{total} = {potential_targets}",
     "agent.custom.action.climb_tower_neural.sampling_config_load_failed": "[OCR収集] 収集設定を読み取れません：{error}",
     "agent.custom.action.climb_tower_neural.sampling_database_failed": "[OCR収集] ローカルデータベースは未更新です。現在の攻略ログは保持しています：{error}",

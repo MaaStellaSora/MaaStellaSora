@@ -10,6 +10,7 @@ from .joint.runtime import JointRuntime
 from .language import catalog_name_field, configured_language
 from .observation import ObservationTracker
 from .sampling_data import SamplingCollector
+from .scoring import DEFAULT_CONCERTO_WEIGHT
 from .session import RunSession
 from .value_model import ValueModel
 from .note_decision import NoteDecisionInventory
@@ -61,9 +62,9 @@ class ValueModelRuntime:
         self.reset_run()
 
     def select_model(self, options):
-        value = options.get("concerto_weight", "0")
+        value = options.get("concerto_weight", "")
         if isinstance(value, str) and not value.strip():
-            value = "0"
+            value = DEFAULT_CONCERTO_WEIGHT
         try:
             weight = float(value)
             if isinstance(value, bool) or not math.isfinite(weight):

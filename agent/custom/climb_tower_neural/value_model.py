@@ -14,7 +14,7 @@ from .joint.adjustment import effective_potentials
 from .joint.inputs import encode_facts, encode_options
 from .joint.orders import action_plans
 from .paths import MODULE_ROOT
-from .scoring import ActionScore, Decision
+from .scoring import DEFAULT_CONCERTO_WEIGHT, ActionScore, Decision
 
 if TYPE_CHECKING:
     from .joint.runtime import JointRuntime
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 class ValueModel:
     def __init__(self, *, joint: JointRuntime):
         self.joint = joint
-        self.concerto_weight = 0.0
+        self.concerto_weight = DEFAULT_CONCERTO_WEIGHT
         selection = json.loads((MODULE_ROOT / "model.json").read_text(encoding="utf-8-sig"))
         self.model_id = selection["model_id"]
         self.actor = Actor.load(MODULE_ROOT / selection["checkpoint"])

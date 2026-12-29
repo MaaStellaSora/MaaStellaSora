@@ -332,7 +332,7 @@
     "pipeline.邀约_特殊回忆选项.focus.Node.Action.Starting": "하트 카드가 있는 특별한 추억 선택지 선택",
     "pipeline.邀约_对话选项按钮.focus.Node.Action.Starting": "하트 카드 없음, 기본 대화 선택지 선택",
     "interface.tower_neural.concerto_weight.label": "협주 배율",
-    "interface.tower_neural.concerto_weight.description": "협주 1레벨을 잠재력 몇 레벨로 평가할지 설정합니다.<br>권장 범위는 0~5입니다. 값이 높을수록 협주를 우선하며 0으로 설정하면 잠재력만 고려합니다.<br>로그에는 기록 조정 후의 예상 점수가 표시됩니다.",
+    "interface.tower_neural.concerto_weight.description": "협주 1레벨을 잠재력 몇 레벨로 평가할지 설정합니다.<br>권장 배율은 0.5~2배입니다. 값이 높을수록 협주를 우선하며 0으로 설정하면 잠재력만 고려합니다.<br>로그에는 기록 조정 후의 예상 점수가 표시됩니다.",
     "interface.tower_neural.task.description": "별의 탑 연구를 모두 완료한 난이도 8만 지원합니다. 미리 프리셋을 설정한 뒤 홈 화면에서 시작하세요.<br>이 모듈은 커뮤니티 기여자가 제공하는 신경망 기반 자동 등반 기능입니다. 기존 자동 등반보다 더 많은 잠재력과 협주를 획득할 수 있습니다.<br>현재 테스트 단계라 버그가 많습니다. Windows 64비트 환경의 간체 중국어·번체 중국어·일본 서버 이용자 전용입니다. 문제가 있으면 Issue 등을 통해 제보해 주세요.",
     "interface.tower_neural.task.label": "별의 탑 자동 등반 (신경망)",
     "interface.tower_neural.upload.description": "이 기능을 켜면 별의 탑 규칙을 파악하고 오류를 분석할 수 있도록 매 판의 게임 내 관측 데이터를 모듈 개발자와 공유합니다.<br>공유 데이터에는 개인 식별 정보나 스크린샷이 포함되지 않습니다.",

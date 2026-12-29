@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 
 from .critic.environment import Action
 
+DEFAULT_CONCERTO_WEIGHT = 1.0
+
 
 @dataclass(frozen=True, slots=True)
 class ActionScore:
@@ -23,7 +25,7 @@ class Decision:
     tie_break: str = "first_action_index"
     evaluation: dict[str, int | float | str | list[str]] = field(default_factory=dict)
     model_id: str = ""
-    concerto_weight: float = 0
+    concerto_weight: float = DEFAULT_CONCERTO_WEIGHT
     input_issues: tuple[str, ...] = ()
 
     @property

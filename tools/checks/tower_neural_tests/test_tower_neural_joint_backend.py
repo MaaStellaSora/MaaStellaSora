@@ -218,8 +218,9 @@ class JointActorTests(unittest.TestCase):
         runtime = ValueModelRuntime(self.enterContext(TowerTempDirectory()))
         self.assertTrue(runtime.select_model({}))
         model = runtime.model
+        self.assertEqual(model.concerto_weight, 1)
         self.assertTrue(runtime.select_model({"concerto_weight": ""}))
-        self.assertEqual(model.concerto_weight, 0)
+        self.assertEqual(model.concerto_weight, 1)
         public = replace(self.public, setup=setup)
         scores = []
         for weight in (-1., 0., .1, 2., 5.):
@@ -272,6 +273,7 @@ class JointActorTests(unittest.TestCase):
         joint = Mock()
         joint.prepare_scoring.return_value = ((root, None, 1.),)
         model = ValueModel(joint=joint)
+        model.concerto_weight = 0
         zero = model.decide(state, actions)
         self.assertEqual([row.purchases for row in zero.values], [()])
         model.concerto_weight = 1.5

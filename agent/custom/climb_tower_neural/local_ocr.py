@@ -373,18 +373,8 @@ class _NativeMaaFramework:
     def _configure_local_globals(self) -> None:
         from maa.define import MaaGlobalOptionEnum, MaaLoggingLevel
 
-        false_val = ctypes.c_bool(False)
-        for opt in (
-            MaaGlobalOptionEnum.SaveDraw,
-            MaaGlobalOptionEnum.SaveOnError,
-            MaaGlobalOptionEnum.DebugMode,
-            MaaGlobalOptionEnum.RecoImageRaw,
-            MaaGlobalOptionEnum.RecoImageDraws,
-        ):
-            self.lib.MaaGlobalSetOption(opt, ctypes.byref(false_val), ctypes.sizeof(false_val))
-
-        # Direct local MaaFramework logs to a private temp dir so synthetic
-        # post_recognition entries never pollute the host debug/maafw.log.
+        # Direct local MaaFramework logs to a private temp dir FIRST so a
+        # LogDir failure leaves no process-global options mutated.
         self._log_dir = tempfile.mkdtemp(prefix="maa_local_ocr_")
         try:
             log_dir_bytes = self._log_dir.encode("utf-8")
@@ -394,6 +384,16 @@ class _NativeMaaFramework:
                 len(log_dir_bytes),
             ):
                 raise RuntimeError("Failed to set isolated LogDir for local MaaFramework")
+
+            false_val = ctypes.c_bool(False)
+            for opt in (
+                MaaGlobalOptionEnum.SaveDraw,
+                MaaGlobalOptionEnum.SaveOnError,
+                MaaGlobalOptionEnum.DebugMode,
+                MaaGlobalOptionEnum.RecoImageRaw,
+                MaaGlobalOptionEnum.RecoImageDraws,
+            ):
+                self.lib.MaaGlobalSetOption(opt, ctypes.byref(false_val), ctypes.sizeof(false_val))
 
             off_level = MaaLoggingLevel(0)
             self.lib.MaaGlobalSetOption(
@@ -456,9 +456,10 @@ class _LocalOcrWorker:
 
         self._wd_cond = threading.Condition()
         self._wd_stop = False
+        self._wd_armed = False
+        self._wd_gen = 0
         self._wd_deadline: Optional[float] = None
         self._wd_stop_check: Optional[Callable[[], bool]] = None
-        self._wd_triggered = False
         self._wd_thread: Optional[threading.Thread] = None
 
         lib = fw.lib
@@ -515,13 +516,12 @@ class _LocalOcrWorker:
             )):
                 raise RuntimeError("Native buffer allocation failed")
 
-            if self._timeout_s > 0:
-                self._wd_thread = threading.Thread(
-                    target=self._watchdog_loop,
-                    name="local-ocr-watchdog",
-                    daemon=True,
-                )
-                self._wd_thread.start()
+            self._wd_thread = threading.Thread(
+                target=self._watchdog_loop,
+                name="local-ocr-watchdog",
+                daemon=True,
+            )
+            self._wd_thread.start()
         except Exception:
             self.close()
             raise
@@ -535,12 +535,14 @@ class _LocalOcrWorker:
         while True:
             stop_check: Optional[Callable[[], bool]] = None
             deadline: Optional[float] = None
+            gen = 0
             with self._wd_cond:
                 if self._wd_stop:
                     return
-                if self._wd_deadline is None:
+                if not self._wd_armed:
                     self._wd_cond.wait()
                     continue
+                gen = self._wd_gen
                 deadline = self._wd_deadline
                 stop_check = self._wd_stop_check
 
@@ -557,18 +559,22 @@ class _LocalOcrWorker:
             with self._wd_cond:
                 if self._wd_stop:
                     return
-                if self._wd_deadline is None or self._wd_deadline != deadline:
+                if not self._wd_armed or self._wd_gen != gen:
                     continue
-                remaining = deadline - time.monotonic()
-                if stopped or remaining <= 0:
+                expired = deadline is not None and (deadline - time.monotonic()) <= 0
+                if stopped or expired:
                     should_post_stop = True
-                    self._wd_triggered = True
+                    self._wd_armed = False
                     self._wd_deadline = None
                     self._wd_stop_check = None
                     tasker = self._tasker
                 else:
-                    wait_s = min(0.1, remaining) if stop_check is not None else remaining
-                    self._wd_cond.wait(timeout=wait_s)
+                    if deadline is None:
+                        wait_s = 0.1
+                    else:
+                        remaining = deadline - time.monotonic()
+                        wait_s = min(0.1, remaining) if stop_check is not None else remaining
+                    self._wd_cond.wait(timeout=max(0.0, wait_s))
                     continue
 
             if should_post_stop and tasker:
@@ -578,44 +584,31 @@ class _LocalOcrWorker:
                     pass
 
     def _arm_watchdog(self, stop_check: Optional[Callable[[], bool]]) -> None:
+        if self._timeout_s <= 0 and stop_check is None:
+            return
         with self._wd_cond:
             if self._wd_thread is None or not self._wd_thread.is_alive():
                 return
-            self._wd_triggered = False
+            self._wd_gen += 1
+            self._wd_armed = True
             self._wd_stop_check = stop_check
-            self._wd_deadline = time.monotonic() + self._timeout_s
+            self._wd_deadline = (time.monotonic() + self._timeout_s) if self._timeout_s > 0 else None
             self._wd_cond.notify()
 
-    def _disarm_watchdog(self) -> bool:
+    def _disarm_watchdog(self) -> None:
         with self._wd_cond:
-            triggered = self._wd_triggered
+            self._wd_armed = False
             self._wd_deadline = None
             self._wd_stop_check = None
-            self._wd_triggered = False
-            return triggered
 
     def close(self, timeout: Optional[float] = None) -> bool:
         """Stop the watchdog and destroy native handles.
 
         Returns True when all native handles were safely destroyed (or already
         closed), and False if an in-flight call or watchdog did not exit within
-        ``timeout`` (leaving native handles untouched to avoid UAF).
+        ``timeout`` (leaving native handles and watchdog untouched to avoid UAF).
         """
-        with self._wd_cond:
-            self._wd_stop = True
-            self._wd_deadline = None
-            self._wd_stop_check = None
-            wd_thread = self._wd_thread
-            self._wd_cond.notify_all()
         deadline = None if timeout is None else (time.monotonic() + max(0.0, float(timeout)))
-        if wd_thread is not None and wd_thread.is_alive():
-            join_timeout = 1.0 if deadline is None else max(0.05, deadline - time.monotonic())
-            wd_thread.join(timeout=join_timeout)
-            if wd_thread.is_alive():
-                return False
-        with self._wd_cond:
-            self._wd_thread = None
-
         if deadline is None:
             acquired = self._lock.acquire()
         else:
@@ -625,6 +618,20 @@ class _LocalOcrWorker:
         try:
             if self._closed:
                 return True
+            with self._wd_cond:
+                self._wd_stop = True
+                self._wd_armed = False
+                self._wd_deadline = None
+                self._wd_stop_check = None
+                wd_thread = self._wd_thread
+                self._wd_cond.notify_all()
+            if wd_thread is not None and wd_thread.is_alive():
+                join_timeout = 1.0 if deadline is None else max(0.0, deadline - time.monotonic())
+                wd_thread.join(timeout=join_timeout)
+                if wd_thread.is_alive():
+                    return False
+            with self._wd_cond:
+                self._wd_thread = None
             self._closed = True
             lib = self._fw.lib
             if self._tasker:
@@ -679,7 +686,7 @@ class _LocalOcrWorker:
         param_bytes = json.dumps(param, ensure_ascii=False).encode("utf-8")
         lib = self._fw.lib
         with self._lock:
-            if self._closed or not self._tasker:
+            if self._closed or self._wd_stop or not self._tasker:
                 return None
             if not lib.MaaImageBufferSetRawData(
                 self._img_buf,
@@ -706,8 +713,8 @@ class _LocalOcrWorker:
                 try:
                     wait_status = Status(lib.MaaTaskerWait(self._tasker, MaaTaskId(task_id)))
                 finally:
-                    triggered = self._disarm_watchdog()
-                if triggered or not wait_status.succeeded:
+                    self._disarm_watchdog()
+                if not wait_status.succeeded:
                     return None
 
                 size = MaaSize()
@@ -777,11 +784,14 @@ class _LocalOcrWorker:
         if algo_str != "OCR":
             return None
 
+        def _to_ocr_result(row: dict[str, Any]) -> Any:
+            return OCRResult(box=row["box"], text=row["text"], score=row["score"])
+
         raw_detail = json.loads(detail_str) if detail_str else {}
-        all_results = [OCRResult(**row) for row in raw_detail.get("all", [])]
-        filtered_results = [OCRResult(**row) for row in raw_detail.get("filtered", [])]
+        all_results = [_to_ocr_result(row) for row in raw_detail.get("all", [])]
+        filtered_results = [_to_ocr_result(row) for row in raw_detail.get("filtered", [])]
         raw_best = raw_detail.get("best")
-        best_result = OCRResult(**raw_best) if raw_best else None
+        best_result = _to_ocr_result(raw_best) if raw_best else None
 
         # Note: reco_id belongs to the local tasker and is not valid for Host RPCs.
         return RecognitionDetail(
@@ -839,6 +849,8 @@ def _atexit_close_ref(ref: weakref.ReferenceType[LocalOcrRouter]) -> None:
 class LocalOcrRouter:
     """Per-runtime pure local CPU OCR router with transparent Host fallback."""
 
+    # Empirically chosen on 1280x720 neural-tower profiles: small ROIs (<20k px²)
+    # run ~2x faster on local CPU than Host IPC, while large ROIs stay on Host GPU.
     DEFAULT_AREA_THRESHOLD = 20_000
     DEFAULT_CALL_TIMEOUT_S = 5.0
     MAX_CONSECUTIVE_FAILURES = 3
@@ -852,6 +864,7 @@ class LocalOcrRouter:
         call_timeout_s: Optional[float] = None,
         enabled: Optional[bool] = None,
         worker_factory: Optional[Callable[[Path], Any]] = None,
+        fw_factory: Optional[Callable[[], Any]] = None,
     ) -> None:
         self._app_dir = Path(app_dir).resolve()
         self._logger = logger
@@ -868,6 +881,7 @@ class LocalOcrRouter:
             else max(0.0, float(call_timeout_s))
         )
         self._worker_factory = worker_factory
+        self._fw_factory = fw_factory
 
         self._active = False
         self._disabled_reason: Optional[str] = None
@@ -888,10 +902,15 @@ class LocalOcrRouter:
         self._tripped = False
         self._stats: dict[str, _StatBucket] = {}
 
-        atexit.register(_atexit_close_ref, weakref.ref(self))
+        self._atexit_cb: Optional[Callable[[], None]] = (
+            lambda ref=weakref.ref(self): _atexit_close_ref(ref)
+        )
+        atexit.register(self._atexit_cb)
 
     @property
     def enabled(self) -> bool:
+        if self._disabled_reason is not None:
+            return False
         if self._explicit_enabled is not None:
             return self._explicit_enabled
         env = _env_override()
@@ -920,6 +939,12 @@ class LocalOcrRouter:
         return _LocalOcrContext(context, self)
 
     def activate(self, *, enabled: Optional[bool] = None) -> None:
+        with self._init_lock:
+            self._disabled_reason = None
+            self._logged_once = False
+            if enabled is not None:
+                self._task_enabled = bool(enabled)
+            self._active = True
         with self._cache_lock:
             self._node_cache.clear()
             self._lang_model_dir = None
@@ -927,9 +952,6 @@ class LocalOcrRouter:
             self._stats.clear()
             self._consecutive_failures = 0
             self._tripped = False
-        if enabled is not None:
-            self._task_enabled = bool(enabled)
-        self._active = True
         self._log_debug(
             "[LocalOCR] 任务启动：enabled=%s (task_option=%s, env_override=%s)",
             self.enabled,
@@ -939,14 +961,17 @@ class LocalOcrRouter:
 
     def deactivate(self) -> None:
         self._log_summary()
-        self._active = False
-        self._task_enabled = False
+        with self._init_lock:
+            self._active = False
+            self._task_enabled = False
         with self._cache_lock:
             self._node_cache.clear()
             self._lang_model_dir = None
 
     def close(self, timeout: Optional[float] = None) -> bool:
         with self._init_lock:
+            self._active = False
+            self._task_enabled = False
             if self._worker is not None:
                 if not self._worker.close(timeout=timeout):
                     return False
@@ -955,6 +980,9 @@ class LocalOcrRouter:
             if self._fw is not None:
                 self._fw.cleanup()
                 self._fw = None
+            if self._atexit_cb is not None:
+                atexit.unregister(self._atexit_cb)
+                self._atexit_cb = None
             return True
 
     def run_recognition(
@@ -1020,10 +1048,6 @@ class LocalOcrRouter:
         else:
             self._log_debug("[LocalOCR] 本地 CPU OCR 失败，回退 Host: %s", reason)
 
-    def _reset_consecutive_failures(self) -> None:
-        with self._stats_lock:
-            self._consecutive_failures = 0
-
     def _log_summary(self) -> None:
         with self._stats_lock:
             snapshot = {k: (b.count, b.total_ms) for k, b in self._stats.items()}
@@ -1055,20 +1079,25 @@ class LocalOcrRouter:
             else:
                 warn(message, variables)
 
-    def _log_once_debug(self, message: str) -> None:
-        if not self._logged_once and self._logger is not None:
+    def _disable_with_warning(self, reason_prefix: str, exc: Exception, debug_msg: str) -> None:
+        self._disabled_reason = f"{reason_prefix}: {exc}"
+        if not self._logged_once:
             self._logged_once = True
-            self._logger.debug(message)
+            self._log_warning(
+                "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+                {"error": str(exc)},
+            )
+            self._log_debug(debug_msg)
 
     def _get_base_node(self, context: Any, entry: str) -> Optional[dict[str, Any]]:
         with self._cache_lock:
             if entry in self._node_cache:
                 return self._node_cache[entry]
         data = context.get_node_data(entry)
-        if isinstance(data, dict):
-            with self._cache_lock:
-                self._node_cache[entry] = data
-        return data
+        cached = data if isinstance(data, dict) else None
+        with self._cache_lock:
+            self._node_cache[entry] = cached
+        return cached
 
     def _resolve_model_dir(self, context: Any) -> Optional[Path]:
         with self._cache_lock:
@@ -1201,37 +1230,38 @@ class LocalOcrRouter:
 
             if self._model_dir is not None and self._model_dir != model_dir:
                 if self._worker is not None:
-                    if not self._worker.close():
-                        self._log_debug("[LocalOCR] 切换模型目录时旧 Worker 未能在超时内关闭，暂回退至 Host")
+                    if not self._worker.close(timeout=0.5):
+                        self._disabled_reason = "worker_close_timeout"
+                        self._log_debug("[LocalOCR] 切换模型目录时旧 Worker 未能在超时内关闭，本次任务回退至 Host")
                         return None
                     self._worker = None
                 self._model_dir = None
                 self._logged_ready = False
 
-            if self._worker_factory is not None:
-                if self._worker is None:
-                    self._worker = self._worker_factory(model_dir)
-                    self._model_dir = model_dir
-                return self._worker
-
-            if self._fw is None:
+            if self._fw is None and (self._fw_factory is not None or self._worker_factory is None):
                 try:
-                    self._fw = _NativeMaaFramework(_resolve_framework_lib_path())
+                    self._fw = (
+                        self._fw_factory()
+                        if self._fw_factory is not None
+                        else _NativeMaaFramework(_resolve_framework_lib_path())
+                    )
                 except Exception as exc:
-                    self._disabled_reason = f"lib_load_failed: {exc}"
-                    if not self._logged_once:
-                        self._log_warning(
-                            "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
-                            {"error": str(exc)},
-                        )
-                    self._log_once_debug(f"[LocalOCR] 加载本地 MaaFramework 失败，回退至 Host: {exc}")
+                    self._disable_with_warning(
+                        "lib_load_failed",
+                        exc,
+                        f"[LocalOCR] 加载本地 MaaFramework 失败，回退至 Host: {exc}",
+                    )
                     return None
 
             if self._worker is None:
                 try:
-                    self._worker = _LocalOcrWorker(self._fw, model_dir, self._call_timeout_s)
+                    self._worker = (
+                        self._worker_factory(model_dir)
+                        if self._worker_factory is not None
+                        else _LocalOcrWorker(self._fw, model_dir, self._call_timeout_s)
+                    )
                     self._model_dir = model_dir
-                    if not self._logged_ready:
+                    if self._worker_factory is None and not self._logged_ready:
                         self._logged_ready = True
                         self._log_debug(
                             "[LocalOCR] 本地 CPU OCR 已就绪（大 ROI 阈值=%d px²，超时=%.1fs，模型=%s）",
@@ -1240,13 +1270,11 @@ class LocalOcrRouter:
                             model_dir.parents[1].name,
                         )
                 except Exception as exc:
-                    self._disabled_reason = f"cpu_init_failed: {exc}"
-                    if not self._logged_once:
-                        self._log_warning(
-                            "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
-                            {"error": str(exc)},
-                        )
-                    self._log_once_debug(f"[LocalOCR] 本地 CPU OCR 初始化失败，回退至 Host: {exc}")
+                    self._disable_with_warning(
+                        "cpu_init_failed",
+                        exc,
+                        f"[LocalOCR] 本地 CPU OCR 初始化失败，回退至 Host: {exc}",
+                    )
                     return None
 
             return self._worker
@@ -1299,9 +1327,12 @@ class LocalOcrRouter:
                     self._record_local_failure("local_cpu returned None or timed out")
                 return None, "host_fallback"
 
-            self._reset_consecutive_failures()
+            with self._stats_lock:
+                self._consecutive_failures = 0
             self._record_call("local_cpu", elapsed_ms)
             return detail, "local_cpu"
         except Exception as exc:
+            if self._logger is not None:
+                self._logger.debug("[LocalOCR] 本地 CPU OCR 异常详情", exc_info=True)
             self._record_local_failure(str(exc))
             return None, "host_fallback"

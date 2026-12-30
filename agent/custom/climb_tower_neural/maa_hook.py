@@ -130,6 +130,8 @@ class ValueModelRuntime:
         local_ocr = getattr(self, "local_ocr", None)
         if local_ocr is not None:
             local_ocr.activate(enabled=options.get("local_ocr") is True)
+            if local_ocr.enabled:
+                self.logger.info("$agent.custom.action.climb_tower_neural.hybrid_accel_enabled")
         return True
 
     def initialize_from_bag(self, context):

@@ -218,7 +218,7 @@
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[ニューラルネットワーク] イベントの状態を確認できず、停止しました。",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[ニューラルネットワーク] 素質「{name}」を獲得できず、停止しました。",
     "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[ニューラルネットワーク] プリセットの読み取りは簡体字中国語版・繁体字中国語版・日本版サーバーに対応しています。対応するリソースを選択してください。",
-    "agent.custom.action.climb_tower_neural.preset_loaded": "現在のプリセット：{party}  \u000a素質目標：{total} = {potential_targets}",
+    "agent.custom.action.climb_tower_neural.preset_loaded": "現在のプリセット：{party}  \\u000a素質目標：{total} = {potential_targets}",
     "agent.custom.action.climb_tower_neural.sampling_config_load_failed": "[OCR収集] 収集設定を読み取れません：{error}",
     "agent.custom.action.climb_tower_neural.sampling_database_failed": "[OCR収集] ローカルデータベースは未更新です。現在の攻略ログは保持しています：{error}",
     "agent.custom.action.climb_tower_neural.sampling_finalize_failed": "[OCR収集] 攻略記録を完了できません：{error}",
@@ -232,5 +232,5 @@
     "agent.custom.action.climb_tower_neural.unsupported_runtime": "[ニューラルネットワーク] Windows x64版に同梱されているモデルが必要です。",
     "agent.custom.action.climb_tower_neural.hybrid_accel_enabled": "[ニューラルネットワーク] ハイブリッド高速化（実験的）が有効です：小領域 OCR をローカル CPU で優先実行します。",
     "agent.custom.action.climb_tower_neural.hybrid_accel_init_failed": "[ニューラルネットワーク] ハイブリッド高速化の初期化に失敗しました。通常の認識へフォールバックします：{error}",
-    "agent.custom.action.climb_tower_neural.hybrid_accel_tripped": "[ニューラルネットワーク] ハイブリッド高速化が {count} 回連続で失敗したため、今回のタスクは通常の認識へフォールバックします（直近の原因：{reason}）"
+    "agent.custom.action.climb_tower_neural.hybrid_accel_tripped": "[ニューラルネットワーク] ハイブリッド高速化が {count} 回連続で失敗したため、今回のタスクは通常の認識へフォールバックします（直近の原因：{reason}）。"
 }

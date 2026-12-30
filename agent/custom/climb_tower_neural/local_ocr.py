@@ -930,6 +930,12 @@ class LocalOcrRouter:
         if enabled is not None:
             self._task_enabled = bool(enabled)
         self._active = True
+        self._log_debug(
+            "[LocalOCR] 任务启动：enabled=%s (task_option=%s, env_override=%s)",
+            self.enabled,
+            self._task_enabled,
+            _env_override(),
+        )
 
     def deactivate(self) -> None:
         self._log_summary()
@@ -1002,6 +1008,10 @@ class LocalOcrRouter:
                 self._tripped = True
                 tripped_now = True
         if tripped_now:
+            self._log_warning(
+                "$agent.custom.action.climb_tower_neural.hybrid_accel_tripped",
+                {"count": self.MAX_CONSECUTIVE_FAILURES, "reason": reason},
+            )
             self._log_debug(
                 "[LocalOCR] 连续 %d 次本地识别失败，本次任务熔断并全部回退至 Host（最近错误: %s）",
                 self.MAX_CONSECUTIVE_FAILURES,
@@ -1036,6 +1046,14 @@ class LocalOcrRouter:
     def _log_debug(self, message: str, *args: Any) -> None:
         if self._logger is not None:
             self._logger.debug(message, *args)
+
+    def _log_warning(self, message: str, variables: Optional[dict[str, Any]] = None) -> None:
+        warn = getattr(self._logger, "warning", None)
+        if callable(warn):
+            if variables is None:
+                warn(message)
+            else:
+                warn(message, variables)
 
     def _log_once_debug(self, message: str) -> None:
         if not self._logged_once and self._logger is not None:
@@ -1201,6 +1219,11 @@ class LocalOcrRouter:
                     self._fw = _NativeMaaFramework(_resolve_framework_lib_path())
                 except Exception as exc:
                     self._disabled_reason = f"lib_load_failed: {exc}"
+                    if not self._logged_once:
+                        self._log_warning(
+                            "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+                            {"error": str(exc)},
+                        )
                     self._log_once_debug(f"[LocalOCR] 加载本地 MaaFramework 失败，回退至 Host: {exc}")
                     return None
 
@@ -1218,6 +1241,11 @@ class LocalOcrRouter:
                         )
                 except Exception as exc:
                     self._disabled_reason = f"cpu_init_failed: {exc}"
+                    if not self._logged_once:
+                        self._log_warning(
+                            "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+                            {"error": str(exc)},
+                        )
                     self._log_once_debug(f"[LocalOCR] 本地 CPU OCR 初始化失败，回退至 Host: {exc}")
                     return None
 

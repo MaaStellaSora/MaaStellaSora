@@ -112,9 +112,13 @@ class _FakeWorker:
 class _FakeLogger:
     def __init__(self):
         self.debug_messages: list[str] = []
+        self.warning_messages: list[tuple[str, object]] = []
 
     def debug(self, msg, *args):
         self.debug_messages.append(msg % args if args else str(msg))
+
+    def warning(self, msg, variables=None):
+        self.warning_messages.append((str(msg), variables))
 
 
 def _make_app_dir(tmp: Path, *, langs: tuple[str, ...] = ("base", "kr")) -> Path:
@@ -316,6 +320,12 @@ class LocalOcrRouterTests(unittest.TestCase):
             self.assertEqual(wrapped.run_recognition("n", img), "HOST_RESULT")
         self.assertEqual(len(worker.calls), 3)
         self.assertTrue(router.is_tripped)
+        self.assertTrue(
+            any(
+                msg == "$agent.custom.action.climb_tower_neural.hybrid_accel_tripped"
+                for msg, _ in self.logger.warning_messages
+            )
+        )
 
         router.activate()
         self.assertFalse(router.is_tripped)

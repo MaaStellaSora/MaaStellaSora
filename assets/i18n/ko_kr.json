@@ -337,6 +337,8 @@
     "interface.tower_neural.task.label": "별의 탑 자동 등반 (신경망)",
     "interface.tower_neural.upload.description": "이 기능을 켜면 별의 탑 규칙을 파악하고 오류를 분석할 수 있도록 매 판의 게임 내 관측 데이터를 모듈 개발자와 공유합니다.<br>공유 데이터에는 개인 식별 정보나 스크린샷이 포함되지 않습니다.",
     "interface.tower_neural.upload.label": "데이터 공유로 모델 개선에 참여",
+    "interface.tower_neural.hybrid_accel.description": "기본값은 꺼짐입니다. 켜면 작은 영역의 텍스트 인식을 로컬 CPU로 분산 처리하여 통신 대기를 줄이고 인식 속도를 높입니다.<br>CPU 여유가 충분한 PC에 권장하며, 오류 발생 시 자동으로 기본 인식으로 전환됩니다.",
+    "interface.tower_neural.hybrid_accel.label": "하이브리드 가속 (실험적)",
     "interface.group.daily.label": "일퀘",
     "interface.group.periodic_activity.label": "정기 이벤트",
     "interface.group.ascension.label": "별의 탑",

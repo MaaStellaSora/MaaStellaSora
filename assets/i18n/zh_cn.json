@@ -337,6 +337,8 @@
     "interface.tower_neural.task.label": "自动爬塔（神经网络）",
     "interface.tower_neural.upload.description": "开启后，向模块作者分享每局的游戏内观测，用于推导爬塔机制和错误分析<br>分享的数据不含个人标识或截图",
     "interface.tower_neural.upload.label": "分享数据，帮助改进模型",
+    "interface.tower_neural.hybrid_accel.description": "默认关闭。开启后，将小区域文字识别分流到本机 CPU 处理，以减少通信等待并加快识别速度。<br>适合 CPU 性能较充裕的电脑；如遇到异常会自动回退默认识别。",
+    "interface.tower_neural.hybrid_accel.label": "混合加速（实验性）",
     "interface.group.daily.label": "日常",
     "interface.group.periodic_activity.label": "周期性活动",
     "interface.group.ascension.label": "爬塔",

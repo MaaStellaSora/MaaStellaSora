@@ -19,7 +19,8 @@
                 "神经网络爬塔_爬塔次数",
                 "神经网络爬塔_属性塔",
                 "神经网络爬塔_协奏倍率",
-                "神经网络爬塔_上传对局数据"
+                "神经网络爬塔_上传对局数据",
+                "神经网络爬塔_混合加速"
             ],
             "pipeline_override": {
                 "星塔_入口_agent": {
@@ -461,6 +462,36 @@
                         "星塔_神经网络_运行环境": {
                             "attach": {
                                 "research_upload": true
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "神经网络爬塔_混合加速": {
+            "type": "switch",
+            "label": "$interface.tower_neural.hybrid_accel.label",
+            "description": "$interface.tower_neural.hybrid_accel.description",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No",
+                    "label": "No",
+                    "pipeline_override": {
+                        "星塔_神经网络_运行环境": {
+                            "attach": {
+                                "local_ocr": false
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "label": "Yes",
+                    "pipeline_override": {
+                        "星塔_神经网络_运行环境": {
+                            "attach": {
+                                "local_ocr": true
                             }
                         }
                     }

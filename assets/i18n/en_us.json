@@ -310,6 +310,8 @@
     "interface.tower_neural.task.label": "Automated Ascension (Neural Network)",
     "interface.tower_neural.upload.description": "Share in-game observations from each run with the module author to understand tower mechanics and analyze errors.<br>Shared data includes no personal identifiers or screenshots.",
     "interface.tower_neural.upload.label": "Share data to help improve the model",
+    "interface.tower_neural.hybrid_accel.description": "Off by default. Offloads small-area OCR to the local CPU to reduce IPC wait and speed up recognition.<br>Recommended for PCs with sufficient CPU headroom; automatically falls back to default recognition on errors.",
+    "interface.tower_neural.hybrid_accel.label": "Hybrid Acceleration (Experimental)",
     "pipeline.活动自动推图_干劲耗尽.focus.Node.Action.Succeeded": "Out of Vigor; stage progression completed",
     "pipeline.活动自动推图_结束.focus.Node.Action.Succeeded": "Stage progression completed",
     "pipeline.干劲回复_没识别到可用资源.focus.Node.Action.Succeeded": "Out of Vigor recovery items; task ended",

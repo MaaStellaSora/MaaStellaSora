@@ -168,6 +168,7 @@ class LocalOcrRouterTests(unittest.TestCase):
 
     def _make_router(self, worker: _FakeWorker | None = None, **kwargs):
         factory = (lambda _model_dir: worker) if worker is not None else None
+        kwargs.setdefault("enabled", True)
         router = local_ocr.LocalOcrRouter(self.app_dir, self.logger, worker_factory=factory, **kwargs)
         router.activate()
         return router
@@ -342,7 +343,7 @@ class LocalOcrRouterTests(unittest.TestCase):
         )
         img = _sample_image()
         for lang, expected_subdir in (("kr", "kr"), ("en", "en"), ("tw", "base")):
-            router.activate()
+            router.activate(enabled=True)
             ctx = _FakeContext({
                 "星塔_节点_进行对话选择_agent": {"attach": {"lang_type": lang}},
                 "n": {"recognition": {"type": "OCR", "param": {"roi": [0, 0, 40, 20]}}},
@@ -360,7 +361,7 @@ class LocalOcrRouterTests(unittest.TestCase):
 
             logger = _FakeLogger()
             router = local_ocr.LocalOcrRouter(app_dir, logger)
-            router.activate()
+            router.activate(enabled=True)
             old_worker = _FakeWorker([])
             old_worker.close = lambda timeout=None: False
             router._worker = old_worker
@@ -402,10 +403,57 @@ class LocalOcrRouterTests(unittest.TestCase):
         self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
         self.assertEqual(len(worker.calls), 1)
 
-    def test_env_disable_flag(self):
-        with mock.patch.dict(os.environ, {"MAA_LOCAL_OCR": "0"}):
-            router = local_ocr.LocalOcrRouter(self.app_dir, self.logger)
+    def test_disabled_by_default_and_controlled_by_task_option_and_env(self):
+        worker = _FakeWorker(["LOCAL_TASK", "LOCAL_ENV"])
+        ctx = _FakeContext({"n": {"recognition": {"type": "OCR", "param": {"roi": [0, 0, 40, 20]}}}})
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("MAA_LOCAL_OCR", None)
+            router = local_ocr.LocalOcrRouter(
+                self.app_dir,
+                self.logger,
+                worker_factory=lambda _d: worker,
+            )
             self.assertFalse(router.enabled)
+            router.activate()
+            self.assertFalse(router.enabled)
+            wrapped = router.wrap_context(ctx)
+            self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+            self.assertEqual(worker.calls, [])
+
+            router.activate(enabled=True)
+            self.assertTrue(router.enabled)
+            self.assertEqual(wrapped.run_recognition("n", _sample_image()), "LOCAL_TASK")
+            self.assertEqual(len(worker.calls), 1)
+
+            router.deactivate()
+            self.assertFalse(router.enabled)
+
+            with mock.patch.dict(os.environ, {"MAA_LOCAL_OCR": "0"}):
+                router.activate(enabled=True)
+                self.assertFalse(router.enabled)
+                self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+                self.assertEqual(len(worker.calls), 1)
+
+            with mock.patch.dict(os.environ, {"MAA_LOCAL_OCR": "1"}):
+                router.activate(enabled=False)
+                self.assertTrue(router.enabled)
+                self.assertEqual(wrapped.run_recognition("n", _sample_image()), "LOCAL_ENV")
+                self.assertEqual(len(worker.calls), 2)
+
+    def test_task_interface_defines_hybrid_accel_switch_default_off(self):
+        import json
+
+        task_cfg = json.loads(
+            (REPO_ROOT / "assets" / "interface" / "tasks" / "climb_tower_neural.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertIn("神经网络爬塔_混合加速", task_cfg["task"][0]["option"])
+        opt = task_cfg["option"]["神经网络爬塔_混合加速"]
+        self.assertEqual(opt["type"], "switch")
+        self.assertEqual(opt["default_case"], "No")
+        cases = {c["name"]: c["pipeline_override"]["星塔_神经网络_运行环境"]["attach"]["local_ocr"] for c in opt["cases"]}
+        self.assertEqual(cases, {"No": False, "Yes": True})
 
     def test_effective_roi_area_handles_zero_and_negative_coords(self):
         self.assertEqual(local_ocr._effective_roi_area([0, 0, 0, 0], None, 100, 50), 5000)

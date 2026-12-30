@@ -64,7 +64,8 @@ class ValueModelRuntime:
         self.reset_run()
 
     def wrap_context(self, context):
-        return self.local_ocr.wrap_context(context)
+        local_ocr = getattr(self, "local_ocr", None)
+        return context if local_ocr is None else local_ocr.wrap_context(context)
 
     def select_model(self, options):
         value = options.get("concerto_weight", "")
@@ -126,7 +127,9 @@ class ValueModelRuntime:
         self.collector.begin_task(configured_language(context), uploading=uploading,
                                   recording=uploading or options.get("research_recording", True),
                                   concerto_weight=self.model.concerto_weight, model_id=self.model.model_id)
-        self.local_ocr.activate()
+        local_ocr = getattr(self, "local_ocr", None)
+        if local_ocr is not None:
+            local_ocr.activate(enabled=options.get("local_ocr") is True)
         return True
 
     def initialize_from_bag(self, context):
@@ -213,7 +216,9 @@ class ValueModelRuntime:
         """Keep only the loaded model and the recorder service between tasks."""
         if not self.task_open:
             return
-        self.local_ocr.deactivate()
+        local_ocr = getattr(self, "local_ocr", None)
+        if local_ocr is not None:
+            local_ocr.deactivate()
         self.notes.finish(reason, final=True)
         self.collector.end_task(reason, task_status=task_status)
         self.task_open = False

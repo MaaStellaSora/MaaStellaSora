@@ -337,6 +337,8 @@
     "interface.tower_neural.task.label": "星の塔自動攻略（ニューラルネットワーク）",
     "interface.tower_neural.upload.description": "オンにすると、星ノ塔の仕組みの調査とエラーの分析のため、各回のゲーム内観測データをモジュール作者と共有します。<br>共有データに個人識別子やスクリーンショットは含まれません。",
     "interface.tower_neural.upload.label": "データを共有してモデル改善に協力",
+    "interface.tower_neural.hybrid_accel.description": "デフォルトではオフです。オンにすると小領域の文字認識をローカル CPU で処理し、通信待ちを減らして認識を高速化します。<br>CPU 性能に余裕のある PC 向けです。異常時は自動的に通常の認識へフォールバックします。",
+    "interface.tower_neural.hybrid_accel.label": "ハイブリッド高速化（実験的）",
     "interface.group.daily.label": "デイリー",
     "interface.group.periodic_activity.label": "定期イベント",
     "interface.group.ascension.label": "星ノ塔",

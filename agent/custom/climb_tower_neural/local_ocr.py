@@ -101,9 +101,14 @@ class _StatBucket:
     total_ms: float = 0.0
 
 
-def _env_enabled() -> bool:
-    raw = os.getenv("MAA_LOCAL_OCR", "1").strip().lower()
-    return raw not in ("0", "false", "no", "off")
+def _env_override() -> Optional[bool]:
+    raw = os.getenv("MAA_LOCAL_OCR")
+    if raw is None:
+        return None
+    normalized = raw.strip().lower()
+    if not normalized:
+        return None
+    return normalized not in ("0", "false", "no", "off")
 
 
 def _is_rect4(val: Any) -> bool:
@@ -850,7 +855,8 @@ class LocalOcrRouter:
     ) -> None:
         self._app_dir = Path(app_dir).resolve()
         self._logger = logger
-        self._enabled = _env_enabled() if enabled is None else bool(enabled)
+        self._explicit_enabled: Optional[bool] = None if enabled is None else bool(enabled)
+        self._task_enabled = False
         self._area_threshold = (
             self.DEFAULT_AREA_THRESHOLD
             if area_threshold is None
@@ -886,7 +892,12 @@ class LocalOcrRouter:
 
     @property
     def enabled(self) -> bool:
-        return self._enabled
+        if self._explicit_enabled is not None:
+            return self._explicit_enabled
+        env = _env_override()
+        if env is not None:
+            return env
+        return self._task_enabled
 
     @property
     def is_tripped(self) -> bool:
@@ -908,7 +919,7 @@ class LocalOcrRouter:
             return context
         return _LocalOcrContext(context, self)
 
-    def activate(self) -> None:
+    def activate(self, *, enabled: Optional[bool] = None) -> None:
         with self._cache_lock:
             self._node_cache.clear()
             self._lang_model_dir = None
@@ -916,11 +927,14 @@ class LocalOcrRouter:
             self._stats.clear()
             self._consecutive_failures = 0
             self._tripped = False
+        if enabled is not None:
+            self._task_enabled = bool(enabled)
         self._active = True
 
     def deactivate(self) -> None:
         self._log_summary()
         self._active = False
+        self._task_enabled = False
         with self._cache_lock:
             self._node_cache.clear()
             self._lang_model_dir = None
@@ -947,7 +961,7 @@ class LocalOcrRouter:
         fallback_bucket = "host_fallback"
         if (
             self._active
-            and self._enabled
+            and self.enabled
             and self._disabled_reason is None
             and not self.is_tripped
             and not _is_stopping(context)

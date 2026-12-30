@@ -8,6 +8,7 @@ from .bag_setup import FirstOfferBag
 from .log_filter import ModelLogFilter
 from .joint.runtime import JointRuntime
 from .language import catalog_name_field, configured_language
+from .local_ocr import LocalOcrRouter
 from .observation import ObservationTracker
 from .sampling_data import SamplingCollector
 from .scoring import DEFAULT_CONCERTO_WEIGHT
@@ -57,9 +58,13 @@ class ValueModelRuntime:
         self.model = None
         self.joint = None  # Loaded with the model.
         self.confirmed_preset = None
+        self.local_ocr = LocalOcrRouter(self.app_dir, self.logger)
         self.notes = NoteRuntime(self)
         self.note_decisions = NoteDecisionInventory(self.notes, self.logger)
         self.reset_run()
+
+    def wrap_context(self, context):
+        return self.local_ocr.wrap_context(context)
 
     def select_model(self, options):
         value = options.get("concerto_weight", "")
@@ -121,6 +126,7 @@ class ValueModelRuntime:
         self.collector.begin_task(configured_language(context), uploading=uploading,
                                   recording=uploading or options.get("research_recording", True),
                                   concerto_weight=self.model.concerto_weight, model_id=self.model.model_id)
+        self.local_ocr.activate()
         return True
 
     def initialize_from_bag(self, context):
@@ -207,6 +213,7 @@ class ValueModelRuntime:
         """Keep only the loaded model and the recorder service between tasks."""
         if not self.task_open:
             return
+        self.local_ocr.deactivate()
         self.notes.finish(reason, final=True)
         self.collector.end_task(reason, task_status=task_status)
         self.task_open = False

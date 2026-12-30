@@ -41,6 +41,8 @@ class _RecognitionContext:
         return getattr(self._context, name)
 
     def for_callback(self, context):
+        if hasattr(type(self._context), "for_callback"):
+            context = self._context.for_callback(context)
         return _RecognitionContext(context, self._reads)
 
     def run_recognition(self, entry, *args, **kwargs):

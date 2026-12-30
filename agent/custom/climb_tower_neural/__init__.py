@@ -39,17 +39,19 @@ def _register_lazy_callbacks():
         @AgentServer.custom_action(name)
         class LazyAction(CustomAction):
             def run(self, context, argv):
-                if _load_supported_runtime() is None:
+                runtime = _load_supported_runtime()
+                if runtime is None:
                     return False
-                return _runtime_callbacks[name].run(context, argv)
+                return _runtime_callbacks[name].run(runtime.wrap_context(context), argv)
 
     def register_lazy_recognition(name):
         @AgentServer.custom_recognition(name)
         class LazyRecognition(CustomRecognition):
             def analyze(self, context, argv):
-                if _load_supported_runtime() is None:
+                runtime = _load_supported_runtime()
+                if runtime is None:
                     return CustomRecognition.AnalyzeResult(box=None, detail={})
-                return _runtime_callbacks[name].analyze(context, argv)
+                return _runtime_callbacks[name].analyze(runtime.wrap_context(context), argv)
 
     bindings = _bindings()
     for binding in bindings["actions"]:

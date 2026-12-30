@@ -218,7 +218,7 @@
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[Neural Network] Event state could not be confirmed. Stopped.",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[Neural Network] Could not collect potential \"{name}\". Stopped.",
     "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[Neural Network] Preset reading supports only the Simplified Chinese, Traditional Chinese, and JP servers. Select the matching resource.",
-    "agent.custom.action.climb_tower_neural.preset_loaded": "Current preset: {party}  \\u000aPotential target: {total} = {potential_targets}",
+    "agent.custom.action.climb_tower_neural.preset_loaded": "Current preset: {party}  \u000aPotential target: {total} = {potential_targets}",
     "agent.custom.action.climb_tower_neural.sampling_config_load_failed": "[OCR Collection] Could not read the collection settings: {error}",
     "agent.custom.action.climb_tower_neural.sampling_database_failed": "[OCR Collection] The local database has not been updated. The current run journal has been retained: {error}",
     "agent.custom.action.climb_tower_neural.sampling_finalize_failed": "[OCR Collection] Could not finalize the run record: {error}",
@@ -229,5 +229,8 @@
     "agent.custom.action.climb_tower_neural.sampling_recovery_failed": "[OCR Collection] Could not recover run record {marker}: {error}",
     "agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed": "[OCR Collection] Total potential levels could not be read. Record flagged; continuing.",
     "agent.custom.action.climb_tower_neural.unsupported_controller": "[Neural Network] Select a desktop controller for the native Windows game.",
-    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[Neural Network] Requires the model bundled with the Windows x64 package."
+    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[Neural Network] Requires the model bundled with the Windows x64 package.",
+    "agent.custom.action.climb_tower_neural.hybrid_accel_enabled": "[Neural Network] Hybrid Acceleration (Experimental) enabled: small-area OCR will run on local CPU first.",
+    "agent.custom.action.climb_tower_neural.hybrid_accel_init_failed": "[Neural Network] Hybrid Acceleration failed to initialize; falling back to default recognition: {error}",
+    "agent.custom.action.climb_tower_neural.hybrid_accel_tripped": "[Neural Network] Hybrid Acceleration failed {count} times in a row; falling back to default recognition for this task (last reason: {reason})."
 }

@@ -218,7 +218,7 @@
     "agent.custom.action.climb_tower_neural.event_state_unconfirmed": "[神经网络] 事件状态未确认，已停止。",
     "agent.custom.action.climb_tower_neural.potential_take_failed": "[神经网络] 未能拿走潜能「{name}」，已停止。",
     "agent.custom.action.climb_tower_neural.preset_language_unsupported": "[神经网络] 预设读取仅支持简中服、繁中服、日服，请选择对应资源。",
-    "agent.custom.action.climb_tower_neural.preset_loaded": "当前预设：{party}  \\u000a潜能目标：{total} = {potential_targets}",
+    "agent.custom.action.climb_tower_neural.preset_loaded": "当前预设：{party}  \u000a潜能目标：{total} = {potential_targets}",
     "agent.custom.action.climb_tower_neural.sampling_config_load_failed": "[OCR采集] 无法读取采集配置：{error}",
     "agent.custom.action.climb_tower_neural.sampling_database_failed": "[OCR采集] 本地数据库暂未更新，当前局日志已保留：{error}",
     "agent.custom.action.climb_tower_neural.sampling_finalize_failed": "[OCR采集] 无法完成对局记录：{error}",
@@ -229,5 +229,8 @@
     "agent.custom.action.climb_tower_neural.sampling_recovery_failed": "[OCR采集] 无法恢复对局记录 {marker}：{error}",
     "agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed": "[OCR采集] 结算潜能总级数未读全，已标记记录并继续。",
     "agent.custom.action.climb_tower_neural.unsupported_controller": "[神经网络] 请为 Windows 原生游戏选择桌面端控制器。",
-    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[神经网络] 需要 Windows x64 发行包内的模型。"
+    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[神经网络] 需要 Windows x64 发行包内的模型。",
+    "agent.custom.action.climb_tower_neural.hybrid_accel_enabled": "[神经网络] 已开启混合加速（实验性）：小区域 OCR 将优先在本地 CPU 执行。",
+    "agent.custom.action.climb_tower_neural.hybrid_accel_init_failed": "[神经网络] 混合加速初始化失败，已自动回退默认识别：{error}",
+    "agent.custom.action.climb_tower_neural.hybrid_accel_tripped": "[神经网络] 混合加速连续 {count} 次识别失败，本次任务已自动回退默认识别（最近原因：{reason}）"
 }

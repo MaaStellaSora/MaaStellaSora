@@ -1,0 +1,56 @@
+{
+    "其他活动_点击开始试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "お試しへ"
+                ]
+            }
+        }
+    },
+    "其他活动_点击首个试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "お試し"
+                ]
+            }
+        }
+    },
+    "其他活动_出发": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "出発"
+                ]
+            }
+        }
+    },
+    "其他活动_试用任务已完成": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "すべての任務を完了"
+                ]
+            }
+        }
+    },
+    "其他活动_结束试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "お試し終了"
+                ]
+            }
+        }
+    },
+    "其他活动_完成": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "完了"
+                ]
+            }
+        }
+    }
+}

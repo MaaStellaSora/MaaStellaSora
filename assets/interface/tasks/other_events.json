@@ -1,0 +1,40 @@
+{
+    "task": [
+        {
+            "name": "其他活动",
+            "label": "其他活动",
+            "entry": "其他活动_入口",
+            "description": "在活动列表中查找角色试用并完成试用流程。",
+            "group": ["other"],
+            "option": ["角色试用"]
+        }
+    ],
+    "option": {
+        "角色试用": {
+            "type": "switch",
+            "label": "角色试用",
+            "description": "是否识别并完成角色试用活动。",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No",
+                    "label": "关闭",
+                    "pipeline_override": {
+                        "__其他活动_识别角色试用": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "label": "开启",
+                    "pipeline_override": {
+                        "__其他活动_识别角色试用": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        }
+    }
+}

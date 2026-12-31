@@ -174,7 +174,7 @@ def _make_fake_maa_modules():
 class LocalOcrRouterTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.app_dir = _make_app_dir(Path(self._tmp.name), langs=("base", "kr", "en"))
+        self.app_dir = _make_app_dir(Path(self._tmp.name).resolve(), langs=("base", "kr", "en"))
         self.logger = _FakeLogger()
 
     def tearDown(self):
@@ -373,7 +373,7 @@ class LocalOcrRouterTests(unittest.TestCase):
 
     def test_model_switch_preserves_worker_and_falls_back_when_close_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
-            app_dir = Path(tmp)
+            app_dir = Path(tmp).resolve()
             base_ocr = app_dir / "resource" / "base" / "model" / "ocr"
             tw_ocr = app_dir / "resource" / "tw" / "model" / "ocr"
             base_ocr.mkdir(parents=True)
@@ -512,7 +512,14 @@ class LocalOcrRouterTests(unittest.TestCase):
 
     def test_log_dir_option_failure_cleans_up_temp_dir_and_leaves_globals_untouched(self):
         called_opts = []
+        created_dirs = []
         fake_lib = mock.Mock()
+        real_mkdtemp = tempfile.mkdtemp
+
+        def tracking_mkdtemp(*args, **kwargs):
+            d = real_mkdtemp(*args, **kwargs)
+            created_dirs.append(Path(d))
+            return d
 
         def set_opt(opt, *_a):
             called_opts.append(int(opt))
@@ -520,18 +527,24 @@ class LocalOcrRouterTests(unittest.TestCase):
 
         fake_lib.MaaGlobalSetOption.side_effect = set_opt
         with mock.patch.dict(sys.modules, _make_fake_maa_modules()):
-            with mock.patch("ctypes.CDLL", return_value=fake_lib), mock.patch.object(
+            with mock.patch("ctypes.CDLL", return_value=fake_lib), mock.patch(
+                "ctypes.WinDLL", return_value=fake_lib, create=True
+            ), mock.patch("tempfile.mkdtemp", side_effect=tracking_mkdtemp), mock.patch.object(
                 local_ocr._NativeMaaFramework, "_bind_api"
             ):
                 with self.assertRaises(RuntimeError):
                     local_ocr._NativeMaaFramework(Path("fake_maa.dll"))
-        # LogDir (6) must be attempted first so failure mutates zero other globals.
+        # LogDir (6) must be attempted first so failure mutates zero other globals,
+        # and the temporary log directory must be removed on failure.
         self.assertEqual(called_opts, [6])
+        self.assertEqual(len(created_dirs), 1)
+        self.assertFalse(created_dirs[0].exists())
 
     def test_worker_watchdog_handles_stop_check_exception_and_real_timeout(self):
         """Watchdog survives stop_check exceptions and stops hung calls on deadline expiry."""
         stop_called = threading.Event()
         stop_check_invoked = threading.Event()
+        premature_stop: list[bool] = []
 
         class _FakeLib:
             def __init__(self):
@@ -553,6 +566,7 @@ class LocalOcrRouterTests(unittest.TestCase):
             def MaaTaskerClearCache(self, *_a): return 1
 
             def MaaTaskerWait(self, _tasker, _tid):
+                premature_stop.append(stop_called.wait(timeout=0.03))
                 stop_called.wait(timeout=2.0)
                 return 4000
 
@@ -572,7 +586,7 @@ class LocalOcrRouterTests(unittest.TestCase):
             worker = local_ocr._LocalOcrWorker(
                 fake_fw,
                 self.app_dir / "resource" / "base" / "model" / "ocr",
-                timeout_s=0.05,
+                timeout_s=0.12,
             )
             try:
                 def bad_stop_check():
@@ -582,6 +596,7 @@ class LocalOcrRouterTests(unittest.TestCase):
                 res = worker.recognize("n", {"roi": [0, 0, 10, 10]}, _sample_image(20, 20), stop_check=bad_stop_check)
                 self.assertIsNone(res)
                 self.assertTrue(stop_check_invoked.is_set())
+                self.assertEqual(premature_stop, [False])
                 self.assertTrue(stop_called.is_set())
                 self.assertTrue(worker.watchdog_alive)
             finally:
@@ -592,6 +607,7 @@ class LocalOcrRouterTests(unittest.TestCase):
     def test_worker_zero_timeout_still_honors_stop_check(self):
         stop_called = threading.Event()
         should_stop = threading.Event()
+        premature_stop: list[bool] = []
 
         class _FakeLib:
             def MaaResourceCreate(self): return 1
@@ -610,6 +626,7 @@ class LocalOcrRouterTests(unittest.TestCase):
             def MaaTaskerClearCache(self, *_a): return 1
 
             def MaaTaskerWait(self, _tasker, _tid):
+                premature_stop.append(stop_called.wait(timeout=0.05))
                 should_stop.set()
                 stop_called.wait(timeout=2.0)
                 return 4000
@@ -640,6 +657,7 @@ class LocalOcrRouterTests(unittest.TestCase):
                     stop_check=should_stop.is_set,
                 )
                 self.assertIsNone(res)
+                self.assertEqual(premature_stop, [False])
                 self.assertTrue(stop_called.is_set())
             finally:
                 self.assertTrue(worker.close())

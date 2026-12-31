@@ -139,9 +139,9 @@ def _make_fake_maa_modules():
     fake_define = types.ModuleType("maa.define")
     fake_define.MaaInferenceDeviceEnum = types.SimpleNamespace(CPU=-2)
     fake_define.MaaInferenceExecutionProviderEnum = types.SimpleNamespace(CPU=1)
-    fake_define.MaaResOptionEnum = types.SimpleNamespace(InferenceExecutionProvider=1, InferenceDevice=2)
+    fake_define.MaaResOptionEnum = types.SimpleNamespace(InferenceDevice=1, InferenceExecutionProvider=2)
     fake_define.MaaGlobalOptionEnum = types.SimpleNamespace(
-        LogDir=1, SaveDraw=2, StdoutLevel=4, DebugMode=6, SaveOnError=7, RecoImageRaw=8, RecoImageDraws=9
+        LogDir=1, SaveDraw=2, StdoutLevel=4, DebugMode=6, SaveOnError=7, RecoImageRaw=10, RecoImageDraws=11
     )
     fake_define.MaaLoggingLevel = ctypes.c_int32
     fake_define.Status = _FakeStatus
@@ -548,6 +548,7 @@ class LocalOcrRouterTests(unittest.TestCase):
         """Watchdog survives stop_check exceptions and stops hung calls on deadline expiry."""
         stop_called = threading.Event()
         stop_check_invoked = threading.Event()
+        premature_checked = threading.Event()
         premature_stop: list[bool] = []
 
         class _FakeLib:
@@ -570,8 +571,9 @@ class LocalOcrRouterTests(unittest.TestCase):
             def MaaTaskerClearCache(self, *_a): return 1
 
             def MaaTaskerWait(self, _tasker, _tid):
-                self.assert_polled = stop_check_invoked.wait(timeout=2.0)
+                stop_check_invoked.wait(timeout=2.0)
                 premature_stop.append(stop_called.is_set())
+                premature_checked.set()
                 stop_called.wait(timeout=2.0)
                 return 4000
 
@@ -597,6 +599,7 @@ class LocalOcrRouterTests(unittest.TestCase):
             try:
                 def bad_stop_check():
                     stop_check_invoked.set()
+                    premature_checked.wait(timeout=2.0)
                     raise RuntimeError("transient IPC error")
 
                 res = worker.recognize("n", {"roi": [0, 0, 10, 10]}, _sample_image(20, 20), stop_check=bad_stop_check)
@@ -802,11 +805,29 @@ class LocalOcrRouterTests(unittest.TestCase):
         self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
         self.assertFalse(router.is_tripped)
         self.assertEqual(len(old_worker.calls), 1)
+        self.assertEqual(
+            self.logger.warning_messages[-1][0],
+            "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+        )
 
         old_worker.close_ok = True
         router.activate(enabled=True)
         self.assertEqual(wrapped.run_recognition("n", _sample_image()), "REBUILT")
         self.assertTrue(old_worker.closed)
+
+    def test_host_get_node_data_error_falls_back_without_tripping_local_breaker(self):
+        worker = _FakeWorker(["LOCAL_OK"])
+        router = self._make_router(worker)
+        ctx = _FakeContext({"n": {"recognition": {"type": "OCR", "param": {"roi": [0, 0, 40, 20]}}}})
+        ctx.get_node_data = mock.Mock(side_effect=RuntimeError("host rpc boom"))
+        wrapped = router.wrap_context(ctx)
+
+        for _ in range(4):
+            self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+        self.assertEqual(worker.calls, [])
+        self.assertFalse(router.is_tripped)
+        self.assertNotIn("local_errors", router.stats_snapshot())
+        self.assertEqual(self.logger.warning_messages, [])
 
     def test_missing_model_dir_disables_with_warning_once(self):
         with tempfile.TemporaryDirectory() as empty_tmp:

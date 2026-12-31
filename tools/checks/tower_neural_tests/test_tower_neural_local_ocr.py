@@ -393,7 +393,7 @@ class LocalOcrRouterTests(unittest.TestCase):
                 created_dirs.append(model_dir)
                 return old_worker
 
-            router = local_ocr.LocalOcrRouter(app_dir, _FakeLogger(), worker_factory=factory)
+            router = local_ocr.LocalOcrRouter(app_dir, self.logger, worker_factory=factory)
             router.activate(enabled=True)
             base_nodes = {
                 "n": {"recognition": {"type": "OCR", "param": {"roi": [0, 0, 40, 20]}}},
@@ -413,6 +413,15 @@ class LocalOcrRouterTests(unittest.TestCase):
             self.assertEqual(router.wrap_context(ctx_tw).run_recognition("n", _sample_image()), "HOST_RESULT")
             self.assertEqual(created_dirs, [base_ocr])
             self.assertEqual(close_timeouts, [0.5])
+            self.assertEqual(
+                self.logger.warning_messages,
+                [
+                    (
+                        "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+                        {"error": local_ocr._WORKER_CLOSE_TIMEOUT_MSG},
+                    )
+                ],
+            )
 
     def test_close_does_not_cleanup_fw_when_worker_refuses_close(self):
         busy_worker = _FakeWorker(["LOCAL"], close_ok=False)
@@ -806,8 +815,13 @@ class LocalOcrRouterTests(unittest.TestCase):
         self.assertFalse(router.is_tripped)
         self.assertEqual(len(old_worker.calls), 1)
         self.assertEqual(
-            self.logger.warning_messages[-1][0],
-            "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+            self.logger.warning_messages,
+            [
+                (
+                    "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+                    {"error": local_ocr._WORKER_CLOSE_TIMEOUT_MSG},
+                )
+            ],
         )
 
         old_worker.close_ok = True
@@ -824,6 +838,20 @@ class LocalOcrRouterTests(unittest.TestCase):
 
         for _ in range(4):
             self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+        self.assertEqual(worker.calls, [])
+        self.assertFalse(router.is_tripped)
+        self.assertNotIn("local_errors", router.stats_snapshot())
+        self.assertEqual(self.logger.warning_messages, [])
+
+    def test_prepare_stage_error_falls_back_without_tripping_local_breaker(self):
+        worker = _FakeWorker(["LOCAL_OK"])
+        router = self._make_router(worker)
+        ctx = _FakeContext({"n": {"recognition": {"type": "OCR", "param": {"roi": [0, 0, 40, 20]}}}})
+        wrapped = router.wrap_context(ctx)
+
+        with mock.patch.object(router, "_resolve_model_dir", side_effect=OSError("stat failed")):
+            for _ in range(4):
+                self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
         self.assertEqual(worker.calls, [])
         self.assertFalse(router.is_tripped)
         self.assertNotIn("local_errors", router.stats_snapshot())

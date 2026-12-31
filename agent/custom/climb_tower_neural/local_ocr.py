@@ -15,7 +15,6 @@ import atexit
 import ctypes
 from dataclasses import dataclass
 import json
-import logging
 import os
 import shutil
 import sys
@@ -107,9 +106,11 @@ def _env_override() -> Optional[bool]:
     if raw is None:
         return None
     normalized = raw.strip().lower()
-    if not normalized:
-        return None
-    return normalized not in ("0", "false", "no", "off")
+    if normalized in ("1", "true", "yes", "on"):
+        return True
+    if normalized in ("0", "false", "no", "off"):
+        return False
+    return None
 
 
 def _is_rect4(val: Any) -> bool:
@@ -374,8 +375,6 @@ class _NativeMaaFramework:
     def _configure_local_globals(self) -> None:
         from maa.define import MaaGlobalOptionEnum, MaaLoggingLevel
 
-        # Direct local MaaFramework logs to a private temp dir FIRST so a
-        # LogDir failure leaves no process-global options mutated.
         self._log_dir = tempfile.mkdtemp(prefix="maa_local_ocr_")
         try:
             log_dir_bytes = self._log_dir.encode("utf-8")
@@ -432,7 +431,14 @@ class _NativeMaaFramework:
 class _LocalOcrWorker:
     """Single CPU MaaFramework Resource + Tasker worker with watchdog timeout."""
 
-    def __init__(self, fw: _NativeMaaFramework, model_dir: Path, timeout_s: float):
+    def __init__(
+        self,
+        fw: _NativeMaaFramework,
+        model_dir: Path,
+        timeout_s: float,
+        *,
+        logger: Any = None,
+    ):
         from maa.define import (
             MaaInferenceDeviceEnum,
             MaaInferenceExecutionProviderEnum,
@@ -441,6 +447,7 @@ class _LocalOcrWorker:
         )
 
         self._fw = fw
+        self._logger = logger
         self._timeout_s = max(0.0, float(timeout_s))
         self._lock = threading.Lock()
         self._closed = False
@@ -533,6 +540,15 @@ class _LocalOcrWorker:
         with self._wd_cond:
             return self._wd_thread is not None and self._wd_thread.is_alive()
 
+    @property
+    def is_stopped(self) -> bool:
+        with self._wd_cond:
+            return self._closed or self._wd_stop
+
+    def _log_debug(self, message: str, *args: Any) -> None:
+        if self._logger is not None:
+            self._logger.debug(message, *args)
+
     def _watchdog_loop(self) -> None:
         while True:
             stop_check: Optional[Callable[[], bool]] = None
@@ -548,13 +564,12 @@ class _LocalOcrWorker:
                 deadline = self._wd_deadline
                 stop_check = self._wd_stop_check
 
-            # Invoke external stop_check outside _wd_cond and guard against errors.
             stopped = False
             if stop_check is not None:
                 try:
                     stopped = bool(stop_check())
                 except Exception as exc:
-                    logging.getLogger(__name__).debug("[LocalOCR] watchdog stop_check 异常: %s", exc)
+                    self._log_debug("[LocalOCR] watchdog stop_check 异常: %s", exc)
                     stopped = False
 
             should_post_stop = False
@@ -586,11 +601,11 @@ class _LocalOcrWorker:
                     if tasker:
                         stop_id = self._fw.lib.MaaTaskerPostStop(tasker)
                         if not stop_id:
-                            logging.getLogger(__name__).debug(
+                            self._log_debug(
                                 "[LocalOCR] watchdog MaaTaskerPostStop 返回无效 ID: %s", stop_id
                             )
                 except Exception as exc:
-                    logging.getLogger(__name__).debug("[LocalOCR] watchdog MaaTaskerPostStop 异常: %s", exc)
+                    self._log_debug("[LocalOCR] watchdog MaaTaskerPostStop 异常: %s", exc)
                 finally:
                     with self._wd_cond:
                         self._wd_posting = False
@@ -808,7 +823,6 @@ class _LocalOcrWorker:
         raw_best = raw_detail.get("best")
         best_result = _to_ocr_result(raw_best) if raw_best else None
 
-        # Note: reco_id belongs to the local tasker and is not valid for Host RPCs.
         return RecognitionDetail(
             reco_id=reco_id,
             name=entry,
@@ -864,8 +878,6 @@ def _atexit_close_ref(ref: weakref.ReferenceType[LocalOcrRouter]) -> None:
 class LocalOcrRouter:
     """Per-runtime pure local CPU OCR router with transparent Host fallback."""
 
-    # Empirically chosen on 1280x720 neural-tower profiles: small ROIs (<20k px²)
-    # run ~2x faster on local CPU than Host IPC, while large ROIs stay on Host GPU.
     DEFAULT_AREA_THRESHOLD = 20_000
     DEFAULT_CALL_TIMEOUT_S = 5.0
     MAX_CONSECUTIVE_FAILURES = 3
@@ -1263,6 +1275,15 @@ class LocalOcrRouter:
             if not self._active or self._disabled_reason is not None or self._tripped:
                 return None
 
+            if self._worker is not None and getattr(self._worker, "is_stopped", False):
+                if not self._worker.close(timeout=0.1):
+                    self._disabled_reason = "worker_close_timeout"
+                    self._log_debug("[LocalOCR] 旧 Worker 已停止且未能在超时内释放，本次任务回退至 Host")
+                    return None
+                self._worker = None
+                self._model_dir = None
+                self._logged_ready = False
+
             if self._model_dir is not None and self._model_dir != model_dir:
                 if self._worker is not None:
                     if not self._worker.close(timeout=0.5):
@@ -1293,7 +1314,12 @@ class LocalOcrRouter:
                     self._worker = (
                         self._worker_factory(model_dir)
                         if self._worker_factory is not None
-                        else _LocalOcrWorker(self._fw, model_dir, self._call_timeout_s)
+                        else _LocalOcrWorker(
+                            self._fw,
+                            model_dir,
+                            self._call_timeout_s,
+                            logger=self._logger,
+                        )
                     )
                     self._model_dir = model_dir
                     if self._worker_factory is None and not self._logged_ready:
@@ -1344,6 +1370,13 @@ class LocalOcrRouter:
 
             model_dir = self._resolve_model_dir(context)
             if model_dir is None:
+                missing_dir = self._app_dir / "resource" / "base" / "model" / "ocr"
+                with self._init_lock:
+                    self._disable_with_warning(
+                        "model_dir_missing",
+                        FileNotFoundError(str(missing_dir)),
+                        f"[LocalOCR] 未找到本地 OCR 模型目录，本次任务回退至 Host: {missing_dir}",
+                    )
                 return None, "host_fallback"
 
             worker = self._ensure_worker(model_dir)

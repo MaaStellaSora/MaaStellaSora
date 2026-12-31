@@ -141,7 +141,7 @@ def _make_fake_maa_modules():
     fake_define.MaaInferenceExecutionProviderEnum = types.SimpleNamespace(CPU=1)
     fake_define.MaaResOptionEnum = types.SimpleNamespace(InferenceExecutionProvider=1, InferenceDevice=2)
     fake_define.MaaGlobalOptionEnum = types.SimpleNamespace(
-        SaveDraw=1, SaveOnError=2, DebugMode=3, RecoImageRaw=4, RecoImageDraws=5, LogDir=6, StdoutLevel=7
+        LogDir=1, SaveDraw=2, StdoutLevel=4, DebugMode=6, SaveOnError=7, RecoImageRaw=8, RecoImageDraws=9
     )
     fake_define.MaaLoggingLevel = ctypes.c_int32
     fake_define.Status = _FakeStatus
@@ -269,7 +269,6 @@ class LocalOcrRouterTests(unittest.TestCase):
             )
             self.assertNotIn(synth, ctx.get_node_calls)
 
-        # Leading __ real pipeline node MUST still consult get_node_data and honor enabled=False
         res_leading = wrapped.run_recognition(
             "__内部真实节点",
             img,
@@ -411,7 +410,6 @@ class LocalOcrRouterTests(unittest.TestCase):
             router.activate(enabled=True)
             ctx_tw = _FakeContext(tw_nodes)
             self.assertEqual(router.wrap_context(ctx_tw).run_recognition("n", _sample_image()), "HOST_RESULT")
-            # Subsequent call in the same task does not stall again on close(timeout=0.5)
             self.assertEqual(router.wrap_context(ctx_tw).run_recognition("n", _sample_image()), "HOST_RESULT")
             self.assertEqual(created_dirs, [base_ocr])
             self.assertEqual(close_timeouts, [0.5])
@@ -436,7 +434,6 @@ class LocalOcrRouterTests(unittest.TestCase):
         busy_worker.close_ok = True
         self.assertTrue(router.close(timeout=0.05))
         fw_mock.cleanup.assert_called_once()
-        # Second close is a no-op and does not double-cleanup
         self.assertTrue(router.close(timeout=0.05))
         fw_mock.cleanup.assert_called_once()
 
@@ -489,6 +486,12 @@ class LocalOcrRouterTests(unittest.TestCase):
                 self.assertEqual(wrapped.run_recognition("n", _sample_image()), "LOCAL_ENV")
                 self.assertEqual(len(worker.calls), 2)
 
+            with mock.patch.dict(os.environ, {"MAA_LOCAL_OCR": "garbage"}):
+                router.activate(enabled=False)
+                self.assertFalse(router.enabled)
+                self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+                self.assertEqual(len(worker.calls), 2)
+
     def test_task_interface_defines_hybrid_accel_switch_default_off(self):
         import json
 
@@ -521,12 +524,15 @@ class LocalOcrRouterTests(unittest.TestCase):
             created_dirs.append(Path(d))
             return d
 
+        fake_mods = _make_fake_maa_modules()
+        log_dir_opt = int(fake_mods["maa.define"].MaaGlobalOptionEnum.LogDir)
+
         def set_opt(opt, *_a):
             called_opts.append(int(opt))
-            return 0 if int(opt) == 6 else 1
+            return 0 if int(opt) == log_dir_opt else 1
 
         fake_lib.MaaGlobalSetOption.side_effect = set_opt
-        with mock.patch.dict(sys.modules, _make_fake_maa_modules()):
+        with mock.patch.dict(sys.modules, fake_mods):
             with mock.patch("ctypes.CDLL", return_value=fake_lib), mock.patch(
                 "ctypes.WinDLL", return_value=fake_lib, create=True
             ), mock.patch("tempfile.mkdtemp", side_effect=tracking_mkdtemp), mock.patch.object(
@@ -534,9 +540,7 @@ class LocalOcrRouterTests(unittest.TestCase):
             ):
                 with self.assertRaises(RuntimeError):
                     local_ocr._NativeMaaFramework(Path("fake_maa.dll"))
-        # LogDir (6) must be attempted first so failure mutates zero other globals,
-        # and the temporary log directory must be removed on failure.
-        self.assertEqual(called_opts, [6])
+        self.assertEqual(called_opts, [log_dir_opt])
         self.assertEqual(len(created_dirs), 1)
         self.assertFalse(created_dirs[0].exists())
 
@@ -566,7 +570,8 @@ class LocalOcrRouterTests(unittest.TestCase):
             def MaaTaskerClearCache(self, *_a): return 1
 
             def MaaTaskerWait(self, _tasker, _tid):
-                premature_stop.append(stop_called.wait(timeout=0.03))
+                self.assert_polled = stop_check_invoked.wait(timeout=2.0)
+                premature_stop.append(stop_called.is_set())
                 stop_called.wait(timeout=2.0)
                 return 4000
 
@@ -586,7 +591,8 @@ class LocalOcrRouterTests(unittest.TestCase):
             worker = local_ocr._LocalOcrWorker(
                 fake_fw,
                 self.app_dir / "resource" / "base" / "model" / "ocr",
-                timeout_s=0.12,
+                timeout_s=0.15,
+                logger=self.logger,
             )
             try:
                 def bad_stop_check():
@@ -599,6 +605,7 @@ class LocalOcrRouterTests(unittest.TestCase):
                 self.assertEqual(premature_stop, [False])
                 self.assertTrue(stop_called.is_set())
                 self.assertTrue(worker.watchdog_alive)
+                self.assertTrue(any("watchdog stop_check" in m for m in self.logger.debug_messages))
             finally:
                 self.assertTrue(worker.close())
                 self.assertFalse(worker.watchdog_alive)
@@ -607,6 +614,7 @@ class LocalOcrRouterTests(unittest.TestCase):
     def test_worker_zero_timeout_still_honors_stop_check(self):
         stop_called = threading.Event()
         should_stop = threading.Event()
+        first_poll = threading.Event()
         premature_stop: list[bool] = []
 
         class _FakeLib:
@@ -626,7 +634,8 @@ class LocalOcrRouterTests(unittest.TestCase):
             def MaaTaskerClearCache(self, *_a): return 1
 
             def MaaTaskerWait(self, _tasker, _tid):
-                premature_stop.append(stop_called.wait(timeout=0.05))
+                first_poll.wait(timeout=2.0)
+                premature_stop.append(stop_called.is_set())
                 should_stop.set()
                 stop_called.wait(timeout=2.0)
                 return 4000
@@ -650,11 +659,15 @@ class LocalOcrRouterTests(unittest.TestCase):
                 timeout_s=0.0,
             )
             try:
+                def poll_stop():
+                    first_poll.set()
+                    return should_stop.is_set()
+
                 res = worker.recognize(
                     "n",
                     {"roi": [0, 0, 10, 10]},
                     _sample_image(20, 20),
-                    stop_check=should_stop.is_set,
+                    stop_check=poll_stop,
                 )
                 self.assertIsNone(res)
                 self.assertEqual(premature_stop, [False])
@@ -760,16 +773,57 @@ class LocalOcrRouterTests(unittest.TestCase):
             self.logger.warning_messages[0][0],
             "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
         )
-        # Subsequent call in the same task does not retry or duplicate warnings
         self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
         self.assertEqual(len(attempts), 1)
         self.assertEqual(len(self.logger.warning_messages), 1)
 
-        # Next task resets _disabled_reason and recovers cleanly
         router.activate(enabled=True)
         self.assertTrue(router.enabled)
         self.assertEqual(wrapped.run_recognition("n", _sample_image()), "RECOVERED")
         self.assertEqual(len(attempts), 2)
+
+    def test_stopped_worker_recovers_on_next_activate_without_tripping_breaker(self):
+        old_worker = _FakeWorker(["FIRST"], close_ok=False)
+        old_worker.is_stopped = False
+        new_worker = _FakeWorker(["REBUILT"])
+        created = [old_worker, new_worker]
+        router = local_ocr.LocalOcrRouter(
+            self.app_dir,
+            self.logger,
+            worker_factory=lambda _d: created.pop(0),
+        )
+        router.activate(enabled=True)
+        ctx = _FakeContext({"n": {"recognition": {"type": "OCR", "param": {"roi": [0, 0, 40, 20]}}}})
+        wrapped = router.wrap_context(ctx)
+
+        self.assertEqual(wrapped.run_recognition("n", _sample_image()), "FIRST")
+        old_worker.is_stopped = True
+        router.activate(enabled=True)
+        self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+        self.assertFalse(router.is_tripped)
+        self.assertEqual(len(old_worker.calls), 1)
+
+        old_worker.close_ok = True
+        router.activate(enabled=True)
+        self.assertEqual(wrapped.run_recognition("n", _sample_image()), "REBUILT")
+        self.assertTrue(old_worker.closed)
+
+    def test_missing_model_dir_disables_with_warning_once(self):
+        with tempfile.TemporaryDirectory() as empty_tmp:
+            router = local_ocr.LocalOcrRouter(Path(empty_tmp).resolve(), self.logger)
+            router.activate(enabled=True)
+            ctx = _FakeContext({"n": {"recognition": {"type": "OCR", "param": {"roi": [0, 0, 40, 20]}}}})
+            wrapped = router.wrap_context(ctx)
+
+            self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+            self.assertFalse(router.enabled)
+            self.assertEqual(len(self.logger.warning_messages), 1)
+            self.assertEqual(
+                self.logger.warning_messages[0][0],
+                "$agent.custom.action.climb_tower_neural.hybrid_accel_init_failed",
+            )
+            self.assertEqual(wrapped.run_recognition("n", _sample_image()), "HOST_RESULT")
+            self.assertEqual(len(self.logger.warning_messages), 1)
 
     def test_agent_i18n_hybrid_accel_keys_and_preset_loaded_escape(self):
         import json

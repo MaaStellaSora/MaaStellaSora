@@ -15,6 +15,7 @@ import atexit
 import ctypes
 from dataclasses import dataclass
 import json
+import logging
 import os
 import shutil
 import sys
@@ -457,6 +458,7 @@ class _LocalOcrWorker:
         self._wd_cond = threading.Condition()
         self._wd_stop = False
         self._wd_armed = False
+        self._wd_posting = False
         self._wd_gen = 0
         self._wd_deadline: Optional[float] = None
         self._wd_stop_check: Optional[Callable[[], bool]] = None
@@ -551,7 +553,8 @@ class _LocalOcrWorker:
             if stop_check is not None:
                 try:
                     stopped = bool(stop_check())
-                except Exception:
+                except Exception as exc:
+                    logging.getLogger(__name__).debug("[LocalOCR] watchdog stop_check 异常: %s", exc)
                     stopped = False
 
             should_post_stop = False
@@ -565,6 +568,7 @@ class _LocalOcrWorker:
                 if stopped or expired:
                     should_post_stop = True
                     self._wd_armed = False
+                    self._wd_posting = True
                     self._wd_deadline = None
                     self._wd_stop_check = None
                     tasker = self._tasker
@@ -577,11 +581,20 @@ class _LocalOcrWorker:
                     self._wd_cond.wait(timeout=max(0.0, wait_s))
                     continue
 
-            if should_post_stop and tasker:
+            if should_post_stop:
                 try:
-                    self._fw.lib.MaaTaskerPostStop(tasker)
-                except Exception:
-                    pass
+                    if tasker:
+                        stop_id = self._fw.lib.MaaTaskerPostStop(tasker)
+                        if not stop_id:
+                            logging.getLogger(__name__).debug(
+                                "[LocalOCR] watchdog MaaTaskerPostStop 返回无效 ID: %s", stop_id
+                            )
+                except Exception as exc:
+                    logging.getLogger(__name__).debug("[LocalOCR] watchdog MaaTaskerPostStop 异常: %s", exc)
+                finally:
+                    with self._wd_cond:
+                        self._wd_posting = False
+                        self._wd_cond.notify_all()
 
     def _arm_watchdog(self, stop_check: Optional[Callable[[], bool]]) -> None:
         if self._timeout_s <= 0 and stop_check is None:
@@ -600,6 +613,8 @@ class _LocalOcrWorker:
             self._wd_armed = False
             self._wd_deadline = None
             self._wd_stop_check = None
+            while self._wd_posting:
+                self._wd_cond.wait()
 
     def close(self, timeout: Optional[float] = None) -> bool:
         """Stop the watchdog and destroy native handles.
@@ -897,7 +912,9 @@ class LocalOcrRouter:
         self._model_dir: Optional[Path] = None
         self._node_cache: dict[str, Optional[dict[str, Any]]] = {}
         self._lang_model_dir: Optional[Path] = None
+        self._cache_gen = 0
 
+        self._task_gen = 0
         self._consecutive_failures = 0
         self._tripped = False
         self._stats: dict[str, _StatBucket] = {}
@@ -929,6 +946,7 @@ class LocalOcrRouter:
 
     def invalidate_node_cache(self) -> None:
         with self._cache_lock:
+            self._cache_gen += 1
             self._node_cache.clear()
 
     def wrap_context(self, context: Any) -> Any:
@@ -946,9 +964,11 @@ class LocalOcrRouter:
                 self._task_enabled = bool(enabled)
             self._active = True
         with self._cache_lock:
+            self._cache_gen += 1
             self._node_cache.clear()
             self._lang_model_dir = None
         with self._stats_lock:
+            self._task_gen += 1
             self._stats.clear()
             self._consecutive_failures = 0
             self._tripped = False
@@ -965,8 +985,11 @@ class LocalOcrRouter:
             self._active = False
             self._task_enabled = False
         with self._cache_lock:
+            self._cache_gen += 1
             self._node_cache.clear()
             self._lang_model_dir = None
+        with self._stats_lock:
+            self._task_gen += 1
 
     def close(self, timeout: Optional[float] = None) -> bool:
         with self._init_lock:
@@ -992,6 +1015,8 @@ class LocalOcrRouter:
         image: Any,
         pipeline_override: Optional[dict[str, Any]] = None,
     ) -> Any:
+        with self._stats_lock:
+            task_gen = self._task_gen
         fallback_bucket = "host_fallback"
         if (
             self._active
@@ -1000,7 +1025,9 @@ class LocalOcrRouter:
             and not self.is_tripped
             and not _is_stopping(context)
         ):
-            detail, fallback_bucket = self._try_local_ocr(context, entry, image, pipeline_override)
+            detail, fallback_bucket = self._try_local_ocr(
+                context, entry, image, pipeline_override, task_gen
+            )
             if detail is not None:
                 return detail
 
@@ -1010,11 +1037,13 @@ class LocalOcrRouter:
         else:
             result = context.run_recognition(entry, image, pipeline_override)
         if self._active:
-            self._record_call(fallback_bucket, (time.perf_counter() - t0) * 1000.0)
+            self._record_call(fallback_bucket, (time.perf_counter() - t0) * 1000.0, task_gen=task_gen)
         return result
 
-    def _record_call(self, key: str, elapsed_ms: float = 0.0) -> None:
+    def _record_call(self, key: str, elapsed_ms: float = 0.0, *, task_gen: Optional[int] = None) -> None:
         with self._stats_lock:
+            if task_gen is not None and task_gen != self._task_gen:
+                return
             bucket = self._stats.get(key)
             if bucket is None:
                 self._stats[key] = _StatBucket(1, elapsed_ms)
@@ -1022,9 +1051,11 @@ class LocalOcrRouter:
                 bucket.count += 1
                 bucket.total_ms += elapsed_ms
 
-    def _record_local_failure(self, reason: str) -> None:
+    def _record_local_failure(self, reason: str, *, task_gen: Optional[int] = None) -> None:
         tripped_now = False
         with self._stats_lock:
+            if task_gen is not None and task_gen != self._task_gen:
+                return
             self._consecutive_failures += 1
             count = self._consecutive_failures
             bucket = self._stats.get("local_errors")
@@ -1093,16 +1124,19 @@ class LocalOcrRouter:
         with self._cache_lock:
             if entry in self._node_cache:
                 return self._node_cache[entry]
+            cache_gen = self._cache_gen
         data = context.get_node_data(entry)
         cached = data if isinstance(data, dict) else None
         with self._cache_lock:
-            self._node_cache[entry] = cached
+            if self._cache_gen == cache_gen:
+                self._node_cache[entry] = cached
         return cached
 
     def _resolve_model_dir(self, context: Any) -> Optional[Path]:
         with self._cache_lock:
             if self._lang_model_dir is not None:
                 return self._lang_model_dir
+            cache_gen = self._cache_gen
         lang = "cn"
         try:
             lang = configured_language(context)
@@ -1115,7 +1149,8 @@ class LocalOcrRouter:
         if not chosen.is_dir():
             return None
         with self._cache_lock:
-            self._lang_model_dir = chosen
+            if self._cache_gen == cache_gen:
+                self._lang_model_dir = chosen
         return chosen
 
     @staticmethod
@@ -1285,6 +1320,7 @@ class LocalOcrRouter:
         entry: str,
         image: Any,
         pipeline_override: Optional[dict[str, Any]],
+        task_gen: int,
     ) -> tuple[Optional[RecognitionDetail], str]:
         try:
             param = self._resolve_ocr_param(context, entry, pipeline_override)
@@ -1324,15 +1360,16 @@ class LocalOcrRouter:
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             if detail is None:
                 if not _is_stopping(context):
-                    self._record_local_failure("local_cpu returned None or timed out")
+                    self._record_local_failure("local_cpu returned None or timed out", task_gen=task_gen)
                 return None, "host_fallback"
 
             with self._stats_lock:
-                self._consecutive_failures = 0
-            self._record_call("local_cpu", elapsed_ms)
+                if task_gen == self._task_gen:
+                    self._consecutive_failures = 0
+            self._record_call("local_cpu", elapsed_ms, task_gen=task_gen)
             return detail, "local_cpu"
         except Exception as exc:
             if self._logger is not None:
                 self._logger.debug("[LocalOCR] 本地 CPU OCR 异常详情", exc_info=True)
-            self._record_local_failure(str(exc))
+            self._record_local_failure(str(exc), task_gen=task_gen)
             return None, "host_fallback"

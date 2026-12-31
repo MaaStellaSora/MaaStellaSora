@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     )
 
 _CV_8UC3 = 16
+_WORKER_CLOSE_TIMEOUT_MSG = "previous local OCR worker did not close in time"
 
 _SYNTHETIC_OCR_SUFFIXES = (
     "__文字定位",
@@ -1279,7 +1280,7 @@ class LocalOcrRouter:
                 if not self._worker.close(timeout=0.1):
                     self._disable_with_warning(
                         "worker_close_timeout",
-                        TimeoutError("previous local OCR worker did not close in time"),
+                        TimeoutError(_WORKER_CLOSE_TIMEOUT_MSG),
                         "[LocalOCR] 旧 Worker 已停止且未能在超时内释放，本次任务回退至 Host",
                     )
                     return None
@@ -1292,7 +1293,7 @@ class LocalOcrRouter:
                     if not self._worker.close(timeout=0.5):
                         self._disable_with_warning(
                             "worker_close_timeout",
-                            TimeoutError("previous local OCR worker did not close in time"),
+                            TimeoutError(_WORKER_CLOSE_TIMEOUT_MSG),
                             "[LocalOCR] 切换模型目录时旧 Worker 未能在超时内关闭，本次任务回退至 Host",
                         )
                         return None
@@ -1356,40 +1357,40 @@ class LocalOcrRouter:
     ) -> tuple[Optional[RecognitionDetail], str]:
         try:
             param = self._resolve_ocr_param(context, entry, pipeline_override)
-        except Exception as exc:
-            self._log_debug("[LocalOCR] 读取 Host 节点配置失败，回退 Host: %s", exc)
-            return None, "host_fallback"
-        if param is None:
-            return None, "host_fallback"
+            if param is None:
+                return None, "host_fallback"
 
-        bgr = _normalize_bgr_image(image)
-        if bgr is None:
-            return None, "host_fallback"
+            bgr = _normalize_bgr_image(image)
+            if bgr is None:
+                return None, "host_fallback"
 
-        only_rec = bool(param.get("only_rec", False))
-        if not only_rec:
-            area = _effective_roi_area(
-                param["roi"],
-                param.get("roi_offset"),
-                int(bgr.shape[1]),
-                int(bgr.shape[0]),
-            )
-            if area >= self._area_threshold:
-                return None, "host_large_roi"
-
-        model_dir = self._resolve_model_dir(context)
-        if model_dir is None:
-            missing_dir = self._app_dir / "resource" / "base" / "model" / "ocr"
-            with self._init_lock:
-                self._disable_with_warning(
-                    "model_dir_missing",
-                    FileNotFoundError(str(missing_dir)),
-                    f"[LocalOCR] 未找到本地 OCR 模型目录，本次任务回退至 Host: {missing_dir}",
+            only_rec = bool(param.get("only_rec", False))
+            if not only_rec:
+                area = _effective_roi_area(
+                    param["roi"],
+                    param.get("roi_offset"),
+                    int(bgr.shape[1]),
+                    int(bgr.shape[0]),
                 )
-            return None, "host_fallback"
+                if area >= self._area_threshold:
+                    return None, "host_large_roi"
 
-        worker = self._ensure_worker(model_dir)
-        if worker is None:
+            model_dir = self._resolve_model_dir(context)
+            if model_dir is None:
+                missing_dir = self._app_dir / "resource" / "base" / "model" / "ocr"
+                with self._init_lock:
+                    self._disable_with_warning(
+                        "model_dir_missing",
+                        FileNotFoundError(str(missing_dir)),
+                        f"[LocalOCR] 未找到本地 OCR 模型目录，本次任务回退至 Host: {missing_dir}",
+                    )
+                return None, "host_fallback"
+
+            worker = self._ensure_worker(model_dir)
+            if worker is None:
+                return None, "host_fallback"
+        except Exception as exc:
+            self._log_debug("[LocalOCR] 本地 CPU OCR 准备阶段失败，回退 Host: %s", exc)
             return None, "host_fallback"
 
         try:

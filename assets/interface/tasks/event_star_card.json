@@ -1,0 +1,212 @@
+{
+  "task": [
+    {
+      "name": "命运星牌局",
+      "label": "命运星牌局",
+      "entry": "命运星牌局_入口",
+      "controller": [
+        "桌面端（前台）"
+      ],
+      "resource": [
+        "官服"
+      ],
+      "description": "自动游玩《星塔旅人》「命运星牌局」活动：自动选关、升级、选牌/刷新、签署合约、结算及可选自动重开。可在 agent/agent_config/star_card_strategy.json 中微调权重与阈值。",
+      "group": ["periodic_activity"],
+      "option": [
+        "命运星牌局_关卡选择",
+        "命运星牌局_自动重开"
+      ]
+    }
+  ],
+  "option": {
+    "命运星牌局_关卡选择": {
+      "type": "select",
+      "label": "目标关卡",
+      "description": "选择要自动进入的命运星牌局关卡，或选择“自定义关卡”手动输入名称。",
+      "default_case": "终焉之镜",
+      "cases": [
+        {
+          "name": "终焉之镜",
+          "label": "终焉之镜",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "终焉之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "火之镜",
+          "label": "火之镜",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "火之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "合约之境",
+          "label": "合约之境",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "合约之境"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "水之镜",
+          "label": "水之镜",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "水之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "风之镜",
+          "label": "风之镜",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "风之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "地之镜",
+          "label": "地之镜",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "地之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "光之镜",
+          "label": "光之镜",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "光之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "暗之镜",
+          "label": "暗之镜",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "暗之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "自定义关卡",
+          "label": "自定义关卡",
+          "option": [
+            "命运星牌局_自定义关卡名"
+          ]
+        }
+      ]
+    },
+    "命运星牌局_自定义关卡名": {
+      "type": "input",
+      "label": "自定义关卡名",
+      "inputs": [
+        {
+          "name": "目标关卡名称",
+          "label": "目标关卡名称",
+          "description": "输入游戏内显示的关卡名称关键词（支持部分匹配）。",
+          "default": "终焉之镜",
+          "pipeline_type": "string"
+        }
+      ],
+      "pipeline_override": {
+        "命运星牌局_选择关卡": {
+          "action": {
+            "param": {
+              "custom_action_param": {
+                "stage_name": "{目标关卡名称}"
+              }
+            }
+          }
+        }
+      }
+    },
+    "命运星牌局_自动重开": {
+      "type": "switch",
+      "label": "启用自动重开（凹分模式）",
+      "description": "Yes = 凹分模式（阶段抓牌、保6槽、3节点Checkpoint重开、达标继续对局）；No = 通关模式（禁用重开、稳健过关、可选达标提前结算）。",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "Yes",
+          "pipeline_override": {
+            "__星牌局_配置_自动重开": {
+              "attach": {
+                "enable_auto_restart": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "No",
+          "pipeline_override": {
+            "__星牌局_配置_自动重开": {
+              "attach": {
+                "enable_auto_restart": false
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

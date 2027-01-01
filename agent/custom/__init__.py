@@ -9,6 +9,7 @@ from .cataclysm_survivor_record import *
 from .fight import *
 from .invite import *
 from .climb_tower import *
+from .star_card import *
 from .climb_tower_neural import register_lazy_callbacks
 
 register_lazy_callbacks()

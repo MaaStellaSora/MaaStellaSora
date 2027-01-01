@@ -1,0 +1,549 @@
+{
+  "__星牌局_配置_自动重开": {
+    "attach": {
+      "enable_auto_restart": true
+    }
+  },
+  "__星牌局_通用OCR": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "threshold": 0.5
+      }
+    }
+  },
+  "__星牌局_模板识别": {
+    "recognition": {
+      "type": "TemplateMatch",
+      "param": {
+        "threshold": 0.7
+      }
+    }
+  },
+  "命运星牌局_入口": {
+    "recognition": {
+      "type": "DirectHit"
+    },
+    "action": {
+      "type": "DoNothing"
+    },
+    "next": [
+      "命运星牌局_跳过选牌弹窗",
+      "命运星牌局_确认选牌",
+      "命运星牌局_暂停界面",
+      "命运星牌局_签署合约",
+      "命运星牌局_合约结算弹窗",
+      "命运星牌局_单回合结算",
+      "命运星牌局_目标达成选择",
+      "命运星牌局_对局结束结算",
+      "命运星牌局_开始对局",
+      "命运星牌局_回合准备",
+      "命运星牌局_发牌阶段_操作",
+      "命运星牌局_选择关卡",
+      "命运星牌局_活动页_立即前往",
+      "命运星牌局_活动页_切换星牌局标签",
+      "命运星牌局_主界面_点击轮播入口",
+      "命运星牌局_主界面_点击活动",
+      "命运星牌局_启动按ESC返回"
+    ]
+  },
+  "命运星牌局_启动按ESC返回": {
+    "recognition": {
+      "type": "DirectHit"
+    },
+    "action": {
+      "type": "ClickKey",
+      "param": {
+        "key": [27]
+      }
+    },
+    "post_delay": 900,
+    "next": [
+      "命运星牌局_入口"
+    ]
+  },
+  "命运星牌局_状态分发": {
+    "recognition": {
+      "type": "DirectHit"
+    },
+    "action": {
+      "type": "DoNothing"
+    },
+    "timeout": 60000,
+    "next": [
+      "命运星牌局_跳过选牌弹窗",
+      "命运星牌局_确认选牌",
+      "命运星牌局_暂停界面",
+      "命运星牌局_签署合约",
+      "命运星牌局_合约结算弹窗",
+      "命运星牌局_单回合结算",
+      "命运星牌局_目标达成选择",
+      "命运星牌局_对局结束结算",
+      "命运星牌局_开始对局",
+      "命运星牌局_回合准备",
+      "命运星牌局_发牌阶段_操作",
+      "命运星牌局_选择关卡",
+      "命运星牌局_活动页_立即前往",
+      "命运星牌局_活动页_切换星牌局标签",
+      "命运星牌局_主界面_点击轮播入口",
+      "命运星牌局_主界面_点击活动",
+      "命运星牌局_等待动画"
+    ]
+  },
+  "命运星牌局_等待动画": {
+    "recognition": {
+      "type": "DirectHit"
+    },
+    "action": {
+      "type": "DoNothing"
+    },
+    "post_delay": 1000,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_跳过选牌弹窗": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "还有星命牌未选择",
+          "是否跳过选择"
+        ],
+        "roi": [300, 260, 680, 180],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "star_card_confirm_skip_pick"
+      }
+    },
+    "post_delay": 500,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_暂停界面": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "重新开始"
+        ],
+        "roi": [640, 450, 280, 100],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Click"
+    },
+    "post_delay": 1200,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_签署合约": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "请签署一项合约",
+          "签署"
+        ],
+        "roi": [440, 10, 400, 75],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "star_card_select_contract",
+        "custom_action_param": {
+          "enable_auto_restart": true
+        }
+      }
+    },
+    "post_delay": 800,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_合约结算弹窗": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "目标达成",
+          "目标未达成",
+          "合约达成",
+          "合约失败",
+          "任务失败",
+          "任务达成"
+        ],
+        "roi": [450, 290, 380, 130],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Click",
+      "param": {
+        "target": [540, 620, 200, 60]
+      }
+    },
+    "post_delay": 800,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_单回合结算": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "本回合总收入",
+          "点击空白处继续"
+        ],
+        "roi": [360, 200, 560, 500],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Click",
+      "param": {
+        "target": [540, 620, 200, 60]
+      }
+    },
+    "post_delay": 800,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_对局结束结算": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "对局失败",
+          "对局胜利",
+          "单击屏幕退出"
+        ],
+        "roi": [320, 100, 640, 600],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Click",
+      "param": {
+        "target": [540, 620, 200, 60]
+      }
+    },
+    "post_delay": 1200,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_开始对局": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "开始对局"
+        ],
+        "roi": [460, 500, 360, 110],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Click"
+    },
+    "post_delay": 1200,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_回合准备": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "回合开始"
+        ],
+        "roi": [1020, 620, 250, 95],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "star_card_round_decide",
+        "custom_action_param": {
+          "enable_auto_restart": true
+        }
+      }
+    },
+    "post_delay": 800,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_目标达成选择": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "继续对局",
+          "你赢了"
+        ],
+        "roi": [800, 120, 460, 560],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "star_card_handle_win_prompt",
+        "custom_action_param": {
+          "enable_auto_restart": true
+        }
+      }
+    },
+    "post_delay": 800,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_发牌阶段_操作": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "发牌",
+          "全部翻开",
+          "回合结束"
+        ],
+        "roi": [1000, 580, 270, 130],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Click"
+    },
+    "post_delay": 600,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_选择关卡": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "expected": [
+          "命运星牌局"
+        ],
+        "roi": [80, 10, 260, 70],
+        "threshold": 0.6
+      }
+    },
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "star_card_select_stage",
+        "custom_action_param": {
+          "stage_name": "终焉之镜"
+        }
+      }
+    },
+    "post_delay": 1000,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_确认选牌": {
+    "recognition": {
+      "type": "And",
+      "param": {
+        "all_of": [
+          {
+            "recognition": {
+              "type": "OCR",
+              "param": {
+                "expected": [
+                  "返回"
+                ],
+                "roi": [380, 575, 260, 105],
+                "threshold": 0.6
+              }
+            }
+          },
+          {
+            "recognition": {
+              "type": "OCR",
+              "param": {
+                "expected": [
+                  "选择"
+                ],
+                "roi": [640, 575, 260, 105],
+                "threshold": 0.6
+              }
+            }
+          }
+        ],
+        "box_index": 1
+      }
+    },
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "star_card_confirm_pick"
+      }
+    },
+    "post_delay": 600,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_活动页_立即前往": {
+    "recognition": {
+      "type": "And",
+      "param": {
+        "all_of": [
+          {
+            "recognition": {
+              "type": "TemplateMatch",
+              "param": {
+                "template": [
+                  "event_star_card/event_logo_star_card.png"
+                ],
+                "roi": [900, 110, 360, 210],
+                "threshold": 0.65
+              }
+            }
+          },
+          {
+            "recognition": {
+              "type": "OCR",
+              "param": {
+                "expected": [
+                  "立即前往"
+                ],
+                "roi": [930, 595, 300, 110],
+                "threshold": 0.6
+              }
+            }
+          }
+        ],
+        "box_index": 1
+      }
+    },
+    "action": {
+      "type": "Click"
+    },
+    "post_delay": 1200,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_活动页_切换星牌局标签": {
+    "recognition": {
+      "type": "And",
+      "param": {
+        "all_of": [
+          {
+            "recognition": {
+              "type": "OCR",
+              "param": {
+                "expected": [
+                  "活动"
+                ],
+                "roi": [90, 15, 180, 75],
+                "threshold": 0.6
+              }
+            }
+          },
+          {
+            "recognition": {
+              "type": "TemplateMatch",
+              "param": {
+                "template": [
+                  "event_star_card/event_tab_star_card.png"
+                ],
+                "roi": [15, 95, 240, 610],
+                "threshold": 0.65
+              }
+            }
+          }
+        ],
+        "box_index": 1
+      }
+    },
+    "action": {
+      "type": "Click"
+    },
+    "post_delay": 800,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_主界面_点击轮播入口": {
+    "recognition": {
+      "type": "TemplateMatch",
+      "param": {
+        "template": [
+          "event_star_card/home_banner_star_card.png"
+        ],
+        "roi": [15, 565, 290, 140],
+        "threshold": 0.65
+      }
+    },
+    "action": {
+      "type": "Click"
+    },
+    "post_delay": 1200,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  },
+  "命运星牌局_主界面_点击活动": {
+    "recognition": {
+      "type": "And",
+      "param": {
+        "all_of": [
+          {
+            "recognition": {
+              "type": "OCR",
+              "param": {
+                "expected": [
+                  "出发"
+                ],
+                "roi": [1040, 570, 230, 140],
+                "threshold": 0.6
+              }
+            }
+          },
+          {
+            "recognition": {
+              "type": "OCR",
+              "param": {
+                "expected": [
+                  "活动"
+                ],
+                "roi": [15, 125, 105, 110],
+                "threshold": 0.6
+              }
+            }
+          }
+        ],
+        "box_index": 1
+      }
+    },
+    "action": {
+      "type": "Click"
+    },
+    "post_delay": 1200,
+    "next": [
+      "命运星牌局_状态分发"
+    ]
+  }
+}

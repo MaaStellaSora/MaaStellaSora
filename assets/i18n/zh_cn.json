@@ -342,5 +342,8 @@
     "interface.group.ascension.label": "爬塔",
     "interface.group.other.label": "其他功能",
     "interface.preset.daily_weekly.label": "日常周常",
-    "interface.preset.ascension_and_other.label": "爬塔及其他"
+    "interface.preset.ascension_and_other.label": "爬塔及其他",
+    "interface.task.活动页.label": "活动页",
+    "interface.task.活动页.description": "自动完成活动页中需要额外清理的任务，或进行提醒",
+    "interface.task.option.角色试用.label": "旅人试用"
 }

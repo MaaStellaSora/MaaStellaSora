@@ -1,0 +1,45 @@
+{
+    "task": [
+        {
+            "name": "活动页",
+            "resource": [
+                "官服",
+                "台服",
+                "国际服",
+                "日服"
+            ],
+            "label": "$interface.task.活动页.label",
+            "entry": "其他活动_入口",
+            "description": "$interface.task.活动页.description",
+            "group": ["periodic_activity"],
+            "option": ["角色试用"]
+        }
+    ],
+    "option": {
+        "角色试用": {
+            "type": "switch",
+            "label": "$interface.task.option.角色试用.label",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No",
+                    "label": "No",
+                    "pipeline_override": {
+                        "__其他活动_识别角色试用": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "label": "Yes",
+                    "pipeline_override": {
+                        "__其他活动_识别角色试用": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        }
+    }
+}

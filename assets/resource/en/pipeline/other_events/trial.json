@@ -1,0 +1,56 @@
+{
+    "其他活动_点击开始试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "Go Tryout"
+                ]
+            }
+        }
+    },
+    "其他活动_点击首个试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "Tryout"
+                ]
+            }
+        }
+    },
+    "其他活动_出发": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "Deploy"
+                ]
+            }
+        }
+    },
+    "其他活动_试用任务已完成": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "completed"
+                ]
+            }
+        }
+    },
+    "其他活动_结束试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "End Tryout"
+                ]
+            }
+        }
+    },
+    "其他活动_完成": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "Complete"
+                ]
+            }
+        }
+    }
+}

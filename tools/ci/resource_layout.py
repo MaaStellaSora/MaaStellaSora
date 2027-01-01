@@ -58,7 +58,11 @@ def copy_resources(source: Path, destination: Path, *, ignore=None) -> None:
             relative = path.relative_to(pipeline).as_posix()
             target = PIPELINE_PATHS.get(relative)
             if target is None:
-                if relative.split("/", 1)[0] not in {"common", "climb_tower"}:
+                if relative.split("/", 1)[0] not in {
+                    "common",
+                    "climb_tower",
+                    "other_events",
+                }:
                     raise ValueError(f"unmapped pipeline file: {path}")
                 target = relative
             target_path = destination / pipeline.relative_to(source) / target

@@ -1,0 +1,263 @@
+{
+    "__其他活动_识别角色试用": {
+        "description": "模板图片有空可以做得更好一点",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "other_events/trial.png"
+                ],
+                "roi": [
+                    30,
+                    110,
+                    190,
+                    570
+                ],
+                "order_by": "Vertical",
+                "green_mask": true
+            }
+        }
+    },
+    "其他活动_角色试用开始": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "其他活动_角色试用奖励未领取",
+            "其他活动_角色试用奖励已获取"
+        ]
+    },
+    "其他活动_角色试用奖励未领取": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "other_events/trial_not_claimed.png"
+                ],
+                "roi": [
+                    1000,
+                    520,
+                    270,
+                    120
+                ]
+            }
+        },
+        "next": [
+            "其他活动_点击开始试用"
+        ]
+    },
+    "其他活动_角色试用奖励已获取": {
+        "recognition": {
+            "type": "DirectHit"
+        }
+    },
+    "其他活动_点击开始试用": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "前往试玩"
+                ],
+                "roi": [
+                    1050,
+                    625,
+                    210,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "其他活动_点击首个试用"
+        ]
+    },
+    "其他活动_点击首个试用": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "试 ?玩"
+                ],
+                "roi": [
+                    1060,
+                    340,
+                    180,
+                    70
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "其他活动_出发"
+        ]
+    },
+    "其他活动_出发": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "出 ?战"
+                ],
+                "roi": [
+                    1060,
+                    625,
+                    180,
+                    70
+                ]
+            }
+        },
+        "timeout": 60000,
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "其他活动_进入战斗"
+        ]
+    },
+    "其他活动_进入战斗": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用战斗_进入战斗界面"
+                ]
+            }
+        },
+        "next": [
+            "其他活动_自动战斗是否已打开",
+            "[JumpBack]通用战斗_打开自动战斗"
+        ]
+    },
+    "其他活动_自动战斗是否已打开": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "通用战斗_自动战斗是否已打开"
+                ]
+            }
+        },
+        "next": [
+            "其他活动_试用任务已完成",
+            "[JumpBack]通用战斗_战斗中"
+        ]
+    },
+    "其他活动_试用任务已完成": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "完成了所有任务"
+                ],
+                "roi": [
+                    40,
+                    125,
+                    240,
+                    110
+                ]
+            }
+        },
+        "next": [
+            "其他活动_点击暂停"
+        ]
+    },
+    "其他活动_点击暂停": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "battling/pause.png"
+                ],
+                "roi": [
+                    0,
+                    0,
+                    180,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 100,
+            "target": [
+                240,
+                120,
+                800,
+                470
+            ],
+            "timeout": 3000
+        },
+        "next": [
+            "其他活动_结束试用",
+            "其他活动_点击暂停"
+        ]
+    },
+    "其他活动_结束试用": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "结束试玩"
+                ],
+                "roi": [
+                    500,
+                    475,
+                    280,
+                    100
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "其他活动_完成"
+        ]
+    },
+    "其他活动_完成": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "完 ?成"
+                ],
+                "roi": [
+                    1060,
+                    625,
+                    200,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 100,
+        "next": [
+            "其他活动_活动界面已显示"
+        ]
+    },
+    "其他活动_活动界面已显示": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "其他活动_进入活动界面"
+                ]
+            }
+        }
+    }
+}

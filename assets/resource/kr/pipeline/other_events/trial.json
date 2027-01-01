@@ -1,0 +1,56 @@
+{
+    "其他活动_点击开始试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "체험하기"
+                ]
+            }
+        }
+    },
+    "其他活动_点击首个试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "체험"
+                ]
+            }
+        }
+    },
+    "其他活动_出发": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "출 ?전"
+                ]
+            }
+        }
+    },
+    "其他活动_试用任务已完成": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "모든 ?임무"
+                ]
+            }
+        }
+    },
+    "其他活动_结束试用": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "체험 종료"
+                ]
+            }
+        }
+    },
+    "其他活动_完成": {
+        "recognition": {
+            "param": {
+                "expected": [
+                    "완료"
+                ]
+            }
+        }
+    }
+}

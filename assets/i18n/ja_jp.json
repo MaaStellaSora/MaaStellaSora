@@ -342,5 +342,8 @@
     "interface.group.ascension.label": "星ノ塔",
     "interface.group.other.label": "その他の機能",
     "interface.preset.daily_weekly.label": "デイリー・ウィークリー",
-    "interface.preset.ascension_and_other.label": "星ノ塔・その他"
+    "interface.preset.ascension_and_other.label": "星ノ塔・その他",
+    "interface.task.活动页.label": "イベントページ",
+    "interface.task.活动页.description": "イベントページで追加対応が必要な任務を自動で完了するか、リマインダーを表示します。",
+    "interface.task.option.角色试用.label": "巡遊者お試し"
 }

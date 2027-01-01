@@ -1,6 +1,6 @@
 {
     "checkpoint": "models/one.npz",
-    "model_id": "one-20261227",
+    "model_id": "one-20270101",
     "license": {
         "applies_to": [
             "models/one.npz",

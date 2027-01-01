@@ -190,7 +190,7 @@
     "agent.custom.action.climb_tower_neural.action_leave": "Leave",
     "agent.custom.action.climb_tower_neural.action_reroll": "Refresh potentials ({price})",
     "agent.custom.action.climb_tower_neural.action_restock": "Restock ({price})",
-    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[Neural Network] Forecast: {ordinary:.0f}+{concerto}{options}",
+    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[Neural Network] Forecast after level adjustments: {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.adjustment_summary": "=== Suggested final adjustments ==={lines}",
     "agent.custom.action.climb_tower_neural.adjust_potentials": "Effective Potential levels: {before} -> {after} (Levels moved {used}/{limit})",
     "agent.custom.action.climb_tower_neural.adjust_concertos": "Concerto levels: {before} -> {after} (Notes exchanged {used}/{limit})",

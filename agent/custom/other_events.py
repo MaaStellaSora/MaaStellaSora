@@ -1,6 +1,8 @@
 """其他活动任务的活动列表扫描。"""
 
+from dataclasses import dataclass
 from time import sleep
+
 import numpy as np
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
@@ -19,13 +21,152 @@ SELECTED_EVENT_NODE = "__其他活动_识别已选活动"
 BOTTOM_BANNER_NODE = "__其他活动_识别底部banner是否重复"
 SWIPE_NODE = "__其他活动_向下滑动banner"
 LAST_BANNER_IMAGE = "last_banner"
+BOTTOM_BANNER_MARGIN = 5
 MAX_SWIPES = 10
 
 
-def _crop_bottom_banner(image: np.ndarray, roi: list[int]) -> np.ndarray:
-    x, y, width, height = roi
-    margin = 5
-    return image[y + margin:y + height - margin, x + margin:x + width - margin]
+@dataclass(frozen=True, slots=True)
+class _EventTarget:
+    node: str
+    start_node: str
+    roi: tuple[int, int, int, int]
+
+
+@dataclass(slots=True)
+class _ScanSession:
+    context: Context
+    interactor: Interactor
+    bottom_banner_roi: tuple[int, int, int, int]
+    events: list[_EventTarget]
+    has_scanned_once: bool = False
+    has_last_banner: bool = False
+    swipe_count: int = 0
+
+    def _crop_bottom_banner(self) -> np.ndarray:
+        x, y, w, h = self.bottom_banner_roi
+        m = BOTTOM_BANNER_MARGIN
+        return self.interactor.image[y + m : y + h - m, x + m : x + w - m]
+
+    def _get_selected_event_position(self) -> tuple[int, int] | None:
+        if not self.has_scanned_once:
+            return None
+        selected = self.interactor._recognize(SELECTED_EVENT_NODE)
+        if not selected:
+            return None
+        _, y, _, h = selected[0].box
+        return y, y + h
+
+    def _find_top_event(self, selected_bottom: int | None) -> tuple[str, list[int]] | None:
+        candidates = (
+            (match.box[1], event.start_node, list(match.box))
+            for event in self.events
+            if (roi := _clip_roi_top(event.roi, selected_bottom)) is not None
+            for match in self.interactor._recognize(event.node, roi=roi)
+        )
+        best = min(candidates, key=lambda item: item[0], default=None)
+        return (best[1], best[2]) if best is not None else None
+
+    def _check_bottom_banner(self) -> bool | None:
+        if self.has_last_banner and self.interactor._recognize(
+            BOTTOM_BANNER_NODE,
+            template=LAST_BANNER_IMAGE,
+        ):
+            logger.debug("活动列表底部 banner 已重复，停止扫描")
+            return True
+
+        bottom_banner = self._crop_bottom_banner().copy()
+        if not self.context.override_image(LAST_BANNER_IMAGE, bottom_banner):
+            logger.error("保存活动列表底部 banner 失败")
+            return None
+        self.has_last_banner = True
+        return False
+
+    def _run_event(self, start_node: str, event_box: list[int]) -> bool:
+        if not self.interactor.click(event_box):
+            logger.error("点击活动 banner 失败")
+            return False
+        sleep(1)
+
+        task = self.context.run_task(start_node)
+        if task is None or not task.status.succeeded:
+            logger.error("活动流程执行失败：%s", start_node)
+            return False
+
+        logger.debug("活动流程完成：%s", start_node)
+        self.interactor.screenshot()
+        self.has_scanned_once = True
+        return True
+
+    def _swipe_and_check_bottom(self) -> bool | None:
+        if self.swipe_count >= MAX_SWIPES:
+            logger.error("活动列表下滑超过最大次数：%s", MAX_SWIPES)
+            return None
+        if not self.interactor.run(SWIPE_NODE, {}):
+            logger.error("活动列表向下滑动失败")
+            return None
+        self.swipe_count += 1
+
+        self.interactor.screenshot()
+        bottom_repeated = self._check_bottom_banner()
+        if bottom_repeated is False:
+            self.has_scanned_once = True
+        return bottom_repeated
+
+    def run(self) -> bool:
+        bottom_y = self.bottom_banner_roi[1]
+
+        while not self.context.tasker.stopping:
+            position = self._get_selected_event_position()
+            skip_scan = position is not None and position[0] > bottom_y
+            selected_bottom = position[1] if position is not None else None
+
+            if not skip_scan and (top_event := self._find_top_event(selected_bottom)):
+                if not self._run_event(*top_event):
+                    return False
+                continue
+
+            if self.context.tasker.stopping:
+                return False
+
+            bottom_repeated = self._swipe_and_check_bottom()
+            if bottom_repeated is None:
+                return False
+            if bottom_repeated:
+                return True
+
+        return False
+
+
+def _clip_roi_top(
+    roi: tuple[int, int, int, int],
+    min_y: int | None,
+) -> list[int] | None:
+    x, y, w, h = roi
+    top = y if min_y is None else max(y, min_y)
+    height = y + h - top
+    return [x, top, w, height] if height > 0 else None
+
+
+def _get_node_roi(context: Context, node_name: str) -> tuple[int, int, int, int] | None:
+    data = context.get_node_data(node_name)
+    if data is None:
+        logger.error("活动 banner 节点不存在：%s", node_name)
+        return None
+    x, y, w, h = data["recognition"]["param"]["roi"]
+    return (x, y, w, h)
+
+
+def _load_enabled_events(context: Context) -> list[_EventTarget] | None:
+    events: list[_EventTarget] = []
+    for event_node, start_node in EVENT_NODE_TO_START_NODE.items():
+        data = context.get_node_data(event_node)
+        if data is None:
+            logger.error("活动 banner 节点不存在：%s", event_node)
+            return None
+        if data["enabled"]:
+            x, y, w, h = data["recognition"]["param"]["roi"]
+            events.append(_EventTarget(event_node, start_node, (x, y, w, h)))
+    return events
 
 
 @AgentServer.custom_recognition("select_event")
@@ -37,116 +178,32 @@ class SelectEventRecognition(CustomRecognition):
         context: Context,
         argv: CustomRecognition.AnalyzeArg,
     ) -> CustomRecognition.AnalyzeResult | None:
-        bottom_banner_data = context.get_node_data(BOTTOM_BANNER_NODE)
-        if bottom_banner_data is None:
-            logger.error(f"活动 banner 节点不存在：{BOTTOM_BANNER_NODE}")
-            return None
-        bottom_banner_roi = bottom_banner_data["recognition"]["param"]["roi"]
-
-        enabled_event_nodes = {}
-        for event_node, start_node in EVENT_NODE_TO_START_NODE.items():
-            event_data = context.get_node_data(event_node)
-            if event_data is None:
-                logger.error(f"活动 banner 节点不存在：{event_node}")
-                return None
-            if event_data["enabled"]:
-                enabled_event_nodes[event_node] = (start_node, event_data)
-
-        if not enabled_event_nodes:
-            logger.info("没有启用的活动入口")
-            return CustomRecognition.AnalyzeResult(
-                box=argv.roi,
-                detail={"活动入口": None},
-            )
-
-        interactor = Interactor(context)
-        interactor.image = argv.image
-        has_scanned_once = False
-        has_last_banner = False
-        swipe_count = 0
-
-        while not context.tasker.stopping:
-            selected_bottom = None
-            skip_event_scan = False
-            if has_scanned_once:
-                selected = interactor._recognize(SELECTED_EVENT_NODE)
-                if selected:
-                    _, selected_y, _, selected_height = selected[0].box
-                    if selected_y > bottom_banner_roi[1]:
-                        skip_event_scan = True
-                    else:
-                        selected_bottom = selected_y + selected_height
-
-            event_completed = False
-            if not skip_event_scan:
-                for event_node, (start_node, event_data) in enabled_event_nodes.items():
-                    event_roi = event_data["recognition"]["param"]["roi"].copy()
-                    if selected_bottom is not None and selected_bottom > event_roi[1]:
-                        roi_bottom = event_roi[1] + event_roi[3]
-                        event_roi[1] = selected_bottom
-                        event_roi[3] = roi_bottom - selected_bottom
-
-                    if event_roi[3] <= 0:
-                        continue
-
-                    matches = interactor._recognize(event_node, roi=event_roi)
-                    if not matches:
-                        continue
-
-                    if context.tasker.stopping:
-                        return None
-                    if not interactor.click(list(matches[0].box)):
-                        logger.error("点击活动 banner 失败")
-                        return None
-                    sleep(1)
-                    if context.tasker.stopping:
-                        return None
-
-                    task = context.run_task(start_node)
-                    if task is None or not task.status.succeeded:
-                        logger.error(f"活动流程执行失败：{start_node}")
-                        return None
-
-                    logger.info(f"活动流程完成：{start_node}")
-                    interactor.screenshot()
-                    has_scanned_once = True
-                    event_completed = True
-                    break
-
-            if event_completed:
-                continue
-
-            if context.tasker.stopping:
-                return None
-            if swipe_count >= MAX_SWIPES:
-                logger.error(f"活动列表下滑超过最大次数：{MAX_SWIPES}")
-                return None
-            if not interactor.run(SWIPE_NODE, {}):
-                logger.error("活动列表向下滑动失败")
-                return None
-            swipe_count += 1
-
-            interactor.screenshot()
-            bottom_banner = _crop_bottom_banner(interactor.image, bottom_banner_roi)
-            if has_last_banner and interactor._recognize(
-                BOTTOM_BANNER_NODE,
-                roi=bottom_banner_roi,
-                template=LAST_BANNER_IMAGE,
-            ):
-                logger.info("活动列表底部 banner 已重复，停止扫描")
-                break
-
-            if not context.override_image(LAST_BANNER_IMAGE, bottom_banner.copy()):
-                logger.error("保存活动列表底部 banner 失败")
-                return None
-            has_scanned_once = True
-            has_last_banner = True
-
-        if context.tasker.stopping:
-            return None
-
-        logger.info("活动列表中没有已登记的活动 banner")
-        return CustomRecognition.AnalyzeResult(
+        empty_result = CustomRecognition.AnalyzeResult(
             box=argv.roi,
             detail={"活动入口": None},
         )
+
+        bottom_banner_roi = _get_node_roi(context, BOTTOM_BANNER_NODE)
+        if bottom_banner_roi is None:
+            return None
+
+        events = _load_enabled_events(context)
+        if events is None:
+            return None
+        if not events:
+            logger.info("没有需要执行的活动页任务")
+            return empty_result
+
+        interactor = Interactor(context)
+        interactor.image = argv.image
+        session = _ScanSession(
+            context=context,
+            interactor=interactor,
+            bottom_banner_roi=bottom_banner_roi,
+            events=events,
+        )
+        if not session.run():
+            return None
+
+        logger.info("活动页任务完成")
+        return empty_result

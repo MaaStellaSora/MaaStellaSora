@@ -1037,6 +1037,7 @@ def detect_contract_element(
     col_roi: list[int],
     ocr_text: str,
     config: dict[str, Any],
+    reveal_box: list[int] | None = None,
 ) -> str:
     """结合 OCR 文本与条件图标 ROI 的 HSV 颜色分布判定合约属性（fire/wind/water/generic）。"""
     text = ocr_text or ""
@@ -1051,16 +1052,25 @@ def detect_contract_element(
         if any(kw and kw in text for kw in kws):
             return el_name
 
-    # 3. 通过合约条件图标区域的 HSV 颜色直方图区分 火(红橙)/风(绿)/水(蓝)
+    # 3. 精确裁剪条件行内白底上的属性图标区域，避开顶部红色/粉色/蓝色回合星徽装饰
     if image is None or not hasattr(image, "shape") or len(getattr(image, "shape", ())) < 3:
         return "generic"
     try:
         ih, iw = int(image.shape[0]), int(image.shape[1])
         x, y, w, h = [int(v) for v in col_roi]
-        rx1 = max(0, x + 20)
-        ry1 = max(0, y + 55)
-        rx2 = min(iw, x + max(21, w - 20))
-        ry2 = min(ih, y + max(56, int(h * 0.55)))
+        rx1 = rx2 = ry1 = ry2 = 0
+        if reveal_box and len(reveal_box) == 4:
+            tx, ty, tw, th = [int(v) for v in reveal_box]
+            rx1 = max(x + 45, tx + tw - 4)
+            rx2 = min(iw, min(x + w - 45, tx + tw + 48))
+            ry1 = max(0, ty - 6)
+            ry2 = min(ih, ty + th + 6)
+        if rx2 - rx1 < 16 or ry2 - ry1 < 12:
+            # 兜底：白底条件文字行（1280×720 下位于星徽下方 y=308、进度条上方 y=346）
+            rx1 = max(0, x + 45)
+            rx2 = min(iw, x + max(46, w - 45))
+            ry1 = max(0, y + 148)
+            ry2 = min(ih, y + 186)
         if rx2 <= rx1 or ry2 <= ry1:
             return "generic"
         crop = image[ry1:ry2, rx1:rx2]
@@ -1068,16 +1078,16 @@ def detect_contract_element(
         h_ch = hsv[..., 0]
         s_ch = hsv[..., 1]
         v_ch = hsv[..., 2]
-        vivid = (s_ch >= 90) & (v_ch >= 90)
+        vivid = (s_ch >= 80) & (v_ch >= 80)
         counts = {
-            "fire": int((((h_ch <= 18) | (h_ch >= 165)) & vivid).sum()),
-            "wind": int((((h_ch >= 38) & (h_ch <= 85)) & vivid).sum()),
+            "fire": int((((h_ch <= 15) | (h_ch >= 168)) & vivid).sum()),
+            "wind": int((((h_ch >= 35) & (h_ch <= 85)) & vivid).sum()),
             "water": int((((h_ch >= 90) & (h_ch <= 135)) & vivid).sum()),
         }
         ranked = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)
         top_el, top_cnt = ranked[0]
         second_cnt = ranked[1][1]
-        if top_cnt >= 50 and top_cnt >= second_cnt * 1.4:
+        if top_cnt >= 35 and top_cnt >= second_cnt * 1.4:
             return top_el
     except Exception:
         pass
@@ -1161,7 +1171,23 @@ class StarCardSelectContract(CustomAction):
         for idx, roi in enumerate(columns):
             items = _ocr_region(context, image, roi)
             text = " ".join(r.text for r in items)
-            detected_el = detect_contract_element(image, roi, text, config)
+            reveal_box: list[int] | None = None
+            rev_item = next((r for r in items if "揭示" in r.text), None)
+            if rev_item is not None and getattr(rev_item, "box", None) and len(rev_item.box) == 4:
+                same_line = [
+                    r.box
+                    for r in items
+                    if getattr(r, "box", None)
+                    and len(r.box) == 4
+                    and abs(int(r.box[1]) - int(rev_item.box[1])) <= 18
+                ]
+                if same_line:
+                    lx1 = min(int(b[0]) for b in same_line)
+                    ly1 = min(int(b[1]) for b in same_line)
+                    lx2 = max(int(b[0]) + int(b[2]) for b in same_line)
+                    ly2 = max(int(b[1]) + int(b[3]) for b in same_line)
+                    reveal_box = [lx1, ly1, max(1, lx2 - lx1), max(1, ly2 - ly1)]
+            detected_el = detect_contract_element(image, roi, text, config, reveal_box=reveal_box)
             m_rounds = re.search(r"(\d+)\s*回合内", text)
             turn_limit = max(1, int(m_rounds.group(1))) if m_rounds else 2
             contracts.append(

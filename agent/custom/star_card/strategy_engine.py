@@ -460,6 +460,17 @@ def choose_card_to_delete(
     return None, ""
 
 
+def _estimate_refresh_budget(refresh_left: int, refresh_cost: int, reserve: int = 0) -> int:
+    """估算本回合用完剩余刷新次数（阶梯费 20->50->100->150->...）所需的最低筹码预算。"""
+    count = min(max(0, int(refresh_left or 0)), 8)
+    cost = max(20, int(refresh_cost or 20))
+    total = 0
+    for _ in range(count):
+        total += cost
+        cost = 50 if cost < 50 else cost + 50
+    return total + max(0, int(reserve or 0))
+
+
 def choose_upgrade_to_buy(
     entries: list[dict[str, Any]],
     chips: int,
@@ -468,6 +479,7 @@ def choose_upgrade_to_buy(
     remaining_rounds: int | None,
     unlocked_slots: int,
     config: dict[str, Any],
+    refresh_budget: int = 0,
 ) -> tuple[dict[str, Any] | None, str]:
     """根据双模式、阶段与槽位经济规划选择本轮要购买的左侧升级。"""
     if not entries:
@@ -543,7 +555,7 @@ def choose_upgrade_to_buy(
                 not slot_entry
                 or unlocked_slots >= mid_slot_target
                 or chips >= int(slot_entry["cost"]) + int(refresh_entry["cost"]) + reserve
-            ):
+            ) and chips >= int(refresh_entry["cost"]) + max(reserve, int(refresh_budget)):
                 return refresh_entry, "中期不耽误开槽前提下补充刷新次数"
             if deal_blocked_reason:
                 return None, deal_blocked_reason
@@ -556,19 +568,20 @@ def choose_upgrade_to_buy(
                 return deal_entry, "中期资金宽裕，提升发牌次数"
             return None, f"中期攒钱开启第{mid_slot_target}槽（当前{unlocked_slots}槽，筹码{chips}）"
 
-        # late phase
-        if not deal_blocked_reason and can_afford(deal_entry, priority_deal_max):
+        # late phase（槽位优先保留常规 reserve；买发牌/刷新升级前须预留当回合剩余刷新预算，避免买完没钱刷新）
+        late_upgrade_reserve = max(reserve, int(refresh_budget))
+        if not deal_blocked_reason and deal_entry and int(deal_entry["cost"]) <= priority_deal_max and chips >= int(deal_entry["cost"]) + late_upgrade_reserve:
             return deal_entry, "后期优先补齐低价发牌次数+1，翻倍收益"
         if unlocked_slots < mid_slot_target:
             if can_afford(slot_entry):
                 return slot_entry, f"后期补开第{unlocked_slots + 1}槽位"
             if deal_blocked_reason:
                 return None, deal_blocked_reason
-        if can_afford(deal_entry):
+        if deal_entry and chips >= int(deal_entry["cost"]) + late_upgrade_reserve:
             return deal_entry, "后期槽位已满，全力拉满发牌次数"
-        if can_afford(refresh_entry):
+        if refresh_entry and chips >= int(refresh_entry["cost"]) + late_upgrade_reserve:
             return refresh_entry, "后期补充刷新次数冲刺3级终局牌"
-        return None, "后期筹码不足以购买升级"
+        return None, "后期筹码不足以购买升级（已预留本回合刷新预算）"
 
     # 通关模式：低价发牌次数+1与前期低价刷新优先，再开槽至 target_slots，满槽或后期解锁高阶发牌/刷新上限
     target_slots = int(eco.get("target_slots", 6))
@@ -606,7 +619,8 @@ def choose_upgrade_to_buy(
         if kind == "slot" and unlocked_slots >= target_slots:
             continue
         entry = by_kind.get(kind)
-        if entry and int(entry["cost"]) <= max_cost and chips >= int(entry["cost"]) + reserve:
+        req_reserve = max(reserve, int(refresh_budget)) if kind == "refresh" else reserve
+        if entry and int(entry["cost"]) <= max_cost and chips >= int(entry["cost"]) + req_reserve:
             return entry, msg
 
     return None, "通关模式当前无需升级"
@@ -878,7 +892,13 @@ def rule_decide(state: GameState, config: dict[str, Any]) -> Decision:
             f"检测到槽位{first_exp.slot_idx + 1}「{first_exp.name}」已失效(🚫)，立即出售腾出槽位",
         )
 
-    # 3. 左侧三大升级（阶段感知 + 倒数3~4回合保6槽硬锁）
+    # 3. 左侧三大升级（阶段感知 + 倒数3~4回合保6槽硬锁 + 后期/买刷新预留本回合刷新费用）
+    eff_refresh_reserve = 0 if phase == "late" else refresh_min_reserve
+    refresh_budget = (
+        _estimate_refresh_budget(int(state.refresh_left) + 1, int(state.refresh_cost), eff_refresh_reserve)
+        if int(state.refresh_left) > 0
+        else 0
+    )
     upgrade_entries = [
         {"kind": kind, "cost": int(cost), "text": kind}
         for kind, cost in (state.upgrade_costs or {}).items()
@@ -892,6 +912,7 @@ def rule_decide(state: GameState, config: dict[str, Any]) -> Decision:
         remaining_rounds=remaining_rounds,
         unlocked_slots=int(state.max_slots),
         config=config,
+        refresh_budget=refresh_budget,
     )
     if chosen_upg is not None:
         kind = str(chosen_upg["kind"])
@@ -987,11 +1008,11 @@ def rule_decide(state: GameState, config: dict[str, Any]) -> Decision:
                 f"{pick_reason}（{chosen_card['reason']}）",
             )
 
-    # 5. 刷新商店（买完当前页或当前页无合法抓牌动作时刷新）
+    # 5. 刷新商店（买完当前页或当前页无合法抓牌动作时刷新；后期不保留额外最低储备以用尽刷新次数）
     can_refresh = (
         state.refreshes_used < max_refreshes
         and state.refresh_left > 0
-        and state.chips >= state.refresh_cost + refresh_min_reserve
+        and state.chips >= state.refresh_cost + eff_refresh_reserve
         and (not state.shop_cards or state.same_view_picks >= 1 or not has_legal_pick)
     )
     if can_refresh:

@@ -27,7 +27,9 @@ def _baskets(root, goods):
     after = stock + masks[indices] @ adds
     final = root.core.shopReturnPhase == "END" and not root.core.restocks
     if final:
-        worth = settled(after.T.astype(np.int16), setup)[0].sum(0)[:, None]
+        # A basket may also be worth it for the exchanges that it spares.
+        levels, exchanged = settled(after.T.astype(np.int16), setup)
+        worth = np.column_stack((levels.sum(0), -exchanged))
     else:
         # Surplus of any type may be exchanged at settlement.
         surplus = np.maximum(after - setup.most, 0).sum(1)

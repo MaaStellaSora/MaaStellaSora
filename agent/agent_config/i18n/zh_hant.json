@@ -190,7 +190,7 @@
     "agent.custom.action.climb_tower_neural.action_leave": "離開",
     "agent.custom.action.climb_tower_neural.action_reroll": "重新整理潛能（{price}）",
     "agent.custom.action.climb_tower_neural.action_restock": "重新整理（{price}）",
-    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[神經網路] 預期 {ordinary:.0f}+{concerto}{options}",
+    "agent.custom.action.climb_tower_neural.joint_decision_forecast": "[神經網路] 調級後預期 {ordinary:.0f}+{concerto}{options}",
     "agent.custom.action.climb_tower_neural.adjustment_summary": "=== 終局調整建議 ==={lines}",
     "agent.custom.action.climb_tower_neural.adjust_potentials": "有效潛能數量: {before} -> {after} (臻藏之釀 {used}/{limit})",
     "agent.custom.action.climb_tower_neural.adjust_concertos": "協奏等級: {before} -> {after} (萬籟之音 {used}/{limit})",

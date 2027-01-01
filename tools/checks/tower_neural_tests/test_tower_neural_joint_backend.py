@@ -259,19 +259,19 @@ class JointActorTests(unittest.TestCase):
                 self.assertEqual(decision.selected, values[np.argmax(policy)])
                 scores.append(policy)
                 if weight == 0.:
-                    np.testing.assert_allclose(policy, [74.18829, 74.92188, 74.169815], rtol=0, atol=1e-4)
+                    np.testing.assert_allclose(policy, [74.11573, 74.92474, 74.04664], rtol=0, atol=1e-4)
                 if weight == 2.:
                     # Independent CPU FP32 forward pass on the same ordered input and menu.
                     reference = [
-                        [68.85052, 69.565315, 68.83249],
-                        [10.950247, 11.041244, 10.93872],
-                        [90.75101, 91.647804, 90.70993],
+                        [68.76109, 69.51873, 68.69893],
+                        [10.924281, 11.007605, 10.906132],
+                        [90.60966, 91.533936, 90.51119],
                     ]
                     actual = [[row.ordinary_return for row in values],
                               [row.concerto_return for row in values], policy]
                     np.testing.assert_allclose(actual, reference, rtol=0, atol=1e-4)
                     np.testing.assert_allclose(decision.expected_final_levels[1],
-                        [2.453822, 1.853206, 2.814962, 1.721446, 2.035910, 2.161897], rtol=0, atol=1e-4)
+                        [2.454368, 1.845762, 2.849674, 1.694418, 2.020801, 2.142582], rtol=0, atol=1e-4)
         self.assertNotEqual(scores[0], scores[-1])
 
     def test_final_shop_scores_whole_orders_and_logs_only_the_chosen_basket(self):
@@ -282,7 +282,8 @@ class JointActorTests(unittest.TestCase):
         from custom.climb_tower_neural.value_model import ValueModel
         setup = note_rules.NoteSetup("水风", (None,) * 3, observed_concertos=(
             note_rules.ObservedConcerto(3, (90011, 90012), (10, 25, 40, 55, 70)),))
-        # Five levels can move from an unmarked card to one at 1/6. The stock settles at 2, up from 1.
+        # Five levels can move from an unmarked card to one at 1/6. The stock settles at 2, up from 1,
+        # with five notes exchanged. The cheap basket keeps that level and spares the exchanges.
         held = ((1, 1, 0, 6, 1), (2, 1, 6, 1, 1))
         pools = ((6, 0), POOLS[1], (6, 0), *POOLS[3:])
         state = sim.PublicState(pools=pools, H=held, cap=84, phase="SHOP", floor=20, node=len(sim.ROUTE) + 1,
@@ -299,16 +300,16 @@ class JointActorTests(unittest.TestCase):
         self.assertEqual([row.purchases for row in zero.values], [()])
         model.concerto_weight = 1.5
         # One read contains the whole menu. Purchases are already part of its predictions.
-        levels = np.full((2, 6), 7., np.float32)
-        levels[:, 3] = (0, 1)
+        levels = np.full((3, 6), 7., np.float32)
+        levels[:, 3] = (0, 0, 1)
         model.actor.read = Mock(wraps=model.actor.read)
-        model.actor.decode = Mock(return_value=(np.zeros(2, np.float32), levels))
+        model.actor.decode = Mock(return_value=(np.zeros(3, np.float32), levels))
         order = model.decide(state, actions)
         model.actor.read.assert_called_once()
         facts, options = model.actor.read.call_args.args
         self.assertEqual(facts["concerto"][3].tolist(), [10, 1, 2, 0])
-        self.assertEqual(options["basket"].tolist(), [0, 3])
-        self.assertEqual([row.expected_total for row in order.values], [15., 16.5])
+        self.assertEqual(options["basket"].tolist(), [0, 1, 3])
+        self.assertEqual([row.expected_total for row in order.values], [15., 15., 16.5])
         self.assertEqual(order.selected.purchases, notes)
         self.assertEqual(order.expected_final_levels, (12, (3,)))
         logger = Mock()
@@ -324,7 +325,7 @@ class JointActorTests(unittest.TestCase):
         self.assertIn("→ +1.50 A + B + Leave", text)
         self.assertIn(f"+1.50 {summary}", text)
         direct = replace(variants[0], predicted_value=4, expected_total=19.)
-        log_forecast(logger, replace(order, selected=direct, values=(*order.values, direct, variants[1])), 15., labels)
+        log_forecast(logger, replace(order, selected=direct, values=(*order.values, direct, *variants[1:])), 15., labels)
         text = logger.info.call_args.args[1]["options"]
         self.assertIn("→ +4.00 Restock", text)
         self.assertIn(translate("$agent.custom.action.climb_tower_neural.action_buy_notes_then", action="Leave"), text)

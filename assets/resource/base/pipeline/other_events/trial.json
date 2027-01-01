@@ -58,7 +58,9 @@
         "recognition": {
             "type": "OCR",
             "param": {
-                "expected": [],
+                "expected": [
+                    "前往试玩"
+                ],
                 "roi": [
                     1050,
                     625,
@@ -79,7 +81,9 @@
         "recognition": {
             "type": "OCR",
             "param": {
-                "expected": [],
+                "expected": [
+                    "试 ?玩"
+                ],
                 "roi": [
                     1060,
                     340,
@@ -100,7 +104,9 @@
         "recognition": {
             "type": "OCR",
             "param": {
-                "expected": [],
+                "expected": [
+                    "出 ?战"
+                ],
                 "roi": [
                     1060,
                     625,
@@ -150,7 +156,9 @@
         "recognition": {
             "type": "OCR",
             "param": {
-                "expected": [],
+                "expected": [
+                    "完成了所有任务"
+                ],
                 "roi": [
                     40,
                     125,
@@ -200,7 +208,9 @@
         "recognition": {
             "type": "OCR",
             "param": {
-                "expected": [],
+                "expected": [
+                    "结束试玩"
+                ],
                 "roi": [
                     500,
                     475,
@@ -221,7 +231,9 @@
         "recognition": {
             "type": "OCR",
             "param": {
-                "expected": [],
+                "expected": [
+                    "完 ?成"
+                ],
                 "roi": [
                     1060,
                     625,

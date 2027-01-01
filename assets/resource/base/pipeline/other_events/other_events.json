@@ -42,7 +42,9 @@
         "recognition": {
             "type": "OCR",
             "param": {
-                "expected": [],
+                "expected": [
+                    "活动"
+                ],
                 "roi": [
                     100,
                     10,

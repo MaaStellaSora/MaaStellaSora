@@ -342,5 +342,8 @@
     "interface.group.ascension.label": "Ascension",
     "interface.group.other.label": "Other Features",
     "interface.preset.daily_weekly.label": "Daily & Weekly",
-    "interface.preset.ascension_and_other.label": "Ascension & Other"
+    "interface.preset.ascension_and_other.label": "Ascension & Other",
+    "interface.task.活动页.label": "Event Page",
+    "interface.task.活动页.description": "Automatically complete extra tasks on the event page, or show a reminder.",
+    "interface.task.option.角色试用.label": "Trekker Trial"
 }

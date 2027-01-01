@@ -229,5 +229,15 @@
     "agent.custom.action.climb_tower_neural.sampling_recovery_failed": "[OCR Collection] Could not recover run record {marker}: {error}",
     "agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed": "[OCR Collection] Total potential levels could not be read. Record flagged; continuing.",
     "agent.custom.action.climb_tower_neural.unsupported_controller": "[Neural Network] Select a desktop controller for the native Windows game.",
-    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[Neural Network] Requires the model bundled with the Windows x64 package."
+    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[Neural Network] Requires the model bundled with the Windows x64 package.",
+    "agent.custom.other_events._check_bottom_banner.repeated": "The bottom event banner repeated; stopping the scan.",
+    "agent.custom.other_events._check_bottom_banner.save_failed": "Failed to save the bottom event banner.",
+    "agent.custom.other_events._run_event.click_failed": "Failed to click the event banner.",
+    "agent.custom.other_events._run_event.failed": "Event flow failed: {node}",
+    "agent.custom.other_events._run_event.completed": "Event flow completed: {node}",
+    "agent.custom.other_events._swipe_and_check_bottom.limit_reached": "The event list reached the maximum of {max_swipes} downward swipes.",
+    "agent.custom.other_events._swipe_and_check_bottom.swipe_failed": "Failed to scroll the event list downward.",
+    "agent.custom.other_events.node_missing": "Event banner node not found: {node}",
+    "agent.custom.other_events.analyze.no_enabled_events": "There are no enabled event page tasks to run.",
+    "agent.custom.other_events.analyze.completed": "Event page tasks completed."
 }

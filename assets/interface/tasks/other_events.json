@@ -2,9 +2,9 @@
     "task": [
         {
             "name": "活动页",
-            "label": "活动页",
+            "label": "$interface.task.活动页.label",
             "entry": "其他活动_入口",
-            "description": "自动完成活动页中需要额外清理的任务，或进行提醒",
+            "description": "$interface.task.活动页.description",
             "group": ["other"],
             "option": ["角色试用"]
         }
@@ -12,13 +12,12 @@
     "option": {
         "角色试用": {
             "type": "switch",
-            "label": "角色试用",
-            "description": "是否识别并完成角色试用活动。",
+            "label": "$interface.task.option.角色试用.label",
             "default_case": "Yes",
             "cases": [
                 {
                     "name": "No",
-                    "label": "关闭",
+                    "label": "No",
                     "pipeline_override": {
                         "__其他活动_识别角色试用": {
                             "enabled": false
@@ -27,7 +26,7 @@
                 },
                 {
                     "name": "Yes",
-                    "label": "开启",
+                    "label": "Yes",
                     "pipeline_override": {
                         "__其他活动_识别角色试用": {
                             "enabled": true

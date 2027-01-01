@@ -342,5 +342,8 @@
     "interface.group.ascension.label": "별의 탑",
     "interface.group.other.label": "기타 기능",
     "interface.preset.daily_weekly.label": "일일·주간",
-    "interface.preset.ascension_and_other.label": "별의 탑 및 기타"
+    "interface.preset.ascension_and_other.label": "별의 탑 및 기타",
+    "interface.task.活动页.label": "이벤트 페이지",
+    "interface.task.活动页.description": "이벤트 페이지에서 추가 정리가 필요한 임무를 자동으로 완료하거나 알림을 표시합니다.",
+    "interface.task.option.角色试用.label": "여행가 체험"
 }

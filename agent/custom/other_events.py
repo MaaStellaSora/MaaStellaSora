@@ -71,38 +71,47 @@ class _ScanSession:
             BOTTOM_BANNER_NODE,
             template=LAST_BANNER_IMAGE,
         ):
-            logger.debug("活动列表底部 banner 已重复，停止扫描")
+            logger.debug("$agent.custom.other_events._check_bottom_banner.repeated")
             return True
 
         bottom_banner = self._crop_bottom_banner().copy()
         if not self.context.override_image(LAST_BANNER_IMAGE, bottom_banner):
-            logger.error("保存活动列表底部 banner 失败")
+            logger.error("$agent.custom.other_events._check_bottom_banner.save_failed")
             return None
         self.has_last_banner = True
         return False
 
     def _run_event(self, start_node: str, event_box: list[int]) -> bool:
         if not self.interactor.click(event_box):
-            logger.error("点击活动 banner 失败")
+            logger.error("$agent.custom.other_events._run_event.click_failed")
             return False
         sleep(1)
 
         task = self.context.run_task(start_node)
         if task is None or not task.status.succeeded:
-            logger.error("活动流程执行失败：%s", start_node)
+            logger.error(
+                "$agent.custom.other_events._run_event.failed",
+                {"node": start_node},
+            )
             return False
 
-        logger.debug("活动流程完成：%s", start_node)
+        logger.debug(
+            "$agent.custom.other_events._run_event.completed",
+            {"node": start_node},
+        )
         self.interactor.screenshot()
         self.has_scanned_once = True
         return True
 
     def _swipe_and_check_bottom(self) -> bool | None:
         if self.swipe_count >= MAX_SWIPES:
-            logger.error("活动列表下滑超过最大次数：%s", MAX_SWIPES)
+            logger.error(
+                "$agent.custom.other_events._swipe_and_check_bottom.limit_reached",
+                {"max_swipes": MAX_SWIPES},
+            )
             return None
         if not self.interactor.run(SWIPE_NODE, {}):
-            logger.error("活动列表向下滑动失败")
+            logger.error("$agent.custom.other_events._swipe_and_check_bottom.swipe_failed")
             return None
         self.swipe_count += 1
 
@@ -150,7 +159,10 @@ def _clip_roi_top(
 def _get_node_roi(context: Context, node_name: str) -> tuple[int, int, int, int] | None:
     data = context.get_node_data(node_name)
     if data is None:
-        logger.error("活动 banner 节点不存在：%s", node_name)
+        logger.error(
+            "$agent.custom.other_events.node_missing",
+            {"node": node_name},
+        )
         return None
     x, y, w, h = data["recognition"]["param"]["roi"]
     return (x, y, w, h)
@@ -161,7 +173,10 @@ def _load_enabled_events(context: Context) -> list[_EventTarget] | None:
     for event_node, start_node in EVENT_NODE_TO_START_NODE.items():
         data = context.get_node_data(event_node)
         if data is None:
-            logger.error("活动 banner 节点不存在：%s", event_node)
+            logger.error(
+                "$agent.custom.other_events.node_missing",
+                {"node": event_node},
+            )
             return None
         if data["enabled"]:
             x, y, w, h = data["recognition"]["param"]["roi"]
@@ -191,7 +206,7 @@ class SelectEventRecognition(CustomRecognition):
         if events is None:
             return None
         if not events:
-            logger.info("没有需要执行的活动页任务")
+            logger.info("$agent.custom.other_events.analyze.no_enabled_events")
             return empty_result
 
         interactor = Interactor(context)
@@ -205,5 +220,5 @@ class SelectEventRecognition(CustomRecognition):
         if not session.run():
             return None
 
-        logger.info("活动页任务完成")
+        logger.info("$agent.custom.other_events.analyze.completed")
         return empty_result

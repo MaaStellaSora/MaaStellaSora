@@ -229,5 +229,15 @@
     "agent.custom.action.climb_tower_neural.sampling_recovery_failed": "[OCR採集] 無法恢復對局記錄 {marker}：{error}",
     "agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed": "[OCR採集] 結算潛能總級數未讀全，已標記記錄並繼續。",
     "agent.custom.action.climb_tower_neural.unsupported_controller": "[神經網路] 請為 Windows 原生遊戲選擇桌面端控制器。",
-    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[神經網路] 需要 Windows x64 發行包內的模型。"
+    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[神經網路] 需要 Windows x64 發行包內的模型。",
+    "agent.custom.other_events._check_bottom_banner.repeated": "活動列表底部 banner 已重複，停止掃描",
+    "agent.custom.other_events._check_bottom_banner.save_failed": "儲存活動列表底部 banner 失敗",
+    "agent.custom.other_events._run_event.click_failed": "點選活動 banner 失敗",
+    "agent.custom.other_events._run_event.failed": "活動流程執行失敗：{node}",
+    "agent.custom.other_events._run_event.completed": "活動流程完成：{node}",
+    "agent.custom.other_events._swipe_and_check_bottom.limit_reached": "活動列表下滑超過最大次數：{max_swipes}",
+    "agent.custom.other_events._swipe_and_check_bottom.swipe_failed": "活動列表向下滑動失敗",
+    "agent.custom.other_events.node_missing": "活動 banner 節點不存在：{node}",
+    "agent.custom.other_events.analyze.no_enabled_events": "沒有需要執行的活動頁任務",
+    "agent.custom.other_events.analyze.completed": "活動頁任務完成"
 }

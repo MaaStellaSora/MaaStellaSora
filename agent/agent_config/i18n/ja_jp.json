@@ -229,5 +229,15 @@
     "agent.custom.action.climb_tower_neural.sampling_recovery_failed": "[OCR収集] 攻略記録「{marker}」を復元できません：{error}",
     "agent.custom.action.climb_tower_neural.settlement_potential_counts_unconfirmed": "[OCR収集] リザルトの素質合計レベルを読み取りきれませんでした。記録に印を付けて続行します。",
     "agent.custom.action.climb_tower_neural.unsupported_controller": "[ニューラルネットワーク] Windows版ゲーム用のデスクトップコントローラーを選択してください。",
-    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[ニューラルネットワーク] Windows x64版に同梱されているモデルが必要です。"
+    "agent.custom.action.climb_tower_neural.unsupported_runtime": "[ニューラルネットワーク] Windows x64版に同梱されているモデルが必要です。",
+    "agent.custom.other_events._check_bottom_banner.repeated": "イベント一覧の最下部バナーが重複したため、スキャンを終了します。",
+    "agent.custom.other_events._check_bottom_banner.save_failed": "イベント一覧の最下部バナーを保存できませんでした。",
+    "agent.custom.other_events._run_event.click_failed": "イベントバナーをクリックできませんでした。",
+    "agent.custom.other_events._run_event.failed": "イベントフローの実行に失敗しました：{node}",
+    "agent.custom.other_events._run_event.completed": "イベントフローが完了しました：{node}",
+    "agent.custom.other_events._swipe_and_check_bottom.limit_reached": "イベント一覧の下方向へのスクロールが上限回数 {max_swipes} 回に達しました。",
+    "agent.custom.other_events._swipe_and_check_bottom.swipe_failed": "イベント一覧を下にスクロールできませんでした。",
+    "agent.custom.other_events.node_missing": "イベントバナーのノードが見つかりません：{node}",
+    "agent.custom.other_events.analyze.no_enabled_events": "実行対象のイベントページタスクはありません。",
+    "agent.custom.other_events.analyze.completed": "イベントページのタスクが完了しました。"
 }

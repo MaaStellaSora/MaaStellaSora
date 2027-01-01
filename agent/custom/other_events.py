@@ -1,4 +1,4 @@
-"""其他活动任务的活动列表扫描。"""
+"""活动页任务的活动列表扫描。"""
 
 from dataclasses import dataclass
 from time import sleep

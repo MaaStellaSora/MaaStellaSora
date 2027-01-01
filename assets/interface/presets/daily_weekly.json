@@ -10,6 +10,7 @@
                 {"name": "心链送礼", "enabled": true},
                 {"name": "邀约", "enabled": true},
                 {"name": "活动快速战斗", "enabled": true},
+                {"name": "活动页", "enabled": true},
                 {"name": "悬赏试炼快速战斗", "enabled": true},
                 {"name": "领取并重新派遣委托", "enabled": true},
                 {"name": "领取与赠送干劲", "enabled": true},

@@ -2,10 +2,16 @@
     "task": [
         {
             "name": "活动页",
+            "resource": [
+                "官服",
+                "台服",
+                "国际服",
+                "日服"
+            ],
             "label": "$interface.task.活动页.label",
             "entry": "其他活动_入口",
             "description": "$interface.task.活动页.description",
-            "group": ["other"],
+            "group": ["periodic_activity"],
             "option": ["角色试用"]
         }
     ],

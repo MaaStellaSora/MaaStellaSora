@@ -7,9 +7,12 @@
     <p><strong>简体中文</strong> | <a href="docs/ko_kr/한국_서버_사용_안내.md">한국어</a></p>
 </div>
 
-遇到问题请去Issues反馈，或前往QQ交流群进行反馈
+## 交流与反馈
 
-QQ交流群：**1063132902**  密码：**星塔旅人**
+使用问题可通过 [Issues](https://github.com/MaaStellaSora/MaaStellaSora/issues) 或 QQ 交流群反馈。
+
+- 用户交流群：**1063132902**（入群密码：**星塔旅人**）
+- 开发交流群：**985406858**
 
 ## 功能
 

@@ -41,7 +41,7 @@ logger = logger_module.get_logger(__name__)
 OCR_NODE = "__星牌局_通用OCR"
 TEMPLATE_NODE = "__星牌局_模板识别"
 AGENT_DIR = Path(__file__).resolve().parents[2]
-CONFIG_PATH = AGENT_DIR / "agent_config" / "star_card_strategy.json"
+CONFIG_DIR = AGENT_DIR / "agent_config"
 DECISION_LOG_PATH = AGENT_DIR.parent / "debug" / "agent" / "star_card_decision_log.jsonl"
 
 PAUSE_BTN_TEMPLATE = "event_star_card/pause_btn.png"
@@ -79,13 +79,21 @@ _RUN_STATE: dict[str, Any] = {
 }
 
 
-def _load_config() -> dict[str, Any]:
-    """每次执行时热加载 strategy_config.json，方便用户随时微调。"""
-    if not CONFIG_PATH.exists():
-        logger.warning(f"[星牌局] 未找到策略配置文件: {CONFIG_PATH}，使用空默认配置")
+def _load_config(context: Context) -> dict[str, Any]:
+    """每次执行时热加载策略配置文件，方便用户随时微调。"""
+    node_data = context.get_node_data("__星牌局_策略配置") or {}
+    strategy_file = str(node_data.get("attach", {}).get("strategy_file", "")).strip()
+    if not strategy_file:
+        logger.warning("[星牌局] 未配置策略文件，使用空默认配置")
+        return {}
+
+    strategy_path = Path(strategy_file).with_suffix(".json")
+    config_path = CONFIG_DIR / strategy_path
+    if not config_path.exists():
+        logger.warning(f"[星牌局] 未找到策略配置文件: {config_path}，使用空默认配置")
         return {}
     try:
-        with CONFIG_PATH.open("r", encoding="utf-8") as f:
+        with config_path.open("r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             return data
@@ -759,7 +767,7 @@ class StarCardRoundDecide(CustomAction):
         mode_cn = mode_display_name(mode_key)
         state_mode = "high_score" if mode_key == "score_attack" else "clear"
 
-        config = _load_config()
+        config = _load_config(context)
         meta = config.get("meta", {}) or {}
         default_total = int(meta.get("default_total_rounds", 10))
         action_delay_s = max(0.1, int(meta.get("action_delay_ms", 500)) / 1000.0)
@@ -1156,7 +1164,7 @@ class StarCardSelectContract(CustomAction):
         params = _resolve_merged_params(context, argv)
         enable_auto_restart = _to_bool(params.get("enable_auto_restart"), True)
         mode = resolve_mode(enable_auto_restart)
-        config = _load_config()
+        config = _load_config(context)
         element = resolve_element(config, _RUN_STATE.get("stage_name"))
 
         image = _screencap(context)
@@ -1295,7 +1303,7 @@ class StarCardHandleWinPrompt(CustomAction):
         params = _resolve_merged_params(context, argv)
         enable_auto_restart = _to_bool(params.get("enable_auto_restart"), True)
         mode = resolve_mode(enable_auto_restart)
-        config = _load_config()
+        config = _load_config(context)
         click_continue = should_click_continue_on_win(mode, config)
 
         image = _screencap(context)

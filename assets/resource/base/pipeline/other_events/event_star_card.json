@@ -1,4 +1,9 @@
 {
+  "__星牌局_策略配置": {
+    "attach": {
+      "strategy_file": "star_card_strategy_default.json"
+    }
+  },
   "__星牌局_配置_自动重开": {
     "attach": {
       "enable_auto_restart": true

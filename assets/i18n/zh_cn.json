@@ -363,12 +363,12 @@
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.label": "目标关卡名称",
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.description": "输入游戏内显示的关卡名称关键词（支持部分匹配）。",
     "interface.task.option.命运星牌局_策略文件.label": "策略文件",
-    "interface.task.option.命运星牌局_策略文件.description": "选择默认策略或自定义策略文件。使用自定义选项前，请先复制一份 JSON 策略文件并改名，否则 MaaStellaSora 更新时会把修改覆盖掉！\n默认策略位于 agent/agent_config/star_card_strategy_default.json。",
+    "interface.task.option.命运星牌局_策略文件.description": "选择默认策略或自定义策略文件。",
     "interface.task.option.命运星牌局_策略文件.cases.默认.label": "默认策略",
     "interface.task.option.命运星牌局_策略文件.cases.自定义文件.label": "自定义策略文件",
     "interface.task.option.命运星牌局_自定义策略文件.label": "自定义策略文件",
     "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.label": "策略文件名",
-    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "请先复制一份 JSON 策略文件并改名，再输入该文件名。默认值为 star_card_strategy.json。",
+    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "使用自定义策略前，请先将 JSON 策略文件放到资源根目录的 config/ 下，默认策略位于 agent/agent_config/star_card_strategy.json。",
     "interface.task.option.命运星牌局_自动重开.label": "启用自动重开（凹分模式）",
     "interface.task.option.命运星牌局_自动重开.description": "Yes = 凹分模式（阶段抓牌、保6槽、3节点Checkpoint重开、达标继续对局）；No = 通关模式（禁用重开、稳健过关、可选达标提前结算）。"
 }

@@ -363,12 +363,12 @@
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.label": "目標關卡名稱",
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.description": "輸入遊戲內顯示的關卡名稱關鍵字（支援部分匹配）。",
     "interface.task.option.命运星牌局_策略文件.label": "策略檔案",
-    "interface.task.option.命运星牌局_策略文件.description": "選擇預設策略或自訂策略檔案。使用自訂選項前請先複製一份 JSON 策略檔案並重新命名，否則更新時可能覆蓋你的修改！\n預設策略位於 agent/agent_config/star_card_strategy_default.json。",
+    "interface.task.option.命运星牌局_策略文件.description": "選擇預設策略或自訂策略檔案。未選擇自訂檔案時始終讀取隨包預設範本；自訂檔案應放在資源根目錄 config/ 下。",
     "interface.task.option.命运星牌局_策略文件.cases.默认.label": "預設策略",
     "interface.task.option.命运星牌局_策略文件.cases.自定义文件.label": "自訂策略檔案",
     "interface.task.option.命运星牌局_自定义策略文件.label": "自訂策略檔案",
     "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.label": "策略檔案名稱",
-    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "請先複製一份 JSON 策略檔案並重新命名，再輸入該檔案名稱。預設值為 star_card_strategy.json。",
+    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "使用自訂策略前，請先將 JSON 策略檔案放到資源根目錄的 config/ 下，預設策略位於 agent/agent_config/star_card_strategy.json。",
     "interface.task.option.命运星牌局_自动重开.label": "啟用自動重開（凹分模式）",
     "interface.task.option.命运星牌局_自动重开.description": "Yes = 凹分模式（階段抓牌、保留6槽、3節點Checkpoint重開、達標後繼續對局）；No = 通關模式（停用重開、穩健過關、可選達標後提前結算）。"
 }

@@ -363,12 +363,12 @@
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.label": "目標ステージ名",
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.description": "ゲーム内に表示されるステージ名のキーワードを入力してください（部分一致可）。",
     "interface.task.option.命运星牌局_策略文件.label": "戦略ファイル",
-    "interface.task.option.命运星牌局_策略文件.description": "デフォルト戦略またはカスタム戦略ファイルを選択します。カスタムを使用する前に、JSON戦略ファイルをコピーして名前を変更してください。変更が更新で上書きされる可能性があります。\nデフォルト戦略は agent/agent_config/star_card_strategy_default.json にあります。",
+    "interface.task.option.命运星牌局_策略文件.description": "デフォルト戦略またはカスタム戦略ファイルを選択します。カスタムファイルを選択しない場合は同梱のデフォルトテンプレートを常に使用します。カスタムファイルはリソースルートの config/ に置いてください。",
     "interface.task.option.命运星牌局_策略文件.cases.默认.label": "デフォルト戦略",
     "interface.task.option.命运星牌局_策略文件.cases.自定义文件.label": "カスタム戦略ファイル",
     "interface.task.option.命运星牌局_自定义策略文件.label": "カスタム戦略ファイル",
     "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.label": "戦略ファイル名",
-    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "先にJSON戦略ファイルをコピーして名前を変更し、そのファイル名を入力してください。既定値は star_card_strategy.json です。",
+    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "カスタム戦略を使用する前に、JSON戦略ファイルをリソースルートの config/ に置いてください。デフォルト戦略は agent/agent_config/star_card_strategy.json にあります。",
     "interface.task.option.命运星牌局_自动重开.label": "自動再開始を有効化（スコアモード）",
     "interface.task.option.命运星牌局_自动重开.description": "Yes = スコアモード（フェーズ別カード取得、6枠維持、3チェックポイントで再開始、目標達成後も対局継続）；No =クリアモード（再開始無効、安定クリア、達成時の早期決算を選択可）。"
 }

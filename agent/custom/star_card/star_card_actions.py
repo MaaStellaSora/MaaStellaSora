@@ -41,7 +41,8 @@ logger = logger_module.get_logger(__name__)
 OCR_NODE = "__星牌局_通用OCR"
 TEMPLATE_NODE = "__星牌局_模板识别"
 AGENT_DIR = Path(__file__).resolve().parents[2]
-CONFIG_DIR = AGENT_DIR / "agent_config"
+TEMPLATE_DIR = AGENT_DIR / "agent_config"
+CONFIG_DIR = AGENT_DIR.parent / "config"
 DECISION_LOG_DIR = AGENT_DIR.parent / "debug" / "agent" / "star_card_decision"
 
 PAUSE_BTN_TEMPLATE = "event_star_card/pause_btn.png"
@@ -83,12 +84,21 @@ def _load_config(context: Context) -> dict[str, Any]:
     """每次执行时热加载策略配置文件，方便用户随时微调。"""
     node_data = context.get_node_data("__星牌局_策略配置") or {}
     strategy_file = str(node_data.get("attach", {}).get("strategy_file", "")).strip()
-    if not strategy_file:
-        logger.warning("$agent.custom.action.star_card._load_config.strategy_file_not_configured")
-        return {}
 
     strategy_path = Path(strategy_file).with_suffix(".json")
-    config_path = CONFIG_DIR / strategy_path
+    if not strategy_file:
+        strategy_path = Path("star_card_strategy.json")
+        config_path = TEMPLATE_DIR / strategy_path
+    else:
+        config_path = CONFIG_DIR / strategy_path
+
+    if strategy_path.is_absolute() or ".." in strategy_path.parts:
+        logger.warning(
+            "$agent.custom.action.star_card._load_config.strategy_file_invalid",
+            {"strategy_file": str(strategy_path)},
+        )
+        return {}
+
     if not config_path.exists():
         logger.warning(
             "$agent.custom.action.star_card._load_config.strategy_file_not_found",

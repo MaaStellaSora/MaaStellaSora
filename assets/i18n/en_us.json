@@ -363,12 +363,12 @@
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.label": "Target Stage Name",
     "interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.description": "Enter a keyword shown in the game for the stage name (partial matching is supported).",
     "interface.task.option.命运星牌局_策略文件.label": "Strategy File",
-    "interface.task.option.命运星牌局_策略文件.description": "Select the default or a custom strategy file. Before using a custom file, copy a JSON strategy file and rename it; otherwise updates may overwrite your changes.\nThe default strategy is at agent/agent_config/star_card_strategy_default.json.",
+    "interface.task.option.命运星牌局_策略文件.description": "Select the default or a custom strategy file. When no custom file is selected, the bundled default template is always used; custom files should be placed under the resource-root config/ directory.",
     "interface.task.option.命运星牌局_策略文件.cases.默认.label": "Default Strategy",
     "interface.task.option.命运星牌局_策略文件.cases.自定义文件.label": "Custom Strategy File",
     "interface.task.option.命运星牌局_自定义策略文件.label": "Custom Strategy File",
     "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.label": "Strategy File Name",
-    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "Copy and rename a JSON strategy file first, then enter its file name. The default is star_card_strategy.json.",
+    "interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description": "Before using a custom strategy, place the JSON strategy file under the resource-root config/ directory. The default strategy is at agent/agent_config/star_card_strategy.json.",
     "interface.task.option.命运星牌局_自动重开.label": "Enable Auto-Restart (Score Mode)",
     "interface.task.option.命运星牌局_自动重开.description": "Yes = score mode (phase card picking, keep 6 slots, restart at 3 checkpoints, continue after reaching the target); No = clear mode."
 }

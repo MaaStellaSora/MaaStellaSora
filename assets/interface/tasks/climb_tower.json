@@ -295,7 +295,6 @@
         "新版爬塔_事件选项策略文件": {
             "type": "select",
             "label": "$interface.task.option.新版爬塔_事件选项策略文件.label",
-            "description": "$interface.task.option.新版爬塔_事件选项策略文件.description",
             "default_case": "默认",
             "cases": [
                 {

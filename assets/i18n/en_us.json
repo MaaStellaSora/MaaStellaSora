@@ -42,7 +42,6 @@
     "interface.task.option.悬赏试炼跳过难度选择.label": "Skip Difficulty Selection",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.自定义文件.label": "Custom File",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.默认.label": "Default",
-    "interface.task.option.新版爬塔_事件选项策略文件.description": "Ascension event dialogue option strategy is configured via JSON files.",
     "interface.task.option.新版爬塔_事件选项策略文件.label": "Event Option Strategy File",
     "interface.task.option.新版爬塔_事件选项策略文件_自定义.inputs.选项策略文件名.description": "Before using a custom strategy, place the JSON file under the resource-root config/ directory, then enter its file name. The default strategies are stored under the /agent/agent_config/ directory.",
     "interface.task.option.新版爬塔_事件选项策略文件_自定义.inputs.选项策略文件名.label": "Option Strategy Filename",

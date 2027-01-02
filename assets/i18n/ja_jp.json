@@ -42,7 +42,6 @@
     "interface.task.option.悬赏试炼跳过难度选择.label": "難易度選択をスキップ",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.自定义文件.label": "カスタムファイル",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.默认.label": "デフォルト",
-    "interface.task.option.新版爬塔_事件选项策略文件.description": "塔のイベント会話の選択ルールは JSON ファイルで設定します。",
     "interface.task.option.新版爬塔_事件选项策略文件.label": "イベント選択ルールファイル",
     "interface.task.option.新版爬塔_事件选项策略文件_自定义.inputs.选项策略文件名.description": "カスタムルールを使用する前に、JSONファイルをリソースルートの config/ に置き、そのファイル名を入力してください。デフォルトルールは /agent/agent_config/ に保存されています。",
     "interface.task.option.新版爬塔_事件选项策略文件_自定义.inputs.选项策略文件名.label": "選択ルールファイル名",

@@ -42,7 +42,6 @@
     "interface.task.option.悬赏试炼跳过难度选择.label": "난이도 선택 건너뛰기",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.自定义文件.label": "사용자 정의 파일",
     "interface.task.option.新版爬塔_事件选项策略文件.cases.默认.label": "기본",
-    "interface.task.option.新版爬塔_事件选项策略文件.description": "등반 이벤트 대화 선택지 전략은 JSON 파일로 설정합니다.",
     "interface.task.option.新版爬塔_事件选项策略文件.label": "이벤트 선택지 전략 파일",
     "interface.task.option.新版爬塔_事件选项策略文件_自定义.inputs.选项策略文件名.description": "사용자 지정 전략을 사용하기 전에 JSON 파일을 리소스 루트의 config/ 아래에 넣고 해당 파일 이름을 입력하세요. 기본 전략은 /agent/agent_config/ 디렉터리에 저장되어 있습니다.",
     "interface.task.option.新版爬塔_事件选项策略文件_自定义.inputs.选项策略文件名.label": "선택지 전략 파일 이름",

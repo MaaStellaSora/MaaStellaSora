@@ -42,7 +42,7 @@ OCR_NODE = "__星牌局_通用OCR"
 TEMPLATE_NODE = "__星牌局_模板识别"
 AGENT_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = AGENT_DIR / "agent_config"
-DECISION_LOG_PATH = AGENT_DIR.parent / "debug" / "agent" / "star_card_decision_log.jsonl"
+DECISION_LOG_DIR = AGENT_DIR.parent / "debug" / "agent" / "star_card_decision"
 
 PAUSE_BTN_TEMPLATE = "event_star_card/pause_btn.png"
 UPGRADE_ARROW_TEMPLATE = "event_star_card/card_upgrade_arrow.png"
@@ -327,6 +327,7 @@ def _append_decision_log(
 ) -> None:
     """异常安全地追加写入统一决策日志（JSONL），绝不因写日志失败中断挂机。"""
     info = meta or {}
+    log_path = DECISION_LOG_DIR / f"{time.strftime('%Y-%m-%d')}.jsonl"
     record = {
         "ts": round(time.time(), 3),
         "engine": str(info.get("engine", "rule")),
@@ -338,8 +339,8 @@ def _append_decision_log(
         "decision": decision.to_dict(),
     }
     try:
-        DECISION_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with DECISION_LOG_PATH.open("a", encoding="utf-8") as f:
+        DECISION_LOG_DIR.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception:
         pass

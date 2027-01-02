@@ -1,0 +1,254 @@
+{
+  "task": [
+    {
+      "name": "命运星牌局",
+      "label": "$interface.task.命运星牌局.label",
+      "entry": "命运星牌局_入口",
+      "controller": [
+        "桌面端（前台）"
+      ],
+      "resource": [
+        "官服"
+      ],
+      "description": "$interface.task.命运星牌局.description",
+      "group": [
+        "periodic_activity"
+      ],
+      "option": [
+        "命运星牌局_关卡选择",
+        "命运星牌局_策略文件",
+        "命运星牌局_自动重开"
+      ]
+    }
+  ],
+  "option": {
+    "命运星牌局_关卡选择": {
+      "type": "select",
+      "label": "$interface.task.option.命运星牌局_关卡选择.label",
+      "description": "$interface.task.option.命运星牌局_关卡选择.description",
+      "default_case": "终焉之镜",
+      "cases": [
+        {
+          "name": "终焉之镜",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.终焉之镜.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "终焉之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "火之镜",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.火之镜.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "火之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "合约之境",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.合约之境.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "合约之境"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "水之镜",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.水之镜.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "水之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "风之镜",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.风之镜.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "风之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "地之镜",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.地之镜.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "地之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "光之镜",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.光之镜.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "光之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "暗之镜",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.暗之镜.label",
+          "pipeline_override": {
+            "命运星牌局_选择关卡": {
+              "action": {
+                "param": {
+                  "custom_action_param": {
+                    "stage_name": "暗之镜"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "自定义关卡",
+          "label": "$interface.task.option.命运星牌局_关卡选择.cases.自定义关卡.label",
+          "option": [
+            "命运星牌局_自定义关卡名"
+          ]
+        }
+      ]
+    },
+    "命运星牌局_自定义关卡名": {
+      "type": "input",
+      "label": "$interface.task.option.命运星牌局_自定义关卡名.label",
+      "inputs": [
+        {
+          "name": "目标关卡名称",
+          "label": "$interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.label",
+          "description": "$interface.task.option.命运星牌局_自定义关卡名.inputs.目标关卡名称.description",
+          "default": "终焉之镜",
+          "pipeline_type": "string"
+        }
+      ],
+      "pipeline_override": {
+        "命运星牌局_选择关卡": {
+          "action": {
+            "param": {
+              "custom_action_param": {
+                "stage_name": "{目标关卡名称}"
+              }
+            }
+          }
+        }
+      }
+    },
+    "命运星牌局_策略文件": {
+      "type": "select",
+      "label": "$interface.task.option.命运星牌局_策略文件.label",
+      "description": "$interface.task.option.命运星牌局_策略文件.description",
+      "default_case": "默认",
+      "cases": [
+        {
+          "name": "默认",
+          "label": "$interface.task.option.命运星牌局_策略文件.cases.默认.label"
+        },
+        {
+          "name": "自定义文件",
+          "label": "$interface.task.option.命运星牌局_策略文件.cases.自定义文件.label",
+          "option": [
+            "命运星牌局_自定义策略文件"
+          ]
+        }
+      ]
+    },
+    "命运星牌局_自定义策略文件": {
+      "type": "input",
+      "label": "$interface.task.option.命运星牌局_自定义策略文件.label",
+      "inputs": [
+        {
+          "name": "策略文件名",
+          "label": "$interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.label",
+          "description": "$interface.task.option.命运星牌局_自定义策略文件.inputs.策略文件名.description",
+          "default": "star_card_strategy.json",
+          "pipeline_type": "string"
+        }
+      ],
+      "pipeline_override": {
+        "__星牌局_策略配置": {
+          "attach": {
+            "strategy_file": "{策略文件名}"
+          }
+        }
+      }
+    },
+    "命运星牌局_自动重开": {
+      "type": "switch",
+      "label": "$interface.task.option.命运星牌局_自动重开.label",
+      "description": "$interface.task.option.命运星牌局_自动重开.description",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "Yes",
+          "pipeline_override": {
+            "__星牌局_配置_自动重开": {
+              "attach": {
+                "enable_auto_restart": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "No",
+          "pipeline_override": {
+            "__星牌局_配置_自动重开": {
+              "attach": {
+                "enable_auto_restart": false
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

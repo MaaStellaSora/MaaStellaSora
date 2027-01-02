@@ -1,0 +1,310 @@
+{
+  "_comment": "命运星牌局双模式智能策略配置（保存后下一回合立即生效，无需重启 SSAH）",
+  "meta": {
+    "default_total_rounds": 10,
+    "active_element": "fire",
+    "stage_element_map": {
+      "火之镜": "fire",
+      "水之镜": "water",
+      "风之镜": "wind",
+      "终焉之镜": "fire",
+      "合约之境": "fire"
+    },
+    "action_delay_ms": 500,
+    "refresh_delay_ms": 800,
+    "max_picks_per_round": 15,
+    "max_refreshes_per_round": 10,
+    "max_upgrade_buys_per_round": 8
+  },
+  "element_pools": {
+    "fire": {
+      "element_keywords": [
+        "火",
+        "焰",
+        "热",
+        "烬"
+      ],
+      "tier1_mult": [
+        "火种新生",
+        "积热"
+      ],
+      "tier1_chip": [
+        "焰势高举",
+        "热浪叠加"
+      ],
+      "tier2_core": [
+        "火上浇油",
+        "星火",
+        "必至之炎"
+      ],
+      "tier3_endgame": [
+        "地狱领主",
+        "余烬复燃"
+      ],
+      "transition_element": [
+        "火焰大亨"
+      ],
+      "tier1_target_level": 8
+    },
+    "water": {
+      "element_keywords": [
+        "水",
+        "潮",
+        "溯",
+        "冰"
+      ],
+      "tier1_mult": [
+        "清泉育林"
+      ],
+      "tier1_chip": [
+        "潮流奔腾"
+      ],
+      "tier2_core": [
+        "必溯之源"
+      ],
+      "tier3_endgame": [],
+      "transition_element": [],
+      "tier1_target_level": 8
+    },
+    "wind": {
+      "element_keywords": [
+        "风",
+        "岚"
+      ],
+      "tier1_mult": [
+        "风林渐盛"
+      ],
+      "tier1_chip": [
+        "长风巡行"
+      ],
+      "tier2_core": [],
+      "tier3_endgame": [],
+      "transition_element": [],
+      "tier1_target_level": 8
+    }
+  },
+  "neutral_cards": {
+    "transition_preferred": [
+      "命运捕手"
+    ],
+    "steady_floor": [
+      "命运捕手",
+      "对弈精英",
+      "衡度天下",
+      "坐拥金山",
+      "余利再生",
+      "加冕之刻",
+      "命定双星",
+      "四象归一",
+      "旧式重现",
+      "命星所眷"
+    ],
+    "delete_priority": [
+      "命运捕手",
+      "坐拥金山",
+      "余利再生",
+      "衡度天下",
+      "对弈精英",
+      "加冕之刻",
+      "命定双星",
+      "四象归一",
+      "旧式重现",
+      "命星所眷",
+      "__NON_TARGET__",
+      "火焰大亨"
+    ]
+  },
+  "modes": {
+    "score_attack": {
+      "phase_card_scores": {
+        "early": {
+          "tier1_mult": 145,
+          "tier1_chip": 110,
+          "transition_preferred": 75,
+          "tier2_core": 70,
+          "transition_element": 65,
+          "tier3_endgame": 60,
+          "steady_floor": 50,
+          "element_keyword": 45,
+          "other": 30
+        },
+        "mid": {
+          "tier1_mult_unmaxed": 130,
+          "tier1_chip_unmaxed": 130,
+          "tier1_maxed": 40,
+          "tier2_core": 110,
+          "transition_element_if_empty": 75,
+          "transition_element": 50,
+          "transition_preferred": 15,
+          "tier3_endgame": 95,
+          "steady_floor": 15,
+          "element_keyword": 35,
+          "other": 25
+        },
+        "late": {
+          "tier3_endgame": 145,
+          "tier2_core": 125,
+          "tier1_mult_unmaxed": 95,
+          "tier1_chip_unmaxed": 90,
+          "tier1_maxed": 30,
+          "transition_element": 45,
+          "transition_preferred": 5,
+          "steady_floor": 5,
+          "element_keyword": 30,
+          "other": 20
+        }
+      },
+      "block_transition_after_early": true,
+      "upgrade_arrow_bonus": 30,
+      "refresh_score_threshold": 95,
+      "min_pick_score": 55,
+      "refresh_min_reserve": 20,
+      "sell_policy": {
+        "enabled": true,
+        "trigger_new_card_tiers": [
+          "tier1_mult",
+          "tier1_chip",
+          "tier2_core",
+          "tier3_endgame"
+        ],
+        "max_sell_transition_level": 8,
+        "min_replace_score_gap": 15
+      },
+      "economy": {
+        "early_refresh_max_cost": 1500,
+        "priority_deal_max_cost": 500,
+        "early_open_slot_target": 3,
+        "mid_open_slot_target": 6,
+        "save_for_slot6_remaining_rounds_lte": 4,
+        "block_deal_upgrade_when_saving_slot": true,
+        "late_remaining_rounds_lte": 3,
+        "min_chip_reserve": 20
+      },
+      "checkpoints": {
+        "cp1_early": {
+          "enabled": true,
+          "trigger_elapsed_round_gte": 3,
+          "trigger_elapsed_round_lte": 3,
+          "require_tier1_mult": true,
+          "min_tier1_total_level": 2,
+          "skip_if_chips_gte": 800
+        },
+        "cp2_mid": {
+          "enabled": true,
+          "trigger_elapsed_round_gte": 6,
+          "trigger_elapsed_round_lte": 7,
+          "min_single_tier1_level": 3,
+          "min_tier1_total_level": 10,
+          "skip_if_chips_gte": 12000
+        },
+        "cp3_slot": {
+          "enabled": true,
+          "trigger_elapsed_round_gte": 8,
+          "trigger_elapsed_round_lte": 9,
+          "min_unlocked_slots": 6,
+          "min_chips_if_slot_missing": 1500
+        }
+      },
+      "early_finish_on_win": false
+    },
+    "clear": {
+      "block_transition_after_early": true,
+      "phase_card_scores": {
+        "early": {
+          "tier1_mult": 125,
+          "tier1_chip": 120,
+          "tier2_core": 95,
+          "transition_element": 85,
+          "transition_preferred": 70,
+          "tier3_endgame": 80,
+          "steady_floor": 55,
+          "element_keyword": 50,
+          "other": 35
+        },
+        "mid": {
+          "tier1_mult_unmaxed": 125,
+          "tier1_chip_unmaxed": 125,
+          "tier1_maxed": 40,
+          "tier2_core": 110,
+          "tier3_endgame": 115,
+          "transition_element_if_empty": 75,
+          "transition_element": 60,
+          "transition_preferred": 20,
+          "steady_floor": 20,
+          "element_keyword": 40,
+          "other": 25
+        },
+        "late": {
+          "tier3_endgame": 150,
+          "tier2_core": 115,
+          "tier1_mult_unmaxed": 105,
+          "tier1_chip_unmaxed": 100,
+          "tier1_maxed": 35,
+          "transition_element": 45,
+          "transition_preferred": 10,
+          "steady_floor": 10,
+          "element_keyword": 35,
+          "other": 20
+        }
+      },
+      "card_scores": {
+        "transition_preferred": 95,
+        "transition_element": 85,
+        "tier1_mult": 110,
+        "tier1_chip": 135,
+        "tier2_core": 80,
+        "tier3_endgame": 95,
+        "steady_floor": 70,
+        "element_keyword": 65,
+        "other": 40
+      },
+      "upgrade_arrow_bonus": 35,
+      "refresh_score_threshold": 70,
+      "min_pick_score": 45,
+      "refresh_min_reserve": 20,
+      "sell_policy": {
+        "enabled": true,
+        "trigger_new_card_tiers": [
+          "tier1_mult",
+          "tier1_chip",
+          "tier2_core",
+          "tier3_endgame"
+        ],
+        "max_sell_transition_level": 1,
+        "min_replace_score_gap": 15
+      },
+      "economy": {
+        "target_slots": 6,
+        "refresh_max_cost": 5000,
+        "priority_deal_max_cost": 500,
+        "deal_max_cost": 3000,
+        "slot_max_cost": 10000,
+        "late_deal_max_cost": 20000,
+        "late_refresh_max_cost": 5000,
+        "min_chip_reserve": 50
+      },
+      "early_finish_on_win": true
+    }
+  },
+  "contract_strategy": {
+    "prefer_easy": true,
+    "match_active_element_bonus": 80,
+    "per_round_bonus": 45,
+    "chips_easy_per_round": 600,
+    "chips_medium_per_round": 1100,
+    "chips_easy_bonus": 120,
+    "chips_medium_bonus": 25,
+    "chips_hard_penalty": -180,
+    "reveal_easy_per_round": 2.0,
+    "reveal_easy_bonus": 110,
+    "reveal_hard_penalty": -80,
+    "reward_keyword_weights": {
+      "倍率": 100,
+      "可选星命牌": 90,
+      "发牌": 85,
+      "基础筹码": 80,
+      "刷新": 75,
+      "筹码": 60
+    }
+  }
+}

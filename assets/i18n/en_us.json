@@ -2,7 +2,7 @@
     "interface.contact": "QQ Group: 1063132902  Password: 星塔旅人",
     "interface.controller.安卓端.label": "Android",
     "interface.controller.桌面端.label": "Desktop",
-    "interface.controller.桌面端（前台）.description": "Foreground controller dedicated to Cataclysm Survivor. Keep the game window in the foreground while running. Real keyboard input will be occupied; only supports 1280×720.",
+    "interface.controller.桌面端（前台）.description": "Foreground controller dedicated to Cataclysm Survivor and Fate Star Card. Keep the game window in the foreground while running. Real keyboard input will be occupied; only supports 1280×720.",
     "interface.controller.桌面端（前台）.label": "Desktop (Foreground)",
     "interface.description": "MaaStellaSora provides auto check-in, daily clearing and more for Stella Sora, powered by MaaFramework",
     "interface.resource.台服.label": "Traditional Chinese Server",

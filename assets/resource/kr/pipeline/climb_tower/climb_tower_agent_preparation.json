@@ -1,7 +1,7 @@
 {
     "星塔_入口_agent": {
         "attach": {
-            "event_rules": "ascension_event_kr.json"
+            "lang": "kr"
         }
     },
     "星塔_星塔探索按钮_agent": {

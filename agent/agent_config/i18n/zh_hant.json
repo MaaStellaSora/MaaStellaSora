@@ -58,6 +58,8 @@
     "agent.custom.action.climb_tower_melody_scan._read_melody_count.melody_melody_not_recognized": "未識別到音符{melody}的數量",
     "agent.custom.action.climb_tower_preparation.run.refresh_coefficients_invalid": "重新整理閾值係數{threshold_coef_str}或衰減係數{threshold_decay_str}設定有誤，請重新檢查",
     "agent.custom.action.climb_tower_preparation.run.event_rules_load_failed": "無法載入對話選項規則'{event_rules_file}'",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_invalid": "對話選項規則檔案名稱無效：{event_rules_file}",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_lang_invalid": "對話選項規則語言無效：{event_rules_lang}",
     "agent.custom.action.climb_tower_preparation.run.imported": "已匯入對話選項規則'{event_rules_file}'，共有{count}條記錄",
     "agent.custom.action.climb_tower_preparation.run.team_recognized": "成功識別到隊伍：{reco_names}",
     "agent.custom.action.climb_tower_preparation.run.preset_team_not_recognized": "沒有識別到作業對應隊伍，請檢查旅人名稱是否正確，或是否有現成作業的編隊",

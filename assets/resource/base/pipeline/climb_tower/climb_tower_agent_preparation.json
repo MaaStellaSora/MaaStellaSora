@@ -14,7 +14,8 @@
         "attach": {
             "preset_name": "",
             "reset_state": false,
-            "event_rules": "ascension_event_cn.json"
+            "event_rules": "",
+            "lang": "cn"
         }
     },
     "星塔_出发_agent": {

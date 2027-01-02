@@ -58,6 +58,8 @@
     "agent.custom.action.climb_tower_melody_scan._read_melody_count.melody_melody_not_recognized": "未识别到音符{melody}的数量",
     "agent.custom.action.climb_tower_preparation.run.refresh_coefficients_invalid": "刷新阈值系数{threshold_coef_str}或衰减系数{threshold_decay_str}设置有误，请重新检查",
     "agent.custom.action.climb_tower_preparation.run.event_rules_load_failed": "无法加载对话选项规则'{event_rules_file}'",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_invalid": "对话选项规则文件名无效：{event_rules_file}",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_lang_invalid": "对话选项规则语言无效：{event_rules_lang}",
     "agent.custom.action.climb_tower_preparation.run.imported": "已导入对话选项规则'{event_rules_file}'，共有{count}条记录",
     "agent.custom.action.climb_tower_preparation.run.team_recognized": "成功识别到队伍：{reco_names}",
     "agent.custom.action.climb_tower_preparation.run.preset_team_not_recognized": "没有识别到作业对应队伍，请检查旅人名称是否正确，或是否有现成作业的编队",

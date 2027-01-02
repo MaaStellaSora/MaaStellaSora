@@ -58,6 +58,8 @@
     "agent.custom.action.climb_tower_melody_scan._read_melody_count.melody_melody_not_recognized": "소리 {melody}의 수량을 인식하지 못했습니다",
     "agent.custom.action.climb_tower_preparation.run.refresh_coefficients_invalid": "새로고침 임계값 계수 {threshold_coef_str} 또는 감쇠 계수 {threshold_decay_str} 설정이 잘못되었습니다. 다시 확인하세요",
     "agent.custom.action.climb_tower_preparation.run.event_rules_load_failed": "대화 선택지 규칙 '{event_rules_file}'을(를) 불러오지 못했습니다",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_invalid": "대화 선택지 규칙 파일 이름이 잘못되었습니다: {event_rules_file}",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_lang_invalid": "대화 선택지 규칙 언어가 잘못되었습니다: {event_rules_lang}",
     "agent.custom.action.climb_tower_preparation.run.imported": "대화 선택지 규칙 '{event_rules_file}'을(를) 불러왔습니다. 총 {count}개 항목",
     "agent.custom.action.climb_tower_preparation.run.team_recognized": "편성을 인식했습니다: {reco_names}",
     "agent.custom.action.climb_tower_preparation.run.preset_team_not_recognized": "프리셋에 맞는 편성을 인식하지 못했습니다. 여행가 이름이 올바른지, 프리셋 편성이 실제로 있는지 확인하세요",

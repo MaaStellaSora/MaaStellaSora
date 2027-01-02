@@ -66,9 +66,36 @@ class AscensionPreparation(CustomAction):
                 return False
 
         # 导入对话选项预案
-        event_rules_file = attachments.get("event_rules", "")
-        event_rules_path = Path(os.path.abspath(__file__)).parent.parent.parent / "agent_config" / event_rules_file
+        event_rules_file = str(attachments.get("event_rules", "")).strip()
+        event_rules_lang = str(attachments.get("lang", "")).strip()
+        agent_dir = Path(__file__).resolve().parents[2]
+        if event_rules_file:
+            rules_path = Path(event_rules_file)
+            if rules_path.is_absolute() or ".." in rules_path.parts:
+                logger.error(
+                    "$agent.custom.action.climb_tower_preparation.run.event_rules_invalid",
+                    {"event_rules_file": event_rules_file},
+                )
+                return False
+            event_rules_path = agent_dir.parent / "config" / rules_path
+        else:
+            default_rules = {
+                "cn": "ascension_event_cn.json",
+                "en": "ascension_event_en.json",
+                "jp": "ascension_event_jp.json",
+                "kr": "ascension_event_kr.json",
+                "tw": "ascension_event_tw.json",
+            }
+            default_rules_file = default_rules.get(event_rules_lang)
+            if default_rules_file is None:
+                logger.error(
+                    "$agent.custom.action.climb_tower_preparation.run.event_rules_lang_invalid",
+                    {"event_rules_lang": event_rules_lang},
+                )
+                return False
+            event_rules_path = agent_dir / "agent_config" / default_rules_file
         event_rules_path = event_rules_path.with_suffix(".json")
+        event_rules_file = event_rules_path.name
         event_rules = self._load_event_rules(event_rules_path)
         if not event_rules: # 不允许空规则
             logger.error(

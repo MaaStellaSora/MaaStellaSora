@@ -58,6 +58,8 @@
     "agent.custom.action.climb_tower_melody_scan._read_melody_count.melody_melody_not_recognized": "Could not recognize the quantity of {melody}",
     "agent.custom.action.climb_tower_preparation.run.refresh_coefficients_invalid": "Refresh threshold coefficient {threshold_coef_str} or decay coefficient {threshold_decay_str} is invalid; please check the settings",
     "agent.custom.action.climb_tower_preparation.run.event_rules_load_failed": "Could not load dialogue option rules file '{event_rules_file}'",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_invalid": "Invalid dialogue option rules file name: {event_rules_file}",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_lang_invalid": "Invalid dialogue option rules language: {event_rules_lang}",
     "agent.custom.action.climb_tower_preparation.run.imported": "Imported dialogue option rules file '{event_rules_file}' with {count} entries",
     "agent.custom.action.climb_tower_preparation.run.team_recognized": "Recognized team: {reco_names}",
     "agent.custom.action.climb_tower_preparation.run.preset_team_not_recognized": "Could not recognize the team for the guide. Check the Trekker names or whether a team for this guide is available.",

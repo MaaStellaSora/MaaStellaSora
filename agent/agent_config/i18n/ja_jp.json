@@ -58,6 +58,8 @@
     "agent.custom.action.climb_tower_melody_scan._read_melody_count.melody_melody_not_recognized": "音符{melody}の所持数を認識できませんでした",
     "agent.custom.action.climb_tower_preparation.run.refresh_coefficients_invalid": "更新しきい値係数{threshold_coef_str}または減衰係数{threshold_decay_str}の設定が無効です。設定を確認してください",
     "agent.custom.action.climb_tower_preparation.run.event_rules_load_failed": "会話選択ルール「{event_rules_file}」を読み込めませんでした",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_invalid": "会話選択ルールのファイル名が無効です：{event_rules_file}",
+    "agent.custom.action.climb_tower_preparation.run.event_rules_lang_invalid": "会話選択ルールの言語が無効です：{event_rules_lang}",
     "agent.custom.action.climb_tower_preparation.run.imported": "会話選択ルール「{event_rules_file}」を読み込みました。{count}件のルールがあります",
     "agent.custom.action.climb_tower_preparation.run.team_recognized": "編成を認識しました：{reco_names}",
     "agent.custom.action.climb_tower_preparation.run.preset_team_not_recognized": "作戦に対応する編成を認識できません。巡遊者名、または作戦に編成が保存されているかを確認してください",

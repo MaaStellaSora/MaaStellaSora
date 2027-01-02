@@ -39,13 +39,20 @@ class _ScanSession:
     bottom_banner_roi: tuple[int, int, int, int]
     events: list[_EventTarget]
     has_scanned_once: bool = False
-    has_last_banner: bool = False
     swipe_count: int = 0
 
     def _crop_bottom_banner(self) -> np.ndarray:
         x, y, w, h = self.bottom_banner_roi
         m = BOTTOM_BANNER_MARGIN
         return self.interactor.image[y + m : y + h - m, x + m : x + w - m]
+
+    def _save_bottom_banner(self) -> bool:
+        self.interactor.screenshot()
+        bottom_banner = self._crop_bottom_banner().copy()
+        if not self.context.override_image(LAST_BANNER_IMAGE, bottom_banner):
+            logger.error("$agent.custom.other_events._save_bottom_banner.failed")
+            return False
+        return True
 
     def _get_selected_event_position(self) -> tuple[int, int] | None:
         if not self.has_scanned_once:
@@ -66,20 +73,16 @@ class _ScanSession:
         best = min(candidates, key=lambda item: item[0], default=None)
         return (best[1], best[2]) if best is not None else None
 
-    def _check_bottom_banner(self) -> bool | None:
-        if self.has_last_banner and self.interactor._recognize(
-            BOTTOM_BANNER_NODE,
-            template=LAST_BANNER_IMAGE,
-        ):
+    def _check_bottom_banner(self) -> bool:
+        repeated = bool(
+            self.interactor._recognize(
+                BOTTOM_BANNER_NODE,
+                template=LAST_BANNER_IMAGE,
+            )
+        )
+        if repeated:
             logger.debug("$agent.custom.other_events._check_bottom_banner.repeated")
-            return True
-
-        bottom_banner = self._crop_bottom_banner().copy()
-        if not self.context.override_image(LAST_BANNER_IMAGE, bottom_banner):
-            logger.error("$agent.custom.other_events._check_bottom_banner.save_failed")
-            return None
-        self.has_last_banner = True
-        return False
+        return repeated
 
     def _run_event(self, start_node: str, event_box: list[int]) -> bool:
         if not self.interactor.click(event_box):
@@ -109,6 +112,8 @@ class _ScanSession:
                 "$agent.custom.other_events._swipe_and_check_bottom.limit_reached",
                 {"max_swipes": MAX_SWIPES},
             )
+            return None
+        if not self._save_bottom_banner():
             return None
         if not self.interactor.run(SWIPE_NODE, {}):
             logger.error("$agent.custom.other_events._swipe_and_check_bottom.swipe_failed")

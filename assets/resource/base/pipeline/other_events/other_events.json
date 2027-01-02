@@ -107,10 +107,10 @@
                     "other_events/selected_event.png"
                 ],
                 "roi": [
-                    36,
-                    620,
-                    177,
-                    65
+                    45,
+                    625,
+                    160,
+                    55
                 ],
                 "threshold": 0.9
             }

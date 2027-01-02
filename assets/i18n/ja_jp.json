@@ -2,8 +2,6 @@
     "interface.contact": "QQグループ：1063132902　パスワード：星塔旅人",
     "interface.controller.安卓端.label": "Android",
     "interface.controller.桌面端.label": "デスクトップ",
-    "interface.controller.桌面端（前台）.description": "運命星牌局専用の前面操作コントローラーです。実行中はゲームウィンドウを前面に表示してください。実キーボード入力を占有します。解像度1280×720のみ対応しています。",
-    "interface.controller.桌面端（前台）.label": "デスクトップ（前面）",
     "interface.description": "星塔アシスタント（MaaStellaSora）は、ゲーム『ステラソラ』のログインボーナス受け取りやデイリー消化などを自動化します。MaaFrameworkによって動作します。",
     "interface.resource.台服.label": "繁体字中国語版",
     "interface.resource.国际服.label": "グローバル版",

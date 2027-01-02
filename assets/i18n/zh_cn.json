@@ -2,8 +2,6 @@
     "interface.contact": "QQ交流群：1063132902  密码：星塔旅人",
     "interface.controller.安卓端.label": "安卓端",
     "interface.controller.桌面端.label": "桌面端",
-    "interface.controller.桌面端（前台）.description": "命运星牌局专用前台控制器。运行时请保持游戏窗口在前台，真实键盘输入会占用操作；仅支持 1280×720。",
-    "interface.controller.桌面端（前台）.label": "桌面端（前台）",
     "interface.description": "星塔助手（MaaStellaSora）提供对于游戏《星塔旅人》的自动签到、清理日常等功能，由 MaaFramework 强力驱动",
     "interface.resource.台服.label": "繁中服",
     "interface.resource.国际服.label": "国际服",

@@ -2,8 +2,6 @@
     "interface.contact": "QQ 커뮤니티 그룹: 1063132902  비밀번호: 星塔旅人",
     "interface.controller.安卓端.label": "안드로이드",
     "interface.controller.桌面端.label": "PC(데스크톱)",
-    "interface.controller.桌面端（前台）.description": "운명 별 카드 전용 포그라운드 컨트롤러입니다. 실행 중에는 게임 창을 맨 앞에 두세요. 실제 키보드 입력을 사용하므로 그동안 키보드 조작이 점유됩니다. 1280×720만 지원합니다。",
-    "interface.controller.桌面端（前台）.label": "PC(포그라운드)",
     "interface.description": "별의 탑 도우미(MaaStellaSora)는 게임 『스텔라 소라』의 자동 출석, 일일 콘텐츠 정리 등의 기능을 제공하며, MaaFramework로 구동됩니다",
     "interface.resource.台服.label": "번체 중국어 서버",
     "interface.resource.国际服.label": "글로벌 서버",

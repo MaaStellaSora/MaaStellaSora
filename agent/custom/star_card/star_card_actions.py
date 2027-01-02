@@ -84,13 +84,16 @@ def _load_config(context: Context) -> dict[str, Any]:
     node_data = context.get_node_data("__星牌局_策略配置") or {}
     strategy_file = str(node_data.get("attach", {}).get("strategy_file", "")).strip()
     if not strategy_file:
-        logger.warning("[星牌局] 未配置策略文件，使用空默认配置")
+        logger.warning("$agent.custom.action.star_card._load_config.strategy_file_not_configured")
         return {}
 
     strategy_path = Path(strategy_file).with_suffix(".json")
     config_path = CONFIG_DIR / strategy_path
     if not config_path.exists():
-        logger.warning(f"[星牌局] 未找到策略配置文件: {config_path}，使用空默认配置")
+        logger.warning(
+            "$agent.custom.action.star_card._load_config.strategy_file_not_found",
+            {"config_path": str(config_path)},
+        )
         return {}
     try:
         with config_path.open("r", encoding="utf-8") as f:
@@ -98,7 +101,10 @@ def _load_config(context: Context) -> dict[str, Any]:
         if isinstance(data, dict):
             return data
     except Exception as exc:
-        logger.error(f"[星牌局] 读取策略配置失败: {exc}")
+        logger.error(
+            "$agent.custom.action.star_card._load_config.strategy_file_read_failed",
+            {"exc": exc},
+        )
     return {}
 
 
@@ -313,7 +319,12 @@ def _update_run_state(remaining_rounds: int | None, default_total_rounds: int) -
             _RUN_STATE["unlocked_slots"] = 3
             _RUN_STATE["equipped"] = {}
             logger.info(
-                f"[星牌局] 初始化新对局状态：run_id={_RUN_STATE['run_id']}，总回合≈{total_rounds}，剩余={remaining_rounds}"
+                "$agent.custom.action.star_card._update_run_state.new_run",
+                {
+                    "run_id": _RUN_STATE["run_id"],
+                    "total_rounds": total_rounds,
+                    "remaining_rounds": remaining_rounds,
+                },
             )
         _RUN_STATE["last_remaining_rounds"] = remaining_rounds
 
@@ -433,7 +444,10 @@ def _inspect_missing_slots(context: Context, indices: list[int]) -> None:
         lv = int(m_lv.group(1)) if m_lv else int(equipped.get(idx, {}).get("level", 1) or 1)
         if name:
             equipped[idx] = {"name": name, "level": lv}
-            logger.info(f"[星牌局] 补全缺失槽位{idx + 1}: 「{name}」Lv.{lv}")
+            logger.info(
+                "$agent.custom.action.star_card._sync_board_levels.missing_slot",
+                {"slot": idx + 1, "name": name, "level": lv},
+            )
         back_target = next((r for r in back_btns if "返回" in r.text), None)
         if back_target is not None:
             _click_box(context, back_target.box)
@@ -483,7 +497,10 @@ def _delete_slot_card(context: Context, slot_idx: int, action_delay_s: float) ->
     detail_img = _screencap(context)
     back_btns = _ocr_region(context, detail_img, [520, 580, 240, 100])
     if not any("返回" in r.text for r in back_btns):
-        logger.warning(f"[星牌局] 尝试删除槽位{slot_idx + 1}时未打开详情页")
+        logger.warning(
+            "$agent.custom.action.star_card._delete_slot_card.detail_not_open",
+            {"slot": slot_idx + 1},
+        )
         return False
 
     trash_matches = _match_template(
@@ -521,7 +538,10 @@ def _sell_expired_cards(context: Context, image: Any, action_delay_s: float) -> 
                 break
         if found_idx is None:
             break
-        logger.info(f"[星牌局] 检测到槽位{found_idx + 1}星命牌已失效(🚫)，立即出售腾出槽位")
+        logger.info(
+            "$agent.custom.action.star_card._sell_expired_slots.expired_card",
+            {"slot": found_idx + 1},
+        )
         if _delete_slot_card(context, found_idx, action_delay_s):
             sold += 1
             image = _screencap(context)
@@ -617,19 +637,36 @@ def _buy_upgrades(
             config=config,
         )
         if chosen is None:
-            logger.info(f"[星牌局][{mode_display_name(mode)}][{phase_display_name(phase)}] 升级决策：跳过（{reason}）")
+            logger.info(
+                "$agent.custom.action.star_card._choose_upgrade.skip",
+                {
+                    "mode": mode_display_name(mode),
+                    "phase": phase_display_name(phase),
+                    "reason": reason,
+                },
+            )
             break
 
         logger.info(
-            f"[星牌局][{mode_display_name(mode)}][{phase_display_name(phase)}] 购买升级: "
-            f"{chosen['kind']} 费用={chosen['cost']} 当前筹码={chips} 原因={reason}"
+            "$agent.custom.action.star_card._choose_upgrade.buy",
+            {
+                "mode": mode_display_name(mode),
+                "phase": phase_display_name(phase),
+                "kind": chosen["kind"],
+                "cost": chosen["cost"],
+                "chips": chips,
+                "reason": reason,
+            },
         )
         _click_box(context, chosen["band"])
         time.sleep(action_delay_s)
         chips -= int(chosen["cost"])
         if chosen["kind"] == "slot":
             _RUN_STATE["unlocked_slots"] = min(6, int(_RUN_STATE.get("unlocked_slots", 3)) + 1)
-            logger.info(f"[星牌局] 已开启槽位更新为: {_RUN_STATE['unlocked_slots']}/6")
+            logger.info(
+                "$agent.custom.action.star_card._choose_upgrade.slot_updated",
+                {"slots": _RUN_STATE["unlocked_slots"]},
+            )
 
     return chips
 
@@ -689,7 +726,10 @@ class StarCardSelectStage(CustomAction):
         stage_name = str(params.get("stage_name", "终焉之镜")).strip() or "终焉之镜"
         _RUN_STATE["stage_name"] = stage_name
         stage_roi = [40, 420, 1200, 260]
-        logger.info(f"[星牌局] 正在查找关卡: {stage_name}")
+        logger.info(
+            "$agent.custom.action.star_card.star_card_select_stage.searching",
+            {"stage_name": stage_name},
+        )
 
         def find_and_click() -> bool:
             if context.tasker.stopping:
@@ -697,11 +737,17 @@ class StarCardSelectStage(CustomAction):
             img = _screencap(context)
             results = _ocr_region(context, img, stage_roi)
             texts = [r.text.strip() for r in results if r.text.strip()]
-            logger.info(f"[星牌局] 选关页识别文字: {texts}")
+            logger.info(
+                "$agent.custom.action.star_card.star_card_select_stage.recognized",
+                {"texts": texts},
+            )
             for r in results:
                 text = r.text.strip()
                 if _stage_matches(stage_name, text):
-                    logger.info(f"[星牌局] 精准匹配目标关卡「{text}」（目标: {stage_name}），点击进入")
+                    logger.info(
+                        "$agent.custom.action.star_card.star_card_select_stage.matched",
+                        {"text": text, "stage_name": stage_name},
+                    )
                     return _click_box(context, r.box)
             return False
 
@@ -727,7 +773,10 @@ class StarCardSelectStage(CustomAction):
                 time.sleep(0.8)
                 return True
 
-        logger.warning(f"[星牌局] 未在选关界面找到关卡「{stage_name}」")
+        logger.warning(
+            "$agent.custom.action.star_card.star_card_select_stage.not_found",
+            {"stage_name": stage_name},
+        )
         return False
 
 
@@ -789,9 +838,17 @@ class StarCardRoundDecide(CustomAction):
             _inspect_missing_slots(context, missing_slots)
 
         logger.info(
-            f"[星牌局][{mode_cn}][{phase_display_name(phase)} 第{current_round}/{total_rounds}回合]"
-            f"[属性={element}][筹码={chips}][槽位={unlocked_slots}/6]"
-            f"[底部={_format_board_summary()}]"
+            "$agent.custom.action.star_card.star_card_round_decide.round_state",
+            {
+                "mode": mode_cn,
+                "phase": phase_display_name(phase),
+                "current_round": current_round,
+                "total_rounds": total_rounds,
+                "element": element,
+                "chips": chips,
+                "slots": unlocked_slots,
+                "board": _format_board_summary(),
+            },
         )
 
         refreshes_used = 0
@@ -883,8 +940,15 @@ class StarCardRoundDecide(CustomAction):
             }
             _append_decision_log(state, decision, meta_info)
             logger.info(
-                f"[星牌局][{mode_cn}][R{current_round}][rule] 决策={decision.action}"
-                f"(target={decision.target}, del={decision.delete_slot_idx}) | {decision.reason}"
+                "$agent.custom.action.star_card.star_card_round_decide.decision",
+                {
+                    "mode": mode_cn,
+                    "round": current_round,
+                    "action": decision.action,
+                    "target": decision.target,
+                    "delete_slot": decision.delete_slot_idx,
+                    "reason": decision.reason,
+                },
             )
 
             if decision.action == "restart":
@@ -902,7 +966,10 @@ class StarCardRoundDecide(CustomAction):
                 chips = max(0, chips - upgrade_costs.get(kind, 0))
                 if kind == "slot":
                     _RUN_STATE["unlocked_slots"] = min(6, int(_RUN_STATE.get("unlocked_slots", 3)) + 1)
-                    logger.info(f"[星牌局] 已开启槽位更新为: {_RUN_STATE['unlocked_slots']}/6")
+                    logger.info(
+                        "$agent.custom.action.star_card.star_card_round_decide.slot_updated",
+                        {"slots": _RUN_STATE["unlocked_slots"]},
+                    )
                 time.sleep(action_delay_s)
                 continue
 
@@ -943,7 +1010,8 @@ class StarCardRoundDecide(CustomAction):
                     still_back = next((r for r in after_back if "返回" in r.text), None)
                     if still_confirm and still_back is not None:
                         logger.warning(
-                            f"[星牌局] 选择「{target_card.name}」后确认弹窗未关闭（疑为底部槽位已满/状态失同步），点击返回并重扫底部槽位"
+                            "$agent.custom.action.star_card.star_card_round_decide.confirm_popup_stuck",
+                            {"card_name": target_card.name},
                         )
                         _click_box(context, still_back.box)
                         time.sleep(0.45)
@@ -1000,7 +1068,13 @@ class StarCardRoundDecide(CustomAction):
             _click(context, 1150, 670)
         btn_label = "继续对局" if any("继续" in kw for kw in start_keywords) else "回合开始"
         logger.info(
-            f"[星牌局][{mode_cn}] 点击{btn_label}（本回合共购{picks_done}张，刷新{refreshes_used}次）"
+            "$agent.custom.action.star_card.star_card_round_decide.click_next",
+            {
+                "mode": mode_cn,
+                "button": btn_label,
+                "picks": picks_done,
+                "refreshes": refreshes_used,
+            },
         )
         time.sleep(0.6)
         return True
@@ -1209,16 +1283,28 @@ class StarCardSelectContract(CustomAction):
                 }
             )
             logger.info(
-                f"[星牌局][{mode_display_name(mode)}] 合约{idx + 1} "
-                f"属性={detected_el} 回合={turn_limit} 文本={text[:40]}"
+                "$agent.custom.action.star_card.star_card_select_contract.contract",
+                {
+                    "mode": mode_display_name(mode),
+                    "contract": idx + 1,
+                    "element": detected_el,
+                    "turn_limit": turn_limit,
+                    "text": text[:40],
+                },
             )
 
         best_idx, meta = _choose_contract_by_rule(contracts, chips, element, config)
         target_roi = columns[best_idx]
         logger.info(
-            f"[星牌局][{mode_display_name(mode)}][{meta.get('engine', 'rule')}] "
-            f"选择合约{best_idx + 1}（可选={meta.get('legal_indices')}，全异属性={meta.get('all_off_element')}）"
-            f" | {meta.get('reason', '')}"
+            "$agent.custom.action.star_card.star_card_select_contract.selected",
+            {
+                "mode": mode_display_name(mode),
+                "engine": meta.get("engine", "rule"),
+                "contract": best_idx + 1,
+                "legal_indices": meta.get("legal_indices"),
+                "all_off_element": meta.get("all_off_element"),
+                "reason": meta.get("reason", ""),
+            },
         )
         _click_box(context, target_roi)
 
@@ -1228,11 +1314,14 @@ class StarCardSelectContract(CustomAction):
         sign_target = next((r for r in sign_btns if "签署" in r.text), None)
         if sign_target is not None:
             _click_box(context, sign_target.box)
-            logger.info("[星牌局] 点击签署合约")
+            logger.info("$agent.custom.action.star_card.star_card_select_contract.sign")
         else:
             fallback_x = target_roi[0] + target_roi[2] // 2
             _click(context, fallback_x, 562)
-            logger.info(f"[星牌局] 兜底点击 ({fallback_x}, 562) 签署合约")
+            logger.info(
+                "$agent.custom.action.star_card.star_card_select_contract.sign_fallback",
+                {"x": fallback_x, "y": 562},
+            )
 
         time.sleep(0.8)
         return True
@@ -1259,7 +1348,7 @@ class StarCardConfirmPick(CustomAction):
         still_confirm = any("选择" in r.text for r in after_confirm)
         still_back = next((r for r in after_back if "返回" in r.text), None)
         if still_confirm and still_back is not None:
-            logger.warning("[星牌局] 确认选牌弹窗点击「选择」后仍停留（疑为满槽不可选），立即点击「返回」解除死锁")
+            logger.warning("$agent.custom.action.star_card.star_card_confirm_pick.stuck")
             _click_box(context, still_back.box)
             time.sleep(0.45)
         return True
@@ -1281,7 +1370,7 @@ class StarCardConfirmSkipPick(CustomAction):
                 _click(context, 586, 420)
         else:
             _click(context, 586, 420)
-        logger.info("[星牌局] 勾选「今日不再提示」")
+        logger.info("$agent.custom.action.star_card.star_card_confirm_skip_pick.disable_today")
         time.sleep(0.3)
 
         confirm_img = _screencap(context)
@@ -1291,7 +1380,7 @@ class StarCardConfirmSkipPick(CustomAction):
             _click_box(context, confirm_target.box)
         else:
             _click(context, 782, 512)
-        logger.info("[星牌局] 点击确认跳过选牌")
+        logger.info("$agent.custom.action.star_card.star_card_confirm_skip_pick.confirm")
         time.sleep(0.5)
         return True
 
@@ -1313,7 +1402,10 @@ class StarCardHandleWinPrompt(CustomAction):
 
         if click_continue:
             # 达标后商店仍可正常升级/买牌/刷新；先执行完回合准备决策，再点击「继续对局」
-            logger.info(f"[星牌局][{mode_display_name(mode)}] 达标弹窗：先执行本回合买牌/刷新，再点击「继续对局」")
+            logger.info(
+                "$agent.custom.action.star_card.star_card_handle_win_prompt.continue",
+                {"mode": mode_display_name(mode)},
+            )
             return StarCardRoundDecide().run_round_prep(
                 context,
                 enable_auto_restart,
@@ -1323,8 +1415,14 @@ class StarCardHandleWinPrompt(CustomAction):
         target = next((r for r in items if "你赢了" in r.text or "赢了" in r.text), None)
         if target is not None:
             _click_box(context, target.box)
-            logger.info(f"[星牌局][{mode_display_name(mode)}] 达标弹窗：点击「你赢了」提前结算通关")
+            logger.info(
+                "$agent.custom.action.star_card.star_card_handle_win_prompt.settle",
+                {"mode": mode_display_name(mode)},
+            )
             time.sleep(0.8)
             return True
-        logger.warning(f"[星牌局][{mode_display_name(mode)}] 未找到「你赢了」按钮")
+        logger.warning(
+            "$agent.custom.action.star_card.star_card_handle_win_prompt.not_found",
+            {"mode": mode_display_name(mode)},
+        )
         return False

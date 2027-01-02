@@ -5,7 +5,7 @@
       "label": "$interface.task.命运星牌局.label",
       "entry": "命运星牌局_入口",
       "controller": [
-        "桌面端（前台）"
+        "桌面端"
       ],
       "resource": [
         "官服"

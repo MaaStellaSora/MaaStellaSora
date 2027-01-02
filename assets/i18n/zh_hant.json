@@ -349,7 +349,7 @@
     "interface.task.活动页.description": "自動完成活動頁中需要額外清理的任務，或進行提醒",
     "interface.task.option.角色试用.label": "旅人試用",
     "interface.task.命运星牌局.label": "命運星牌局",
-    "interface.task.命运星牌局.description": "自動遊玩「命運星牌局」活動：自動選關、升級、選牌／刷新、簽署契約、結算及可選自動重開。\n\n此模組由社群熱心貢獻者提供，目前暫支援簡中服桌面端（前台），請盡量保持遊戲處於前台執行。",
+    "interface.task.命运星牌局.description": "自動遊玩「命運星牌局」活動：自動選關、升級、選牌／刷新、簽署契約、結算及可選自動重開。\n\n此模組由社群熱心貢獻者提供，目前暫支援簡中服桌面端使用。",
     "interface.task.option.命运星牌局_关卡选择.label": "目標關卡",
     "interface.task.option.命运星牌局_关卡选择.description": "選擇要自動進入的命運星牌局關卡，或選擇「自訂關卡」手動輸入名稱。",
     "interface.task.option.命运星牌局_关卡选择.cases.终焉之镜.label": "終焉之鏡",

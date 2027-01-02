@@ -349,7 +349,7 @@
     "interface.task.活动页.description": "Automatically complete extra tasks on the event page, or show a reminder.",
     "interface.task.option.角色试用.label": "Trekker Trial",
     "interface.task.命运星牌局.label": "Fate Star Card",
-    "interface.task.命运星牌局.description": "Automatically play the Fate Star Card activity: stage selection, upgrades, card picking/refreshing, contract signing, settlement, and optional auto-restart.\n\nThis community-contributed module currently supports the Simplified Chinese server on the desktop foreground controller.",
+    "interface.task.命运星牌局.description": "Automatically play the Fate Star Card activity: stage selection, upgrades, card picking/refreshing, contract signing, settlement, and optional auto-restart.\n\nThis community-contributed module currently supports the Simplified Chinese server on the desktop controller.",
     "interface.task.option.命运星牌局_关卡选择.label": "Target Stage",
     "interface.task.option.命运星牌局_关卡选择.description": "Select the Fate Star Card stage to enter, or choose Custom Stage to enter a name.",
     "interface.task.option.命运星牌局_关卡选择.cases.终焉之镜.label": "Mirror of End",
